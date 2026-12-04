@@ -38,6 +38,8 @@ router.get('/users', requireAdmin, async (req, res) => {
 
 router.post('/give-money', requireAdmin, async (req, res) => {
     const { userId, amount, mode, goldAmount } = req.body;
+    const uid = parseInt(userId, 10);
+    if (isNaN(uid) || uid <= 0) return res.status(400).json({ error: 'ID joueur invalide' });
     const val = parseFloat(amount);
     if (!isNaN(val)) {
         if (mode === 'SET') {
@@ -281,10 +283,17 @@ router.get('/texts', requireAdmin, async (req, res) => {
 
 router.post('/texts', requireAdmin, async (req, res) => {
     const { key, title, content } = req.body;
-    await pool.query('UPDATE site_texts SET title = $1, content = $2 WHERE key = $3', [title, content, key]);
-    await logAdmin(req.adminUsername, `Modification texte [${key}]`);
-    res.json({ success: true });
+    if (!key) return res.status(400).json({ error: 'Clé du texte requise' });
+    try {
+        await pool.query('UPDATE site_texts SET title = $1, content = $2 WHERE key = $3', [title, content, key]);
+        await logAdmin(req.adminUsername, `Modification texte [${key}]`);
+        res.json({ success: true });
+    } catch (err) {
+        console.error('Erreur admin /texts :', err);
+        res.status(500).json({ error: 'Erreur mise à jour texte' });
+    }
 });
+
 
 // 6. LOGS JOUEURS & LOGS ADMIN
 router.get('/player-logs', requireAdmin, async (req, res) => {

@@ -1,9 +1,14 @@
-=== 1. VARIABLES D'ÉQUILIBRAGE (/admin/settings.html — 74 variables) ===
+# 📦 MÉMOIRE 3/3 : SAUVEGARDE DES DONNÉES & CATALOGUES — GOLD MINE (V1.5.3)
+
+=== 1. VARIABLES D'ÉQUILIBRAGE (/admin/settings.html — 83 variables) ===
 
 argentDepart ; Trésorerie de départ d'un nouveau PDG (€) ; 15000
 coursOrInitial ; Cours initial de l'or au démarrage (€/g) ; 60
 coursOrMin ; Plancher mondial du cours de l'or (€/g) ; 35
 coursOrMax ; Plafond mondial du cours de l'or (€/g) ; 110
+coursCarburantInitial ; Cours initial du carburant (€/L) ; 1.85
+coursCarburantMin ; Plancher du cours du carburant (€/L) ; 1.20
+coursCarburantMax ; Plafond du cours du carburant (€/L) ; 3.20
 coutMineur ; Coût recrutement 1 mineur (€) ; 800
 salaireMineurJour ; Salaire quotidien 1 mineur (€/j) ; 120
 prodMineurTonnes ; Extraction quotidienne 1 mineur (t/j) ; 1.5
@@ -11,13 +16,17 @@ coutForeuse ; Coût achat foreuse de base (€) ; 5000
 carburantForeuseJour ; Carburant foreuse de base (€/j) ; 450
 prodForeuseTonnes ; Extraction foreuse de base (t/j) ; 30
 usureParForeuse ; Usure quotidienne foreuse de base (%/j) ; 4
-coutRevision ; Coût révision atelier -25% usure (€) ; 900
+coutRevision ; Coût révision atelier de base (€) ; 900
+tauxRevisionUsurePct ; Coefficient révision proportionnel à l'usure (0.35 = 35% du prix neuf à 100%) ; 0.35
 coutPanneForcee ; Coût dépannage d'urgence (€) ; 2500
 coutPrime ; Coût prime moral +15% (€) ; 600
 coutCarottage ; Coût carottage géologique (€) ; 1500
+vitesseForageMetresHeure ; Vitesse de sondage géologique (m/h) ; 5
 profondeurMaxForagePetit ; Profondeur max sondage Foreuse Petit (m) ; 20
 profondeurMaxForageMoyen ; Profondeur max sondage Foreuse Moyen (m) ; 40
 profondeurMaxForageGeant ; Profondeur max sondage Foreuse Géant (m) ; 60
+tauxOuvertureFossePct ; Coût ouverture de fosse en % de la valeur estimée de l'or (0.30 = 30%) ; 0.30
+maxConcessionsActives ; Nombre maximum de concessions ouvertes simultanément ; 5
 ratioSterilesDecapage ; Part de terre stérile à décaper par rapport à la réserve (0.15 = 15%) ; 0.15
 coutDemenagement ; Coût déménagement équipe (€) ; 1000
 taxeMiniere ; Redevance minière sur ventes (0.08 = 8%) ; 0.08

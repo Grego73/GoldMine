@@ -12,7 +12,7 @@ const LINKS = {
     brevoApiUrl: 'https://api.brevo.com/v3/smtp/email',
 
     // API GitHub pour vérifier le dernier commit de la branche main
-    githubCommitApiUrl: 'https://github.com/Grego73/GoldMine'
+    githubCommitApiUrl: 'https://github.com/repos/Grego73/GoldMine/commits/main'
 };
 
 module.exports = LINKS;

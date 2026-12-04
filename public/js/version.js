@@ -1,7 +1,8 @@
 document.addEventListener('DOMContentLoaded', async () => {
-    if (!window.location.pathname.includes('admin.html')) return;
+    if (!window.location.pathname.includes('/admin')) return;
     const el = document.querySelector('.app-version');
     if (!el) return;
+
 
     try {
         const res = await fetch('/api/version?t=' + Date.now());
