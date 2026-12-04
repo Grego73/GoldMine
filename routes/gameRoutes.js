@@ -360,7 +360,70 @@ router.post('/action', requireAuth, async (req, res) => {
                 message = `Équipe d'orpaillage manuel affectée sur ${p.nom} (teneur réelle : ${p.pureteReelle} g/t).`;
             }
 
+        } else if (type === 'rehabiliter') {
+            const id = parseInt(payload);
+            const p = parcelles.at(id);
+            if (!p || !p.estSondee || (parseFloat(p.reserveReelle) || 0) > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Seule une fosse ouverte et totalement épuisée (0 t) peut être réhabilitée.' });
+            }
+
+            const enginsSurSecteur = await client.query(
+                `SELECT COUNT(*) FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2
+                 UNION ALL
+                 SELECT COUNT(*) FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND parcelle_index = $2`,
+                [userId, id]
+            );
+            const nbAffectes = enginsSurSecteur.rows.reduce((acc, r) => acc + (parseInt(r.count) || 0), 0);
+            if (nbAffectes > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Rapatriez d'abord vos ${nbAffectes} engin(s) affecté(s) sur ${p.nom} avant de réhabiliter le terrain !` });
+            }
+
+            const prof = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(id);
+            const hasRse = Array.isArray(mine.cadres) && mine.cadres.includes('RSE');
+            const coutBrut = Math.round((parseFloat(cfg.coutRehabilitationBase) || 3500) + prof * (parseFloat(cfg.coutRehabilitationParMetre) || 150));
+            const coutRehab = hasRse ? Math.round(coutBrut * 0.75) : coutBrut;
+
+            if (argent < coutRehab) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Trésorerie insuffisante pour réhabiliter ${p.nom} (${coutRehab.toLocaleString()} € requis).` });
+            }
+
+            const gainMoral = parseFloat(cfg.bonusMoralRehabilitation) || 10;
+            const gainMktBase = parseFloat(cfg.bonusMarketingRehabilitation) || 8;
+            const gainMkt = hasRse ? gainMktBase * 2 : gainMktBase;
+
+            argent -= coutRehab;
+            moral = Math.min(100, moral + gainMoral);
+            marketingPoints += gainMkt;
+
+            if (parcelleActive === id) {
+                const autreOuverte = parcelles.findIndex((sec, sIdx) => sIdx !== id && sec.estSondee && (sec.estOuverte || sIdx === 0) && (parseFloat(sec.reserveReelle) || 0) > 0);
+                parcelleActive = autreOuverte >= 0 ? autreOuverte : 0;
+            }
+
+            parcelles[id] = {
+                id,
+                nom: p.nom,
+                profondeurMetres: prof,
+                reserveReelle: Math.floor(Math.random() * 2500) + 900,
+                pureteReelle: +(Math.random() * 7.5 + 2.5).toFixed(1),
+                estSondee: false,
+                enCoursForage: false,
+                forageFinAt: null,
+                forageTotalMs: null,
+                estOuverte: false,
+                estDecapee: false,
+                sterilesTotal: 0,
+                sterilesRestants: 0,
+                estimationPurete: null
+            };
+
+            message = `🌱 ${p.nom} réhabilité écologiquement (-${coutRehab.toLocaleString()} €) : +${gainMoral}% moral, +${gainMkt} pts RSE et nouveau filon vierge prêt à prospecter !`;
+
         } else if (type === 'payer_facture') {
+
             if (factureAttente <= 0) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Aucune facture en attente de paiement.' });

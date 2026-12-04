@@ -14,30 +14,98 @@
     <a href="/game.html" class="item">🏭 Retour à ma Mine</a>
     <div class="right menu">
         <span id="app-version" class="ui label" style="margin-right:8px;"></span>
-        <a href="https://onrender.com" target="_blank" id="link-tchatgc-regles" class="ui blue mini button">💬 Ouvrir TchatGC</a>
+        <a href="#" target="_blank" id="link-tchatgc-regles" class="ui blue mini button">💬 Ouvrir TchatGC</a>
     </div>
 </div>
 
 <div class="ui container" style="margin-top: 25px; margin-bottom: 40px;">
 
-    <!-- 1. PRINCIPE GÉNÉRAL -->
+    <!-- 1. PRINCIPE GÉNÉRAL & HORLOGE TEMPS RÉEL -->
     <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">📖 1. Principe Général & Temps Réel</h2>
+        <h2 class="ui dividing header mine-header">📖 1. Principe Général & Fonctionnement Temps Réel</h2>
         <p style="color:#d6d3d1; line-height:1.6;">
-            <strong>Gold Mine</strong> est un jeu de gestion industrielle et de stratégie économique multijoueur. Vous incarnez le PDG d'une compagnie minière à ciel ouvert et affrontez d'autres joueurs sur un marché mondial partagé.
+            <strong>Gold Mine</strong> est une simulation économique et industrielle multijoueur en temps réel. Vous incarnez le PDG d'une compagnie minière à ciel ouvert et gérez votre exploitation face aux fluctuations mondiales de l'or et du carburant.
         </p>
         <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
-            <li><strong>Clôture quotidienne automatique :</strong> Chaque nuit (par défaut à <strong>3h00</strong>), vos mineurs et vos engins extraient la roche, produisent de l'or brut et consomment salaires et carburant.</li>
-            <li><strong>Cycles de Bourse (toutes les 4h) :</strong> Le cours mondial de l'or fluctue et 10 nouveaux acheteurs internationaux arrivent avec des offres limitées en quantité.</li>
-            <li><strong>Classement mondial :</strong> Votre valorisation dépend de votre trésorerie liquide et de votre stock d'or évalué au cours mondial en direct.</li>
+            <li><strong>Toutes les 1 heure :</strong> Extraction de terre, décapage des terres stériles, production d'or pur, consommation de carburant, usure horaire des engins et cumul des charges d'exploitation.</li>
+            <li><strong>Toutes les 4 heures :</strong> Actualisation du <strong>cours mondial de l'or</strong> et du <strong>cours du carburant</strong>, arrivée des acheteurs internationaux et <strong>résolution au prorata du carnet d'ordres de vente</strong>.</li>
+            <li><strong>Toutes les 24 heures (clôture quotidienne) :</strong> Avancement d'un jour de jeu, prélèvement automatique des échéances d'emprunts, versement des épargnes arrivées à terme, baisse naturelle de la notoriété et tirage d'un <strong>incident de chantier</strong>.</li>
+            <li><strong>Tous les 7 jours (clôture hebdomadaire) :</strong> Émission de la <strong>facture hebdomadaire</strong> regroupant vos salaires, carburant et loyers de la semaine.</li>
         </ul>
     </div>
 
-    <!-- 2. TUTORIEL DE DÉMARRAGE -->
+    <!-- 2. PROSPECTION, FORAGE & DÉCAPAGE -->
     <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">🎓 2. Programme de Démarrage (5 Missions Rémunérées)</h2>
+        <h2 class="ui dividing header mine-header">🗺️ 2. Prospection, Forage (10–60 m) & Décapage des Stériles</h2>
+        <p style="color:#d6d3d1; line-height:1.6;">
+            Votre domaine minier compte <strong>12 concessions (Secteurs A à L)</strong> dont la profondeur géologique augmente progressivement de <strong>10 m</strong> (Secteur A) jusqu'à <strong>60 m</strong> (Secteur L).
+        </p>
+        <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
+            <li><strong>Carottage géologique chronométré :</strong> Sonder un secteur vierge exige une <strong>Foreuse (Forage)</strong> active adaptée à sa profondeur : <strong>Petit</strong> (≤ 20 m), <strong>Moyen</strong> (≤ 40 m) ou <strong>Géant</strong> (≤ 60 m). Le forage dure <code>1h par tranche de 5 m</code> (<strong>-30 %</strong> de coût et de durée avec le <em>Chef Géologue</em>).</li>
+            <li><strong>Ouverture de fosse :</strong> Une fois sondé, payez le droit d'ouverture (<strong>30 %</strong> de la valeur estimée de l'or en place). Vous pouvez exploiter jusqu'à <strong>5 concessions ouvertes simultanément</strong>.</li>
+            <li><strong>Décapage obligatoire des terres stériles :</strong> Chaque fosse ouverte est recouverte de terres stériles (<strong>15 %</strong> de la réserve, min 50 t). Aucun gramme d'or n'est extrait tant que ce décapage n'est pas terminé par le trio <strong>Bulldozer (Décapage) + Excavatrice (Excavation) + Camion benne (Transport)</strong>.</li>
+        </ul>
+    </div>
+
+    <!-- 3. CHAÎNE LOGISTIQUE 7 ÉTAPES & VARIATEUR -->
+    <div class="ui segment mine-card">
+        <h2 class="ui dividing header mine-header">⚙️ 3. Extraction d'Or & Chaîne Industrielle à 7 Étapes</h2>
+        <ul style="color:#d6d3d1; line-height:1.8; padding-left:20px;">
+            <li><strong>Orpaillage artisanal :</strong> Jusqu'à <strong>10 mineurs manuels</strong> sur votre concession active. Leur rendement dépend de la cadence choisie (<code>0.7x</code>, <code>1.0x</code>, <code>1.4x</code>) et du moral (grève totale sous <strong>25 %</strong>).</li>
+            <li><strong>Chaîne mécanisée obligatoire (7 maillons dans l'ordre) :</strong> <strong>1. Excavation → 2. Transport → 3. Chargement → 4. Trémie → 5. Convoyeur → 6. Traitement → 7. Lavage</strong>. Le débit réel (<code>t/h</code>) est limité par le maillon le plus faible des 7 étapes.</li>
+            <li><strong>Variateur de régime (t/h) :</strong> Chaque engin est réglable selon son gabarit : <strong>Petit (2–5 t/h)</strong>, <strong>Moyen (8–16 t/h)</strong> ou <strong>Géant (25–50 t/h)</strong>. Synchroniser les 7 étapes sur le même débit réduit drastiquement le carburant et l'usure exponentielle.</li>
+        </ul>
+    </div>
+
+    <!-- 4. MAINTENANCE, GRUES & MARCHÉ MATÉRIEL -->
+    <div class="ui two column grid">
+        <div class="ui segment mine-card">
+            <h3 class="ui dividing header mine-header">🚜 4. Maintenance, Grues & Concessionnaires</h3>
+            <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
+                <li><strong>Révision préventive :</strong> Remet l'usure à <strong>0 %</strong> pour un coût proportionnel à l'usure actuelle (<code>35 % du prix neuf × % usure</code>).</li>
+                <li><strong>Panne à 100 % & Pièces détachées :</strong> L'engin s'arrête. Réparez-le grâce aux pièces commandées chez les <strong>10 concessionnaires spécialisés</strong> (selon la Famille et le Gabarit).</li>
+                <li><strong>Grues de levage obligatoires :</strong> Toute révision ou réparation exige une <strong>Grue (Levage)</strong> en service : <strong>Niv. 1</strong> (Petit), <strong>Niv. 2</strong> (Moyen) ou <strong>Niv. 3</strong> (Géant).</li>
+                <li><strong>Brocante, Enchères & Location :</strong> Vendez vos engins en direct ou aux enchères (1h à 7j, commission 5 %), ou louez du matériel (1 à 7j) au parc officiel ou aux autres PDG.</li>
+            </ul>
+        </div>
+
+        <div class="ui segment mine-card">
+            <h3 class="ui dividing header mine-header">👷 5. Ressources Humaines & Trombinoscope</h3>
+            <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
+                <li><strong>Conducteurs :</strong> <strong>2 conducteurs requis par engin roulant</strong> (Forage, Levage, Décapage, Excavation, Transport, Chargement). Sans conducteur, l'engin reste à l'arrêt.</li>
+                <li><strong>Mécaniciens :</strong> <strong>1 mécanicien par installation fixe</strong> (Trémie, Convoyeur, Traitement, Lavage) + <strong>1 mécanicien d'atelier pour 3 engins roulants</strong> (sinon usure ×1,5).</li>
+                <li><strong>Chefs d'équipe :</strong> <strong>1 chef pour 8 ouvriers</strong> (sinon malus de -20 % sur la production).</li>
+                <li><strong>Trombinoscope (6 Directeurs) :</strong> Chaque cadre offre un bonus permanent (<em>DAF, Géologue, Métallurgiste, Maintenance, HSE, RSE</em>). Réunir les 6 débloque la <strong>Synergie Direction (+15 % d'or)</strong> !</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- 5. BOURSE, CARNET D'ORDRES & BANQUES -->
+    <div class="ui two column grid">
+        <div class="ui segment mine-card">
+            <h3 class="ui dividing header mine-header">📈 6. Bourse, Carburant & Carnet d'Ordres (4h)</h3>
+            <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
+                <li><strong>Cours dynamiques :</strong> L'or (<code>35–110 €/g</code>) et le carburant (<code>1,20–3,20 €/L</code>) évoluent toutes les 4h selon l'activité mondiale.</li>
+                <li><strong>Étude de marché :</strong> À partir de <strong>25 points de marketing</strong>, vous voyez la marge maximale acceptée par chaque client.</li>
+                <li><strong>Carnet d'ordres au prorata :</strong> Déposez vos offres de vente (<code>-15 %</code> à <code>+15 %</code>). Toutes les 4h, les offres acceptables sont réparties <strong>au prorata</strong> de la demande des acheteurs et le surplus non vendu est restitué dans votre coffre (redevance minière : 8 %, ou 6 % avec le DAF).</li>
+            </ul>
+        </div>
+
+        <div class="ui segment mine-card">
+            <h3 class="ui dividing header mine-header">🏦 7. Banques, Épargne & Facture Hebdo</h3>
+            <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
+                <li><strong>Emprunts (plafond 33 %) :</strong> Empruntez jusqu'à <strong>33 % de votre patrimoine net</strong> auprès de 3 banques (taux 5 %, 8 % ou 12 %, réduits de -1 % avec le DAF).</li>
+                <li><strong>Épargne bloquée :</strong> Placez votre trésorerie sur <strong>7 jours (+3 %)</strong> ou <strong>14 jours (+7 %)</strong>.</li>
+                <li><strong>Facture hebdomadaire :</strong> Vos salaires, carburant et loyers s'accumulent chaque heure et sont facturés tous les <strong>7 jours</strong>.</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- 6. TUTORIEL DE DÉMARRAGE -->
+    <div class="ui segment mine-card">
+        <h2 class="ui dividing header mine-header">🎓 8. Programme de Démarrage (5 Missions Rémunérées)</h2>
         <p style="color:#d6d3d1; margin-bottom:14px;">
-            Pour bien lancer votre exploitation, validez les 5 étapes du tutoriel directement depuis votre tableau de bord et encaissez jusqu'à <strong>15 000 € de subventions</strong> :
+            Validez les 5 étapes du tutoriel depuis votre tableau de bord pour encaisser vos premières subventions de lancement :
         </p>
         <table class="ui table">
             <thead>
@@ -61,46 +129,24 @@
                 <tr>
                     <td><span class="ui yellow label">Étape 3</span></td>
                     <td><strong>Équipement lourd :</strong> Posséder au moins 2 engins dans votre flotte.</td>
-                    <td>Rendez-vous dans <em>Matériel & Marché</em> pour acheter neuf ou enchérir en brocante.</td>
+                    <td>Rendez-vous dans <em>Matériel</em> pour acheter neuf, enchérir ou louer.</td>
                 </tr>
                 <tr>
                     <td><span class="ui yellow label">Étape 4</span></td>
                     <td><strong>Notoriété commerciale :</strong> Atteindre 20 points de marketing.</td>
-                    <td>Plus votre notoriété est élevée par rapport aux autres PDG, plus vous pouvez vendre de gros volumes.</td>
+                    <td>Augmente les volumes demandés par les acheteurs internationaux.</td>
                 </tr>
                 <tr>
                     <td><span class="ui yellow label">Étape 5</span></td>
-                    <td><strong>Première vente :</strong> Vendre votre or à un acheteur dans <em>Bourse & Clients</em>.</td>
-                    <td>Utilisez le curseur de négociation pour tenter d'obtenir jusqu'à +15 % au-dessus du prix affiché.</td>
+                    <td><strong>Première offre de vente :</strong> Déposer une offre de vente d'or dans <em>Bourse & Clients</em>.</td>
+                    <td>Votre offre sera exécutée lors de la prochaine résolution de marché (4h).</td>
                 </tr>
             </tbody>
         </table>
     </div>
 
-    <!-- 3. MÉCANIQUES AVANCÉES -->
-    <div class="ui two column grid">
-        <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">🚜 3. Flotte, Enchères & Location</h3>
-            <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
-                <li><strong>Boutique Neuf :</strong> Engins garantis <strong>0 % d'usure</strong> à la livraison.</li>
-                <li><strong>Brocante & Enchères :</strong> Revendez vos engins en vente directe ou lancez une enchère (de 1h à 7 jours). Les fonds du meilleur enchérisseur sont bloqués jusqu'à la fin ou surenchère.</li>
-                <li><strong>Location d'Engins :</strong> Louez du matériel au parc officiel ou directement aux autres PDG (1 à 7 jours). Attention : en cas de trésorerie insuffisante à 3h00, le contrat est résilié immédiatement !</li>
-            </ul>
-        </div>
-
-        <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">📈 4. Bourse, Marketing & Négociation</h3>
-            <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
-                <li><strong>Concurrence directe :</strong> Les 10 clients du cycle sont partagés entre tous les joueurs connectés. Premier arrivé, premier servi !</li>
-                <li><strong>Étude de marché :</strong> À partir de <strong>25 points de marketing</strong>, vous débloquez la marge maximale acceptée par chaque client.</li>
-                <li><strong>Impact Offre / Demande :</strong> Les ventes massives des joueurs font légèrement baisser le cours mondial de l'or.</li>
-            </ul>
-        </div>
-    </div>
-
-    <!-- 4. GUIDE TCHATGC -->
     <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">💬 5. Fonctionnement de TchatGC (Diplomatie & Négoce)</h2>
+        <h2 class="ui dividing header mine-header">💬 9. Fonctionnement de TchatGC (Diplomatie & Négoce)</h2>
         <p style="color:#d6d3d1; line-height:1.6;">
             <strong>TchatGC</strong> est l'espace de discussion officiel relié à Gold Mine. Il vous permet d'échanger en direct avec les autres PDG du serveur :
         </p>
@@ -110,10 +156,9 @@
             <li><strong>Fair-play & Règles de bonne conduite :</strong> Le respect mutuel est obligatoire. Tout spam, insulte ou tentative d'arnaque hors des règles du jeu entraîne un bannissement du tchat et du jeu.</li>
         </ul>
         <div style="margin-top:16px;">
-            <a href="https://onrender.com" target="_blank" id="btn-join-tchatgc" class="ui blue button">💬 Rejoindre le salon TchatGC</a>
+            <a href="#" target="_blank" id="btn-join-tchatgc" class="ui blue button">💬 Rejoindre le salon TchatGC</a>
         </div>
     </div>
-
 </div>
 
 <script src="/js/version.js"></script>

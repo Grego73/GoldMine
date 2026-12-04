@@ -560,7 +560,14 @@ function dessinerCarte() {
                     `;
                 }
 
-                const btnChantier = st.estEnDecapage
+                const btnChantier = p.reserveReelle <= 0
+                    ? (() => {
+                        const hasRse = Array.isArray(etat.cadres) && etat.cadres.includes('RSE');
+                        const coutBrut = Math.round((parseFloat(CONFIG.coutRehabilitationBase) || 3500) + prof * (parseFloat(CONFIG.coutRehabilitationParMetre) || 150));
+                        const coutRehab = hasRse ? Math.round(coutBrut * 0.75) : coutBrut;
+                        return `<button class="ui mini green button" style="margin-top:6px;" onclick="event.stopPropagation(); actionMine('rehabiliter', ${p.id})">🌱 Réhabiliter (${coutRehab.toLocaleString()} €)</button>`;
+                    })()
+                    : st.estEnDecapage
                     ? `<button class="ui mini orange button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🚜 Décaper</button>`
                     : `<button class="ui mini yellow button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le chantier</button>`;
 
