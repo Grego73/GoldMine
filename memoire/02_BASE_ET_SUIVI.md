@@ -2,8 +2,9 @@
 
 ## 1. Les 16 Tables PostgreSQL (`config/db.js`)
 1. **`users`** : `id` (PK), `username`, `email`, `password_hash`, `role`, `is_verified`, `verification_code`, `reset_code`, `is_banned`, `created_at`.
-2. **`mines`** : `user_id` (PK), `jour`, `argent`, `stock_or`, `mineurs` (max 10), `foreuses`, `conducteurs`, `mecaniciens`, `chefs_equipe`, `cadres` (JSONB), `moral`, `usure`, `cadence`, `marketing_points`, `parcelle_active`, `parcelles` (JSONB des 12 secteurs A à L avec `profondeurMetres` 10–60m, `estSondee`, `enCoursForage`, `forageFinAt`, `forageTotalMs`, `estOuverte`, `estDecapee`, `sterilesTotal`, `sterilesRestants`, `reserveReelle`, `pureteReelle`), `pending_event`, `tutorial_step`, `pieces_detachees`, `pieces_stock` (JSONB par `Famille:Gabarit`), `frais_semaine_accumules`, `facture_en_attente`, `updated_at`.
+2. **`mines`** : `user_id` (PK), `jour`, `argent`, `stock_or`, `mineurs` (max 10), `foreuses`, `conducteurs`, `mecaniciens`, `chefs_equipe`, `cadres` (JSONB), `moral`, `usure`, `cadence`, `marketing_points`, `parcelle_active`, `parcelles` (JSONB des 12 secteurs A à L avec `profondeurMetres` 10–60m, `estSondee`, `enCoursForage`, `forageFinAt`, `forageTotalMs`, `estOuverte`, `estDecapee`, `sterilesTotal`, `sterilesRestants`, `reserveReelle`, `pureteReelle`), `pending_event`, `tutorial_step`, `pieces_detachees`, `pieces_stock` (JSONB par `Famille:Gabarit`), `frais_semaine_accumules`, `facture_en_attente`, `detecteur_niveau` (0 à 3), `updated_at`.
 3. **`market_state`** : `id` (`1`), `cours_or`, `historique_cours` (JSONB), `cours_carburant`, `historique_carburant` (JSONB), `last_market_tick` (4h), `last_daily_tick` (24h), `last_hourly_tick` (1h), `last_weekly_tick` (7j).
+
 4. **`clients_catalog`** : `id` (PK), `nom` (UNIQUE), `type_client`, `secteur`, `min_gr`, `max_gr`, `bonus_min`, `bonus_max`, `poids_apparition`, `actif`.
 5. **`market_clients`** : `id` (PK), `nom`, `type_client`, `secteur`, `demande_grammes`, `prix_base_gramme`, `marge_acceptee_max`, `expires_at`.
 6. **`market_sell_orders`** : `id` (PK), `user_id`, `client_id`, `client_nom`, `quantite_grammes`, `quantite_vendue`, `prix_unitaire`, `marge_demandee`, `montant_net`, `statut` (`'EN_ATTENTE'`, `'VENDU'`, `'PARTIEL'`, `'REFUSE'`), `created_at`, `resolved_at`.
@@ -21,6 +22,8 @@
 ---
 
 ## 2. Règles de Gameplay Temps Réel (v1.5.3)
+- **Orpaillage Artisanal & Détecteurs d'Or (Niv. 0 à 3) :**
+  - Équipe manuelle de `0` à `10` orpailleurs recrutables/licenciables en 1ère page, affectable sur n'importe quelle fosse ouverte et équipable de détecteurs d'or : **Niv. 1 VLF** (`+25%`), **Niv. 2 Multi-Fréquences** (`+60%`), **Niv. 3 Induction Pulsée** (`+100%`).
 - **Forage Chronométré & Profondeur (10 m à 60 m) :**
   - Les 12 concessions ont une profondeur croissante de `10 m` (Secteur A) à `60 m` (Secteur L).
   - Sonder une parcelle vierge exige une **Foreuse (`Forage`)** active adaptée : `Petit` (≤ 20 m), `Moyen` (≤ 40 m), `Géant` (≤ 60 m). Le carottage dure `ceil(profondeur / vitesseForageMetresHeure)` heures (`-30%` de coût et de temps avec le `GEOLOGUE`).

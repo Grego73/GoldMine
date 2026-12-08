@@ -82,6 +82,12 @@ tauxFondsAurifere ; Taux d'intérêt Fonds Investissement Aurifère (0.12 = 12%)
 tauxEpargne7j ; Rendement placement bloqué 7 jours (0.03 = 3%) ; 0.03
 tauxEpargne14j ; Rendement placement bloqué 14 jours (0.07 = 7%) ; 0.07
 penaliteRetardBanque ; Pénalité si échéance impayée (0.02 = 2%) ; 0.02
+coutDetecteur1 ; Coût achat Détecteur VLF Niv. 1 (€) ; 1500
+bonusDetecteur1Pct ; Bonus rendement orpaillage Détecteur Niv. 1 (0.25 = +25%) ; 0.25
+coutDetecteur2 ; Coût achat Détecteur Multi-Fréquences Niv. 2 (€) ; 4500
+bonusDetecteur2Pct ; Bonus rendement orpaillage Détecteur Niv. 2 (0.60 = +60%) ; 0.60
+coutDetecteur3 ; Coût achat Détecteur Induction Pulsée Niv. 3 (€) ; 12000
+bonusDetecteur3Pct ; Bonus rendement orpaillage Détecteur Niv. 3 (1.00 = +100%) ; 1.00
 
 === 2. BOUTIQUE ENGINS (/admin/catalog.html — 30 équipements : 10 familles x 3 gabarits) ===
 
