@@ -250,11 +250,33 @@ function rendreMaFlotte() {
 
             let badgeReparation = '';
             if (f.statut === 'EN_REPARATION') {
-                const resteMs = Math.max(0, new Date(f.reparation_fin_at).getTime() - Date.now());
-                const hRest = Math.floor(resteMs / 3600000);
-                const mRest = Math.ceil((resteMs % 3600000) / 60000);
-                badgeReparation = `<span class="ui blue label">🔧 Atelier (${hRest}h ${mRest}m)</span>`;
+                const finMs = new Date(f.reparation_fin_at).getTime();
+                const cfgObj = (typeof CONFIG !== 'undefined' && CONFIG) ? CONFIG : {};
+                const gabLow = (f.gabarit || 'Moyen').toLowerCase();
+                let dureeTotH = parseFloat(cfgObj.dureeReparationMoyenH) || 2;
+                if (gabLow === 'petit') dureeTotH = parseFloat(cfgObj.dureeReparationPetitH) || 1;
+                else if (gabLow.includes('g')) dureeTotH = parseFloat(cfgObj.dureeReparationGeantH) || 4;
+                const totalMs = Math.max(1000, dureeTotH * 3600 * 1000);
+                const resteMs = Math.max(0, finMs - Date.now());
+                const pctRestant = Math.max(0, Math.min(100, Math.round((resteMs / totalMs) * 100)));
+                const pctAvance = 100 - pctRestant;
+
+                const sTot = Math.floor(resteMs / 1000);
+                const hh = String(Math.floor(sTot / 3600)).padStart(2, '0');
+                const mm = String(Math.floor((sTot % 3600) / 60)).padStart(2, '0');
+                const ss = String(sTot % 60).padStart(2, '0');
+
+                badgeReparation = `
+                    <div class="rep-live-box" data-fin="${finMs}" data-total="${totalMs}" style="min-width:155px; background:#141210; border:1px solid #44403c; border-radius:6px; padding:6px 8px; text-align:center;">
+                        <div style="color:#fb923c; font-weight:700; font-size:0.8em; margin-bottom:4px;">🔧 Réparation (${pctAvance}%)</div>
+                        <div style="width:100%; height:6px; background:#292524; border-radius:4px; overflow:hidden; margin-bottom:4px;">
+                            <div class="rep-live-bar" style="width:${pctRestant}%; height:100%; background:#f97316; transition:width 0.5s linear;"></div>
+                        </div>
+                        <div class="rep-live-timer" style="color:#34d399; font-weight:700; font-size:0.82em;">⏳ Fin dans ${hh}h ${mm}m ${ss}s</div>
+                    </div>
+                `;
             }
+
 
             const badgeStatut = f.statut === 'ACTIF'
                 ? `<select style="padding:5px 8px; border-radius:4px; background:#1c1917; color:${pIdx < 0 ? '#a8a29e' : '#34d399'}; border:1px solid #44403c; font-weight:700; cursor:pointer;" onchange="changerAffectationFlotte('FLEET', ${f.id}, this.value)">${optionsAffectation}</select>${badgeEquipage}`
@@ -696,5 +718,41 @@ async function louerPdg(rentalId) {
     chargerModuleMateriel();
     if (typeof chargerEtatJeu === 'function') chargerEtatJeu();
 }
+
+setInterval(() => {
+    const boxes = document.querySelectorAll('.rep-live-box');
+    if (boxes.length === 0) return;
+    let doitRecharger = false;
+
+    boxes.forEach(box => {
+        const finMs = parseInt(box.getAttribute('data-fin'), 10) || 0;
+        const totalMs = Math.max(1000, parseInt(box.getAttribute('data-total'), 10) || 3600000);
+        const resteMs = Math.max(0, finMs - Date.now());
+
+        if (resteMs <= 0) {
+            doitRecharger = true;
+            return;
+        }
+
+        const pctRestant = Math.max(0, Math.min(100, (resteMs / totalMs) * 100));
+        const pctAvance = 100 - Math.round(pctRestant);
+        const sTot = Math.floor(resteMs / 1000);
+        const hh = String(Math.floor(sTot / 3600)).padStart(2, '0');
+        const mm = String(Math.floor((sTot % 3600) / 60)).padStart(2, '0');
+        const ss = String(sTot % 60).padStart(2, '0');
+
+        const titreEl = box.firstElementChild;
+        const barEl = box.querySelector('.rep-live-bar');
+        const timerEl = box.querySelector('.rep-live-timer');
+        if (titreEl) titreEl.innerText = `🔧 Réparation (${pctAvance}%)`;
+        if (barEl) barEl.style.width = `${pctRestant.toFixed(1)}%`;
+        if (timerEl) timerEl.innerText = `⏳ Fin dans ${hh}h ${mm}m ${ss}s`;
+    });
+
+    if (doitRecharger && typeof chargerModuleMateriel === 'function') {
+        chargerModuleMateriel();
+    }
+}, 1000);
+
 
 
