@@ -13,7 +13,7 @@ function tirerClientPondere(catalogue) {
 }
 async function resoudreCarnetOrdres4h(clientDb, cfg) {
     const ordersRes = await clientDb.query(`
-        SELECT o.*, u.username, m.marketing_points, m.cadres,
+        SELECT o.*, u.username, m.marketing_points, m.cadres, m.niveau,
                c.demande_grammes, c.marge_acceptee_max
         FROM market_sell_orders o
         JOIN users u ON u.id = o.user_id
@@ -22,6 +22,7 @@ async function resoudreCarnetOrdres4h(clientDb, cfg) {
         WHERE o.statut = 'EN_ATTENTE'
         FOR UPDATE OF o, m
     `);
+
     if (ordersRes.rows.length === 0) return;
 
     const rankRes = await clientDb.query(`SELECT COALESCE(AVG(marketing_points), 10) AS moy FROM mines`);
@@ -91,7 +92,9 @@ async function resoudreCarnetOrdres4h(clientDb, cfg) {
 
             let net = 0;
             if (qteVendue > 0) {
-                const prixU = parseFloat(v.prix_unitaire) || 60;
+                const nivOrd = Math.max(1, parseInt(v.niveau) || 1);
+                const multOrd = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nivOrd - 1);
+                const prixU = (parseFloat(v.prix_unitaire) || 60) * multOrd;
                 const brut = qteVendue * prixU;
                 const hasDAF = Array.isArray(v.cadres) && v.cadres.includes('DAF');
                 const taxe = brut * (hasDAF ? Math.max(0, taxeBase - 0.02) : taxeBase);
@@ -527,7 +530,12 @@ async function synchroniserHorlogeServeur() {
                 let orProduitTotal = 0;
                 let rocheExtraiteTotale = 0;
 
-                let multOr = 1.0;
+                const nivJoueur = Math.max(1, parseInt(mine.niveau) || 1);
+                const multNiv = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nivJoueur - 1);
+                const prestigePts = parseInt(mine.prestige_points) || 0;
+                const bonusPrestigeOr = prestigePts * (parseFloat(cfg.bonusOrParPointPrestigePct) || 0.002);
+
+                let multOr = 1.0 + bonusPrestigeOr;
                 if (hasMetallurgiste) multOr += 0.10;
                 if (trombinoscopeComplet) multOr += (cfg.bonusTrombinoscopeCompletPct || 0.15);
 
@@ -584,7 +592,7 @@ async function synchroniserHorlogeServeur() {
                     + (cadres.length * cfg.salaireCadreJour)) / 24) * heuresEcoulees;
 
                 const coutCarburantIndexe = coutCarburantHoraire * ratioPrixCarburant;
-                const fraisHeure = +(salairesHoraires + coutCarburantIndexe + coutLoyersHoraire).toFixed(2);
+                const fraisHeure = +((salairesHoraires + coutCarburantIndexe + coutLoyersHoraire) * multNiv).toFixed(2);
                 const fraisSemaine = +(parseFloat(mine.frais_semaine_accumules || 0) + fraisHeure).toFixed(2);
 
                 const usureMoyenne = fleetRes.rows.length > 0 ? +(sommeUsure / fleetRes.rows.length).toFixed(1) : 0;

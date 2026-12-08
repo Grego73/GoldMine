@@ -154,9 +154,32 @@ router.get('/state', requireAuth, async (req, res) => {
             [req.session.userId]
         );
 
+        const nivActuel = Math.max(1, parseInt(mine.niveau) || 1);
+        const multNiv = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nivActuel - 1);
+        const prestigePts = parseInt(mine.prestige_points) || 0;
+
+        const cfgNiveau = {
+            ...cfg,
+            coutMineur: Math.round((parseFloat(cfg.coutMineur) || 800) * multNiv),
+            salaireMineurJour: Math.round((parseFloat(cfg.salaireMineurJour) || 120) * multNiv),
+            salaireConducteurJour: Math.round((parseFloat(cfg.salaireConducteurJour) || 160) * multNiv),
+            salaireMecanoJour: Math.round((parseFloat(cfg.salaireMecanoJour) || 210) * multNiv),
+            salaireChefJour: Math.round((parseFloat(cfg.salaireChefJour) || 320) * multNiv),
+            salaireCadreJour: Math.round((parseFloat(cfg.salaireCadreJour) || 550) * multNiv),
+            coutCarottage: Math.round((parseFloat(cfg.coutCarottage) || 400) * multNiv),
+            coutPrime: Math.round((parseFloat(cfg.coutPrime) || 500) * multNiv),
+            coutUniteMarketing: Math.round((parseFloat(cfg.coutUniteMarketing) || 2000) * multNiv),
+            coutDetecteur1: Math.round((parseFloat(cfg.coutDetecteur1) || 1500) * multNiv),
+            coutDetecteur2: Math.round((parseFloat(cfg.coutDetecteur2) || 4500) * multNiv),
+            coutDetecteur3: Math.round((parseFloat(cfg.coutDetecteur3) || 12000) * multNiv),
+            coutRehabilitationBase: Math.round((parseFloat(cfg.coutRehabilitationBase) || 3500) * multNiv),
+            coutRehabilitationParMetre: Math.round((parseFloat(cfg.coutRehabilitationParMetre) || 150) * multNiv),
+            seuilPrestigeActuel: (parseFloat(cfg.seuilPrestigePatrimoine) || 10000000) * multNiv
+        };
+
         res.json({
             user: userRes.rows.at(0),
-            config: cfg,
+            config: cfgNiveau,
             fleet: fleetSectorRes.rows,
             rentals: rentalsSectorRes.rows,
             mine: {
@@ -181,6 +204,9 @@ router.get('/state', requireAuth, async (req, res) => {
                 fraisSemaine: parseFloat(mine.frais_semaine_accumules) || 0,
                 factureEnAttente: parseFloat(mine.facture_en_attente) || 0,
                 detecteurNiveau: parseInt(mine.detecteur_niveau) || 0,
+                niveau: nivActuel,
+                prestigePoints: prestigePts,
+                multNiveau: multNiv,
                 orAujourdhui
             },
             market: {
@@ -223,6 +249,9 @@ router.post('/action', requireAuth, async (req, res) => {
         let moral = parseFloat(mine.moral);
         let cadence = parseFloat(mine.cadence);
         let marketingPoints = parseFloat(mine.marketing_points);
+        const nivJoueur = Math.max(1, parseInt(mine.niveau) || 1);
+        const multNiv = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nivJoueur - 1);
+        const prestigePtsActuels = parseInt(mine.prestige_points) || 0;
         let parcelleActive = mine.parcelle_active;
         let parcelles = mine.parcelles;
         let factureAttente = parseFloat(mine.facture_en_attente) || 0;
@@ -233,13 +262,14 @@ router.post('/action', requireAuth, async (req, res) => {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Plafond atteint : maximum 10 orpailleurs manuels (passez aux engins industriels !).' });
             }
-            if (argent < cfg.coutMineur) {
+            const coutEmb = Math.round(cfg.coutMineur * multNiv);
+            if (argent < coutEmb) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Trésorerie insuffisante' });
             }
-            argent -= cfg.coutMineur;
+            argent -= coutEmb;
             mineurs += 1;
-            message = `Recrutement d'un orpailleur artisanal (${mineurs}/10) (-${cfg.coutMineur} €).`;
+            message = `Recrutement d'un orpailleur artisanal (${mineurs}/10) (-${coutEmb.toLocaleString()} €).`;
         } else if (type === 'licencier') {
             if (mineurs <= 0) {
                 await client.query('ROLLBACK');
@@ -270,7 +300,7 @@ router.post('/action', requireAuth, async (req, res) => {
             }
             const prochainNiv = nivActuel + 1;
             const nomsDet = ['', 'Détecteur VLF Standard (Niv. 1)', 'Détecteur Multi-Fréquences Pro (Niv. 2)', 'Détecteur Induction Pulsée (Niv. 3)'];
-            const coutDet = parseFloat(cfg[`coutDetecteur${prochainNiv}`]) || 0;
+            const coutDet = Math.round((parseFloat(cfg[`coutDetecteur${prochainNiv}`]) || 0) * multNiv);
             const bonusDet = Math.round((parseFloat(cfg[`bonusDetecteur${prochainNiv}Pct`]) || 0) * 100);
 
             if (argent < coutDet) {
@@ -281,21 +311,23 @@ router.post('/action', requireAuth, async (req, res) => {
             await client.query('UPDATE mines SET detecteur_niveau = $1 WHERE user_id = $2', [prochainNiv, userId]);
             message = `📡 Équipe équipée : ${nomsDet.at(prochainNiv)} (+${bonusDet}% rendement) (-${coutDet.toLocaleString()} €).`;
         } else if (type === 'reparer') {
-            if (argent < cfg.coutRevision) {
+            const coutRev = Math.round(cfg.coutRevision * multNiv);
+            if (argent < coutRev) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Trésorerie insuffisante' });
             }
-            argent -= cfg.coutRevision;
+            argent -= coutRev;
             usure = Math.max(0, usure - 25);
-            message = `Révision atelier effectuée (-25% usure / -${cfg.coutRevision} €).`;
+            message = `Révision atelier effectuée (-25% usure / -${coutRev.toLocaleString()} €).`;
         } else if (type === 'prime') {
-            if (argent < cfg.coutPrime) {
+            const coutPr = Math.round(cfg.coutPrime * multNiv);
+            if (argent < coutPr) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Trésorerie insuffisante' });
             }
-            argent -= cfg.coutPrime;
+            argent -= coutPr;
             moral = Math.min(100, moral + 15);
-            message = `Prime versée aux équipes (+15% moral / -${cfg.coutPrime} €).`;
+            message = `Prime versée aux équipes (+15% moral / -${coutPr.toLocaleString()} €).`;
         } else if (type === 'cadence') {
             const val = parseFloat(payload);
             if (isNaN(val) || val < 0.5 || val > 1.5) {
@@ -305,13 +337,14 @@ router.post('/action', requireAuth, async (req, res) => {
             cadence = val;
             message = `Cadence du chantier réglée sur ${Math.round(val * 100)}%.`;
         } else if (type === 'marketing') {
-            if (argent < cfg.coutUniteMarketing) {
+            const coutMkt = Math.round(cfg.coutUniteMarketing * multNiv);
+            if (argent < coutMkt) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Trésorerie insuffisante' });
             }
-            argent -= cfg.coutUniteMarketing;
+            argent -= coutMkt;
             marketingPoints += 10;
-            message = `Campagne marketing lancée (+10 pts notoriété / -${cfg.coutUniteMarketing} €).`;
+            message = `Campagne marketing lancée (+10 pts notoriété / -${coutMkt.toLocaleString()} €).`;
         } else if (type === 'parcelle') {
             const id = parseInt(payload);
             const p = parcelles.at(id);
@@ -395,7 +428,8 @@ router.post('/action', requireAuth, async (req, res) => {
                 }
 
                 const hasGeologue = Array.isArray(mine.cadres) && mine.cadres.includes('GEOLOGUE');
-                const coutCarottageReel = hasGeologue ? Math.round(cfg.coutCarottage * 0.7) : cfg.coutCarottage;
+                const coutCarottageBase = hasGeologue ? Math.round(cfg.coutCarottage * 0.7) : cfg.coutCarottage;
+                const coutCarottageReel = Math.round(coutCarottageBase * multNiv);
                 if (argent < coutCarottageReel) {
                     await client.query('ROLLBACK');
                     return res.status(400).json({ error: 'Trésorerie insuffisante' });
@@ -509,7 +543,7 @@ router.post('/action', requireAuth, async (req, res) => {
 
             const prof = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(id);
             const hasRse = Array.isArray(mine.cadres) && mine.cadres.includes('RSE');
-            const coutBrut = Math.round((parseFloat(cfg.coutRehabilitationBase) || 3500) + prof * (parseFloat(cfg.coutRehabilitationParMetre) || 150));
+            const coutBrut = Math.round(((parseFloat(cfg.coutRehabilitationBase) || 3500) + prof * (parseFloat(cfg.coutRehabilitationParMetre) || 150)) * multNiv);
             const coutRehab = hasRse ? Math.round(coutBrut * 0.75) : coutBrut;
 
             if (argent < coutRehab) {
@@ -562,6 +596,66 @@ router.post('/action', requireAuth, async (req, res) => {
             argent -= factureAttente;
             message = `🧾 Facture hebdomadaire réglée (-${Math.round(factureAttente).toLocaleString()} €).`;
             factureAttente = 0;
+        } else if (type === 'changer_niveau') {
+            const seuilRequis = (parseFloat(cfg.seuilPrestigePatrimoine) || 10000000) * multNiv;
+            if (argent < seuilRequis) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Trésorerie insuffisante pour passer au Niveau ${nivJoueur + 1} (${Math.round(seuilRequis).toLocaleString()} € requis).` });
+            }
+
+            const ratioSurplus = Math.max(0, (argent - seuilRequis) / seuilRequis);
+            const gainPrestige = 100 + Math.floor(ratioSurplus * 50);
+            const nouveauxPrestigePts = prestigePtsActuels + gainPrestige;
+            const nouveauNiv = nivJoueur + 1;
+            const nouveauMult = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nouveauNiv - 1);
+
+            const tauxConsMkt = parseFloat(cfg.tauxConservationNotorietePrestige) || 0.25;
+            const nouvelleNotoriete = +(10 + Math.max(0, marketingPoints - 10) * tauxConsMkt).toFixed(1);
+            const nouvelleTresorerie = Math.round((parseFloat(cfg.argentDepart) || 10000) * nouveauMult);
+
+            const nouvellesParcelles = new Array(12).fill(null).map((_, idx) => {
+                const prof = calculerProfondeurSecteur(idx);
+                return {
+                    id: idx,
+                    nom: `Secteur ${String.fromCharCode(65 + idx)}`,
+                    profondeurMetres: prof,
+                    reserveReelle: idx === 0 ? 1500 : (Math.floor(Math.random() * 2500) + 900),
+                    pureteReelle: idx === 0 ? 5.0 : +(Math.random() * 7.5 + 2.5).toFixed(1),
+                    estSondee: idx === 0,
+                    enCoursForage: false,
+                    forageFinAt: null,
+                    forageTotalMs: null,
+                    estOuverte: idx === 0,
+                    estDecapee: idx === 0,
+                    sterilesTotal: 0,
+                    sterilesRestants: 0,
+                    estimationPurete: idx === 0 ? 5.0 : null,
+                    estimationReserve: idx === 0 ? 1500 : null
+                };
+            });
+
+            await client.query('DELETE FROM market_sell_orders WHERE user_id = $1', [userId]);
+            await client.query('DELETE FROM active_rentals WHERE renter_id = $1', [userId]);
+            await client.query('DELETE FROM player_fleet WHERE owner_id = $1', [userId]);
+
+            await client.query(
+                `UPDATE mines SET niveau = $1, prestige_points = $2, argent = $3, stock_or = 0,
+                 mineurs = 5, foreuses = 0, conducteurs = 0, mecaniciens = 0, chefs_equipe = 0,
+                 cadres = '[]'::jsonb, moral = 80, usure = 0, cadence = 1, marketing_points = $4,
+                 parcelle_active = 0, parcelles = $5, pending_event = NULL, pieces_detachees = 0,
+                 pieces_stock = '{}'::jsonb, frais_semaine_accumules = 0, facture_en_attente = 0,
+                 detecteur_niveau = 0, updated_at = NOW()
+                 WHERE user_id = $6`,
+                [nouveauNiv, nouveauxPrestigePts, nouvelleTresorerie, nouvelleNotoriete, JSON.stringify(nouvellesParcelles), userId]
+            );
+
+            await client.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                [userId, username, `🏆 PRESTIGE NIVEAU ${nouveauNiv} ! +${gainPrestige} pts de Prestige (Total : ${nouveauxPrestigePts} pts) | Notoriété recalibrée à ${nouvelleNotoriete} pts | Échelle financière x${nouveauMult.toLocaleString()}.`]
+            );
+
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `🏆 Félicitations ! Passage au Niveau ${nouveauNiv} (+${gainPrestige} pts Prestige) !` });
         } else {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Action inconnue' });
@@ -590,6 +684,7 @@ router.post('/action', requireAuth, async (req, res) => {
         client.release();
     }
 });
+
 
 // 3. NÉGOCIATION & VENTE À UN CLIENT DU MARCHÉ
 router.post('/sell-client', requireAuth, async (req, res) => {
@@ -763,7 +858,6 @@ router.post('/event-choice', requireAuth, async (req, res) => {
 });
 
 
-// 5. CLASSEMENT DES COMPAGNIES MINIÈRES
 router.get('/ranking', requireAuth, async (req, res) => {
     try {
         const mktRes = await pool.query('SELECT cours_or FROM market_state WHERE id = 1');
@@ -772,11 +866,13 @@ router.get('/ranking', requireAuth, async (req, res) => {
         const resRank = await pool.query(`
             SELECT u.username, m.jour, m.argent, m.stock_or,
                    (SELECT COUNT(*) FROM player_fleet f WHERE f.owner_id = u.id) AS foreuses,
-                   m.marketing_points
+                   m.marketing_points,
+                   COALESCE(m.niveau, 1) AS niveau,
+                   COALESCE(m.prestige_points, 0) AS prestige_points
             FROM mines m
             JOIN users u ON u.id = m.user_id
             WHERE u.is_banned = FALSE
-            ORDER BY (m.argent + m.stock_or * $1) DESC
+            ORDER BY COALESCE(m.niveau, 1) DESC, COALESCE(m.prestige_points, 0) DESC, (m.argent + m.stock_or * $1) DESC
             LIMIT 15
         `, [coursActuel]);
         res.json(resRank.rows);

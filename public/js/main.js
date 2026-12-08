@@ -154,7 +154,14 @@ function majAffichage(logs = null) {
     if (logs) etat.logs = logs;
     const pActive = parcelles.at(etat.parcelleActive) || parcelles.at(0);
     document.getElementById('stat-jour').innerText = etat.jour;
+    const nivActuel = Math.max(1, parseInt(etat.niveau) || 1);
+    const prestigePts = parseInt(etat.prestigePoints) || 0;
+    const multNiv = parseFloat(etat.multNiveau) || 1;
+    const bonusPrestigePct = +(prestigePts * (parseFloat(CONFIG.bonusOrParPointPrestigePct) || 0.002) * 100).toFixed(1);
+    const elStatNiv = document.getElementById('stat-niveau');
+    if (elStatNiv) elStatNiv.innerText = `Niv. ${nivActuel} • ${prestigePts} pts`;
     document.getElementById('stat-argent').innerText = Math.round(etat.argent).toLocaleString() + ' €';
+
     document.getElementById('stat-stock').innerText = Math.round(etat.stockOr).toLocaleString() + ' g';
     document.getElementById('stat-cours').innerText = market.coursOr.toFixed(2) + ' €/g';
     const coursCarb = parseFloat(market.coursCarburant) || parseFloat(CONFIG.coursCarburantInitial) || 1.85;
@@ -173,7 +180,7 @@ function majAffichage(logs = null) {
     document.getElementById('stat-mkt').innerText = Math.round(etat.marketingPoints) + ' pts';
 
     const cadresKpi = Array.isArray(etat.cadres) ? etat.cadres : [];
-    let multOrKpi = 1.0;
+    let multOrKpi = 1.0 + (bonusPrestigePct / 100);
     if (cadresKpi.includes('METALLURGISTE')) multOrKpi += 0.10;
     if (cadresKpi.length >= 6) multOrKpi += (parseFloat(CONFIG.bonusTrombinoscopeCompletPct) || 0.15);
 
@@ -341,6 +348,27 @@ function majAffichage(logs = null) {
     if (elFraisSem) elFraisSem.innerText = `${Math.round(etat.fraisSemaine || 0).toLocaleString()} €`;
     if (elFacture) elFacture.innerText = `${Math.round(etat.factureEnAttente || 0).toLocaleString()} €`;
     if (btnFacture) btnFacture.style.display = (etat.factureEnAttente || 0) > 0 ? 'inline-block' : 'none';
+
+    const elPresNiv = document.getElementById('prestige-niv-label');
+    if (elPresNiv) elPresNiv.innerText = `Niveau ${nivActuel} (Échelle x${multNiv.toLocaleString()})`;
+    const elPresBadge = document.getElementById('prestige-bonus-badge');
+    if (elPresBadge) elPresBadge.innerText = `${prestigePts} pt(s) (+${bonusPrestigePct}% Or)`;
+
+    const seuilPrestige = parseFloat(CONFIG.seuilPrestigeActuel) || (10000000 * multNiv);
+    const tauxConsMkt = parseFloat(CONFIG.tauxConservationNotorietePrestige) || 0.25;
+    const mktApres = +(10 + Math.max(0, (parseFloat(etat.marketingPoints) || 10) - 10) * tauxConsMkt).toFixed(1);
+    const elPresDesc = document.getElementById('prestige-desc');
+    if (elPresDesc) {
+        elPresDesc.innerHTML = `Objectif pour <strong>Niveau ${nivActuel + 1}</strong> : <strong>${Math.round(seuilPrestige).toLocaleString()} €</strong> en trésorerie.<br>Gain : <strong>+100 pts Prestige</strong> (+bonus surplus), échelle financière <strong>x${(parseFloat(CONFIG.multiplicateurNiveauPrix) || 1000).toLocaleString()}</strong> et notoriété ajustée à <strong>${mktApres} pts</strong>.`;
+    }
+    const btnPres = document.getElementById('btn-changer-niveau');
+    if (btnPres) {
+        const peutChanger = (parseFloat(etat.argent) || 0) >= seuilPrestige;
+        btnPres.disabled = !peutChanger;
+        btnPres.innerText = peutChanger
+            ? `🚀 Passer au Niveau ${nivActuel + 1} (+100 pts Prestige)`
+            : `🔒 Requis : ${Math.round(seuilPrestige).toLocaleString()} €`;
+    }
 
     rendreDetailFrais();
     afficherTutoriel();
@@ -624,7 +652,8 @@ function dessinerCarte() {
             const estOuverte = p.estOuverte !== undefined ? p.estOuverte : (i === 0 || i === etat.parcelleActive);
             const coursOr = parseFloat(market.coursOr) || parseFloat(CONFIG.coursOrInitial) || 60;
             const tauxOuv = parseFloat(CONFIG.tauxOuvertureFossePct) || 0.30;
-            const coutOuv = Math.round((parseFloat(p.reserveReelle) || 0) * (parseFloat(p.pureteReelle) || 0) * coursOr * tauxOuv);
+            const multCarte = parseFloat(etat.multNiveau) || 1;
+            const coutOuv = Math.round((parseFloat(p.reserveReelle) || 0) * (parseFloat(p.pureteReelle) || 0) * coursOr * tauxOuv * multCarte);
 
             if (!estOuverte) {
                 const estRes = p.estimationReserve || Math.round(parseFloat(p.reserveReelle) || 0);
@@ -845,9 +874,11 @@ function dessinerClientsMarche() {
 
     const margePct = parseInt(document.getElementById('negoc-marge').value) || 0;
     const marge = margePct / 100;
+    const multMkt = parseFloat(etat.multNiveau) || 1;
 
     tbody.innerHTML = market.clients.map(c => {
-        const prixOffre = (c.prix_base_gramme * (1 + marge)).toFixed(2);
+        const prixBaseNiv = c.prix_base_gramme * multMkt;
+        const prixOffre = (prixBaseNiv * (1 + marge)).toFixed(2);
         const maxVendable = Math.min(Math.floor(etat.stockOr), Math.floor(c.demande_grammes));
 
         let badgeType = 'blue';
@@ -864,7 +895,7 @@ function dessinerClientsMarche() {
                 <td><span class="ui ${badgeType} label">${c.type_client}</span></td>
                 <td>${c.secteur}</td>
                 <td><strong>${Math.round(c.demande_grammes).toLocaleString()} g</strong></td>
-                <td>${c.prix_base_gramme.toFixed(2)} €/g</td>
+                <td>${prixBaseNiv.toFixed(2)} €/g</td>
                 <td class="gold-text">${prixOffre} €/g</td>
                 <td>${infoEtude}</td>
                 <td>
@@ -1029,6 +1060,13 @@ function changerOnglet(nomOnglet, elMenu) {
 }
 
 
+function confirmerChangementNiveau() {
+    const nivActuel = Math.max(1, parseInt(etat.niveau) || 1);
+    const multStep = parseFloat(CONFIG.multiplicateurNiveauPrix) || 1000;
+    if (!confirm(`🏆 EXPANSION MONDIALE — PASSAGE AU NIVEAU ${nivActuel + 1}\n\n• Vous gagnez au moins +100 Points de Prestige (bonus permanent sur toute votre production d'or).\n• Vous repartez sur un nouveau continent vierge avec une échelle financière multipliée par ${multStep.toLocaleString()} (+3 zéros).\n• Votre notoriété actuelle est recalibrée pour ce nouveau marché.\n\nConfirmer le passage au Niveau ${nivActuel + 1} ?`)) return;
+    actionMine('changer_niveau');
+}
+
 async function chargerClassement() {
     const res = await fetch('/api/game/ranking');
     if (!res.ok) return;
@@ -1037,6 +1075,7 @@ async function chargerClassement() {
         <tr>
             <td><strong>#${idx + 1}</strong></td>
             <td>${j.username}</td>
+            <td><span class="ui purple mini label">Niv. ${j.niveau || 1}</span> <strong>${j.prestige_points || 0} pts</strong></td>
             <td>J${j.jour}</td>
             <td class="money-text">${Math.round(j.argent).toLocaleString()} €</td>
             <td class="gold-text">${Math.round(j.stock_or).toLocaleString()} g</td>
@@ -1045,6 +1084,7 @@ async function chargerClassement() {
         </tr>
     `).join('');
 }
+
 
 async function deconnexion() {
     await fetch('/api/auth/logout', { method: 'POST' });

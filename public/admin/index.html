@@ -75,9 +75,10 @@ async function chargerJoueurs() {
             <td>${u.foreuses || 0}</td>
             <td>${u.is_banned ? '<span class="ui red label">Banni</span>' : '<span class="ui green label">Actif</span>'}</td>
             <td>
-<button class="ui mini green button" onclick="donnerArgent(${u.id})">+/- €</button>
-<button class="ui mini yellow button" onclick="donnerOr(${u.id})">+/- Or</button>
-<button class="ui mini red button" onclick="basculerBan(${u.id})">${u.is_banned ? 'Débannir' : 'Bannir'}</button>s
+                <button class="ui mini green button" onclick="donnerArgent(${u.id})">+/- €</button>
+                <button class="ui mini yellow button" onclick="donnerOr(${u.id})">+/- Or</button>
+                <button class="ui mini red button" onclick="basculerBan(${u.id})">${u.is_banned ? 'Débannir' : 'Bannir'}</button>s
+                ${u.role !== 'admin' ? `<button class="ui mini red button" onclick="supprimerCompte(${u.id}, '${u.username.replace(/'/g, "\\'")}')">🗑️ Supprimer</button>` : ''}
             </td>
         </tr>
     `).join('');
@@ -119,6 +120,18 @@ async function basculerBan(userId) {
     });
     notifAdmin('Statut du compte modifié.');
     chargerJoueurs();
+}
+
+async function supprimerCompte(userId, username) {
+    if (!confirm(`⚠️ ATTENTION : Voulez-vous vraiment supprimer définitivement le compte "${username}" (#${userId}) ainsi que sa mine, sa flotte et tout son historique ?`)) return;
+    const res = await fetch(`/api/admin/users/${userId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok && data.success) {
+        notifAdmin(`Compte "${username}" supprimé définitivement.`);
+        chargerJoueurs();
+    } else {
+        notifAdmin(data.error || 'Erreur lors de la suppression.', true);
+    }
 }
 
 chargerJoueurs();

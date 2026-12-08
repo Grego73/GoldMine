@@ -68,13 +68,51 @@ router.post('/give-money', requireAdmin, async (req, res) => {
     }
     res.json({ success: true });
 });
-
-
 router.post('/toggle-ban', requireAdmin, async (req, res) => {
     const { userId } = req.body;
     await pool.query('UPDATE users SET is_banned = NOT is_banned WHERE id = $1', [userId]);
     await logAdmin(req.adminUsername, `Bascule bannissement joueur #${userId}`);
     res.json({ success: true });
+});
+
+router.delete('/users/:id', requireAdmin, async (req, res) => {
+    const uid = parseInt(req.params.id, 10);
+    if (isNaN(uid) || uid <= 0) return res.status(400).json({ error: 'ID joueur invalide.' });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const checkUser = await client.query('SELECT username, role FROM users WHERE id = $1 FOR UPDATE', [uid]);
+        if (checkUser.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Compte introuvable.' });
+        }
+        const target = checkUser.rows.at(0);
+        if (target.role === 'admin') {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'Impossible de supprimer un compte administrateur.' });
+        }
+
+        await client.query('DELETE FROM market_sell_orders WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM bank_loans WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM bank_savings WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM active_rentals WHERE renter_id = $1 OR owner_id = $1', [uid]);
+        await client.query('DELETE FROM market_auctions WHERE seller_id = $1', [uid]);
+        await client.query('DELETE FROM player_fleet WHERE owner_id = $1', [uid]);
+        await client.query('DELETE FROM player_logs WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM mines WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM users WHERE id = $1', [uid]);
+
+        await client.query('COMMIT');
+        await logAdmin(req.adminUsername, `Suppression définitive du compte joueur #${uid} (${target.username})`);
+        res.json({ success: true });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur suppression compte :', err);
+        res.status(500).json({ error: 'Erreur lors de la suppression du compte : ' + err.message });
+    } finally {
+        client.release();
+    }
 });
 
 // 2. VARIABLES D'ÉQUILIBRAGE (LECTURE, MODIFICATION & CRÉATION DIRECTE)

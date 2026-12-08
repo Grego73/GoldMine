@@ -284,15 +284,22 @@ async function initDB() {
             ON CONFLICT (key) DO NOTHING;
         `);
         await client.query(`
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS niveau INTEGER DEFAULT 1;
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS prestige_points INTEGER DEFAULT 0;
             ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS reparation_fin_at TIMESTAMP;
             ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS reparation_grue_id INTEGER;
             INSERT INTO game_settings (key, value, label) VALUES
                 ('dureeReparationPetitH', 1, 'Durée réparation panne gabarit Petit (heures)'),
                 ('dureeReparationMoyenH', 2, 'Durée réparation panne gabarit Moyen (heures)'),
                 ('dureeReparationGeantH', 4, 'Durée réparation panne gabarit Géant (heures)'),
-                ('delaiNouveauFilonHeures', 24, 'Délai réapparition nouveau filon après refus (heures)')
+                ('delaiNouveauFilonHeures', 24, 'Délai réapparition nouveau filon après refus (heures)'),
+                ('seuilPrestigePatrimoine', 10000000, 'Patrimoine de base requis pour changer de niveau (€)'),
+                ('multiplicateurNiveauPrix', 1000, 'Multiplicateur des prix et gains par niveau (1000 = +3 zéros)'),
+                ('bonusOrParPointPrestigePct', 0.002, 'Bonus rendement or par point de prestige (0.002 = +0.2%)'),
+                ('tauxConservationNotorietePrestige', 0.25, 'Part de notoriété conservée au changement de niveau (0.25 = 25%)')
             ON CONFLICT (key) DO NOTHING;
         `);
+
 
         // 15. Carnet d'Ordres de Vente d'Or (résolu toutes les 4h au prorata)
         await client.query(`

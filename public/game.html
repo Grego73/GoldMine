@@ -33,6 +33,7 @@
     <div class="ui container" style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:15px;">
         <span class="status-item">👤 PDG : <strong id="stat-username" style="color:#fbbf24;">---</strong></span>
         <span class="status-item">📅 Jour : <strong id="stat-jour">1</strong></span>
+        <span class="status-item">🏆 <strong id="stat-niveau" style="color:#c084fc;">Niv. 1 • 0 pts</strong></span>
         <span class="status-item">💶 Trésorerie : <span id="stat-argent" class="money-text">0 €</span></span>
         <span class="status-item">🪙 Stock Or : <span id="stat-stock" class="gold-text">0 g</span></span>
         <span>| Collecte du jour : <strong id="stat-or-jour" style="color:#34d399;">+0 g</strong></span>
@@ -128,6 +129,15 @@
                 <div style="margin-top:14px;">
                     <p style="margin-bottom: 6px;"><strong>🚜 Parc Industriel (<span id="exp-foreuses">0</span> engin(s) | Usure <span id="exp-usure">0%</span>)</strong></p>
                     <button class="ui fluid yellow button" onclick="allerVersMissionTutoriel('materiel')">🚜 Accéder à la Boutique Neuf, Brocante, Enchères & Location</button>
+                </div>
+
+                <div style="margin-top:14px; background:#1c1917; border:1px solid #7e22ce; border-radius:6px; padding:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                        <strong style="color:#c084fc;">🏆 Expansion Mondiale & Prestige (<span id="prestige-niv-label">Niveau 1</span>)</strong>
+                        <span id="prestige-bonus-badge" class="ui purple mini label">0 pt (+0.0% Or)</span>
+                    </div>
+                    <p id="prestige-desc" style="font-size:0.84em; color:#d6d3d1; margin-bottom:10px;"></p>
+                    <button id="btn-changer-niveau" class="ui fluid purple button" onclick="confirmerChangementNiveau()">🚀 Passer au Niveau Supérieur</button>
                 </div>
             </div>
 
@@ -376,7 +386,7 @@
             <h3 class="ui dividing header mine-header">🏆 Classement des Compagnies Minières</h3>
             <table class="ui table">
                 <thead>
-                    <tr><th>Rang</th><th>PDG</th><th>Jour</th><th>Trésorerie</th><th>Stock Or</th><th>Engins</th><th>Notoriété</th></tr>
+                    <tr><th>Rang</th><th>PDG</th><th>Niveau & Prestige</th><th>Jour</th><th>Trésorerie</th><th>Stock Or</th><th>Engins</th><th>Notoriété</th></tr>
                 </thead>
                 <tbody id="ranking-list"></tbody>
             </table>

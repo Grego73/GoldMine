@@ -40,6 +40,12 @@ function niveauGabarit(gabarit) {
     return 2;
 }
 
+async function getMultNiveau(db, userId, cfg) {
+    const res = await db.query('SELECT COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
+    const niv = res.rows.length > 0 ? Math.max(1, parseInt(res.rows.at(0).niveau) || 1) : 1;
+    return Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, niv - 1);
+}
+
 async function verifierGrueMaintenance(clientDb, userId, engin) {
     const catLower = (engin.categorie || '').toLowerCase();
     if (catLower.includes('levag') || catLower.includes('grue')) {
@@ -67,11 +73,16 @@ router.get('/', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     try {
         const cfg = getGameConfig();
+
         await pool.query(
             `UPDATE player_fleet SET statut = 'ACTIF', usure_actuelle = 0, reparation_fin_at = NULL, reparation_grue_id = NULL
              WHERE owner_id = $1 AND statut = 'EN_REPARATION' AND reparation_fin_at <= NOW()`,
             [userId]
         );
+
+        const mineNivRes = await pool.query('SELECT COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
+        const nivJoueur = mineNivRes.rows.length > 0 ? Math.max(1, parseInt(mineNivRes.rows.at(0).niveau) || 1) : 1;
+        const multNiv = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nivJoueur - 1);
         const myFleetRes = await pool.query(`
             SELECT f.*, COALESCE(c.prix_neuf, 5000) AS prix_neuf
             FROM player_fleet f
@@ -119,23 +130,36 @@ router.get('/', requireAuth, async (req, res) => {
         const tarifsPieces = {};
         for (const fam of FAMILLES_MATERIEL) {
             tarifsPieces[fam] = {
-                Petit: calculerPrixPiece(cfg, fam, 'Petit'),
-                Moyen: calculerPrixPiece(cfg, fam, 'Moyen'),
-                Géant: calculerPrixPiece(cfg, fam, 'Géant')
+                Petit: Math.round(calculerPrixPiece(cfg, fam, 'Petit') * multNiv),
+                Moyen: Math.round(calculerPrixPiece(cfg, fam, 'Moyen') * multNiv),
+                Géant: Math.round(calculerPrixPiece(cfg, fam, 'Géant') * multNiv)
             };
         }
+
+        const myFleetMult = myFleetRes.rows.map(f => ({
+            ...f,
+            prix_neuf: Math.round((parseFloat(f.prix_neuf) || 5000) * multNiv),
+            carburant_jour: Math.round((parseFloat(f.carburant_jour) || 0) * multNiv)
+        }));
+
+        const catalogMult = catalogRes.rows.map(c => ({
+            ...c,
+            prix_neuf: Math.round((parseFloat(c.prix_neuf) || 0) * multNiv),
+            carburant_jour: Math.round((parseFloat(c.carburant_jour) || 0) * multNiv)
+        }));
 
         res.json({
             piecesStock,
             tarifsPieces,
             coeffLoyerJeu: parseFloat(cfg.coeffLoyerJeu) || 0.08,
             tauxRevisionUsurePct: parseFloat(cfg.tauxRevisionUsurePct) || 0.35,
-            myFleet: myFleetRes.rows,
-            catalog: catalogRes.rows,
+            myFleet: myFleetMult,
+            catalog: catalogMult,
             auctions: auctionsRes.rows,
             rentalOffers: offersRes.rows,
             myActiveRentals: myRentalsRes.rows
         });
+
     } catch (err) {
         console.error('Erreur GET /api/equipment :', err);
         res.status(500).json({ error: 'Erreur chargement module matériel' });
@@ -157,10 +181,13 @@ router.post('/buy-new', requireAuth, async (req, res) => {
             await client.query('ROLLBACK');
             return res.status(404).json({ error: 'Engin introuvable dans le catalogue.' });
         }
+        const cfg = getGameConfig();
+        const multNiv = await getMultNiveau(client, userId, cfg);
         const item = catRes.rows.at(0);
-        const prix = parseFloat(item.prix_neuf);
+        const prix = Math.round(parseFloat(item.prix_neuf) * multNiv);
 
         const mineRes = await client.query('SELECT argent FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+
         const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         const argent = parseFloat(mineRes.rows.at(0).argent);
 
@@ -459,8 +486,9 @@ router.post('/rent', requireAuth, async (req, res) => {
                 return res.status(404).json({ error: 'Modèle introuvable.' });
             }
             const item = catRes.rows.at(0);
+            const multNiv = await getMultNiveau(client, userId, cfg);
             const coeff = parseFloat(cfg.coeffLoyerJeu) || 0.08;
-            const loyerJour = Math.round(parseFloat(item.prix_neuf) * coeff);
+            const loyerJour = Math.round(parseFloat(item.prix_neuf) * multNiv * coeff);
 
             if (argent < (loyersEngages + loyerJour)) {
                 await client.query('ROLLBACK');
@@ -522,6 +550,110 @@ router.post('/repair', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     const cfg = getGameConfig();
     const tauxRev = parseFloat(cfg.tauxRevisionUsurePct) || 0.35;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const multNiv = await getMultNiveau(client, userId, cfg);
+        const mineRes = await client.query('SELECT argent FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const fleetRes = await client.query(`
+            SELECT f.*, COALESCE(c.prix_neuf, 5000) AS prix_neuf
+            FROM player_fleet f
+            LEFT JOIN equipment_catalog c ON c.id = f.catalog_id
+            WHERE f.id = $1 AND f.owner_id = $2
+            FOR UPDATE OF f
+        `, [fleetId, userId]);
+
+        if (fleetRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Engin introuvable.' });
+        }
+
+        const engin = fleetRes.rows.at(0);
+        if (engin.statut !== 'ACTIF') {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Cet engin n’est pas disponible pour une révision préventive.' });
+        }
+
+        const usure = parseFloat(engin.usure_actuelle) || 0;
+        if (usure <= 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Cet engin est déjà à 0 % d’usure.' });
+        }
+
+        const prixNeufNiv = parseFloat(engin.prix_neuf) * multNiv;
+        const coutRev = Math.max(Math.round(50 * multNiv), Math.round(prixNeufNiv * tauxRev * (usure / 100)));
+        const argent = parseFloat(mineRes.rows.at(0).argent) || 0;
+
+        if (argent < coutRev) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Trésorerie insuffisante pour cette révision (${coutRev.toLocaleString()} € requis).` });
+        }
+
+        await client.query('UPDATE mines SET argent = argent - $1 WHERE user_id = $2', [coutRev, userId]);
+        await client.query('UPDATE player_fleet SET usure_actuelle = 0 WHERE id = $1', [fleetId]);
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: `🔧 Révision préventive effectuée sur ${engin.nom} : usure remise à 0 % (-${coutRev.toLocaleString()} €).` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur /repair :', err);
+        res.status(500).json({ error: 'Erreur révision engin' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 8. CONCESSIONNAIRES : ACHETER UNE PIÈCE PAR FAMILLE & GABARIT
+// =========================================================================
+router.post('/buy-parts', requireAuth, async (req, res) => {
+    const { categorie, gabarit } = req.body;
+    const quantite = Math.max(1, Math.min(20, parseInt(req.body.quantite) || 1));
+    const userId = req.session.userId;
+    const cfg = getGameConfig();
+
+    const famNorm = FAMILLES_MATERIEL.find(f => f.toLowerCase() === (categorie || '').toLowerCase());
+    const gabNorm = ['Petit', 'Moyen', 'Géant'].find(g => g.toLowerCase() === (gabarit || '').toLowerCase());
+    if (!famNorm || !gabNorm) return res.status(400).json({ error: 'Concessionnaire ou gabarit invalide.' });
+
+    const prixUnitaire = calculerPrixPiece(cfg, famNorm, gabNorm);
+    const total = prixUnitaire * quantite;
+    const stockKey = `${famNorm}:${gabNorm}`;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const mineRes = await client.query('SELECT argent, pieces_stock FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (parseFloat(mineRes.rows.at(0).argent) < total) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Trésorerie insuffisante chez le concessionnaire.' });
+        }
+
+        const stock = mineRes.rows.at(0).pieces_stock || {};
+        stock[stockKey] = (parseInt(stock[stockKey]) || 0) + quantite;
+
+        await client.query(
+            'UPDATE mines SET argent = argent - $1, pieces_stock = $2 WHERE user_id = $3',
+            [total, JSON.stringify(stock), userId]
+        );
+        await client.query('COMMIT');
+        res.json({ success: true, message: `🏢 Concessionnaire ${famNorm} (${gabNorm}) : +${quantite} pièce(s) achetée(s) (-${total.toLocaleString()} €).` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: 'Erreur achat concessionnaire' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 9. DÉPANNAGE : RÉPARER UN ENGIN EN PANNE AVEC PIÈCE + MÉCANICIEN + GRUE + DÉLAI
+// =========================================================================
+router.post('/fix-breakdown', requireAuth, async (req, res) => {
+    const { fleetId } = req.body;
+    const userId = req.session.userId;
+    const cfg = getGameConfig();
 
     const client = await pool.connect();
     try {
@@ -622,145 +754,15 @@ router.post('/repair', requireAuth, async (req, res) => {
         await client.query('COMMIT');
         const msgGrue = grueAssigneeId ? ' + 1 grue avec équipage' : '';
         res.json({ success: true, message: `🔧 Réparation lancée sur ${engin.nom} (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}, 1 mécanicien${msgGrue} mobilisé pendant ${dureeH}h).` });
-
     } catch (err) {
         await client.query('ROLLBACK');
-        console.error('Erreur /repair :', err);
-        res.status(500).json({ error: 'Erreur révision engin' });
-    } finally {
-        client.release();
-    }
-});
-
-
-// =========================================================================
-// 8. CONCESSIONNAIRES : ACHETER UNE PIÈCE PAR FAMILLE & GABARIT
-// =========================================================================
-router.post('/buy-parts', requireAuth, async (req, res) => {
-    const { categorie, gabarit } = req.body;
-    const quantite = Math.max(1, Math.min(20, parseInt(req.body.quantite) || 1));
-    const userId = req.session.userId;
-    const cfg = getGameConfig();
-
-    const famNorm = FAMILLES_MATERIEL.find(f => f.toLowerCase() === (categorie || '').toLowerCase());
-    const gabNorm = ['Petit', 'Moyen', 'Géant'].find(g => g.toLowerCase() === (gabarit || '').toLowerCase());
-    if (!famNorm || !gabNorm) return res.status(400).json({ error: 'Concessionnaire ou gabarit invalide.' });
-
-    const prixUnitaire = calculerPrixPiece(cfg, famNorm, gabNorm);
-    const total = prixUnitaire * quantite;
-    const stockKey = `${famNorm}:${gabNorm}`;
-
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
-        const mineRes = await client.query('SELECT argent, pieces_stock FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
-        if (parseFloat(mineRes.rows.at(0).argent) < total) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Trésorerie insuffisante chez le concessionnaire.' });
-        }
-
-        const stock = mineRes.rows.at(0).pieces_stock || {};
-        stock[stockKey] = (parseInt(stock[stockKey]) || 0) + quantite;
-
-        await client.query(
-            'UPDATE mines SET argent = argent - $1, pieces_stock = $2 WHERE user_id = $3',
-            [total, JSON.stringify(stock), userId]
-        );
-        await client.query('COMMIT');
-        res.json({ success: true, message: `🏢 Concessionnaire ${famNorm} (${gabNorm}) : +${quantite} pièce(s) achetée(s) (-${total.toLocaleString()} €).` });
-    } catch (err) {
-        await client.query('ROLLBACK');
-        res.status(500).json({ error: 'Erreur achat concessionnaire' });
-    } finally {
-        client.release();
-    }
-});
-
-// =========================================================================
-// 9. DÉPANNAGE : RÉPARER UN ENGIN EN PANNE AVEC PIÈCE + MÉCANICIEN + DÉLAI
-// =========================================================================
-router.post('/fix-breakdown', requireAuth, async (req, res) => {
-    const { fleetId } = req.body;
-    const userId = req.session.userId;
-    const cfg = getGameConfig();
-
-    const client = await pool.connect();
-    try {
-        await client.query('BEGIN');
-        const mineRes = await client.query('SELECT pieces_stock, mecaniciens FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
-        const fleetRes = await client.query('SELECT * FROM player_fleet WHERE id = $1 AND owner_id = $2 FOR UPDATE', [fleetId, userId]);
-
-        if (fleetRes.rows.length === 0) {
-            await client.query('ROLLBACK');
-            return res.status(404).json({ error: 'Engin introuvable.' });
-        }
-
-        const engin = fleetRes.rows.at(0);
-        if (engin.statut !== 'EN_PANNE') {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Cet engin n’est pas en panne.' });
-        }
-
-        const totalMeca = parseInt(mineRes.rows.at(0).mecaniciens) || 0;
-        if (totalMeca <= 0) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Aucun mécanicien employé ! Recrutez au moins 1 mécanicien dans RH & Direction.' });
-        }
-
-        const enCoursRes = await client.query(
-            `SELECT COUNT(*) AS nb FROM player_fleet WHERE owner_id = $1 AND statut = 'EN_REPARATION' AND reparation_fin_at > NOW()`,
-            [userId]
-        );
-        const mecaOccupes = parseInt(enCoursRes.rows.at(0).nb) || 0;
-        if (mecaOccupes >= totalMeca) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ error: `Tous vos mécaniciens sont occupés en atelier (${mecaOccupes}/${totalMeca}). Attendez la fin d'une réparation ou recrutez un mécanicien.` });
-        }
-
-        const checkGrue = await verifierGrueMaintenance(client, userId, engin);
-        if (!checkGrue.ok) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({
-                error: `Grue Niveau ${checkGrue.nivRequis} requise pour dépanner un engin de gabarit ${engin.gabarit || 'Moyen'} (votre grue max : Niveau ${checkGrue.nivGrueMax}).`
-            });
-        }
-
-        const famNorm = FAMILLES_MATERIEL.find(f => (engin.categorie || '').toLowerCase().includes(f.toLowerCase())) || 'Excavation';
-        const gabNorm = engin.gabarit || 'Moyen';
-        const stockKey = `${famNorm}:${gabNorm}`;
-        const piecesRequises = parseInt(engin.pieces_panne) || 1;
-
-        const stock = mineRes.rows.at(0).pieces_stock || {};
-        const dispo = parseInt(stock[stockKey]) || 0;
-
-        if (dispo < piecesRequises) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ error: `Pièce manquante : il faut ${piecesRequises} pièce(s) [${famNorm} — ${gabNorm}] (en stock : ${dispo}).` });
-        }
-
-        const gabLower = gabNorm.toLowerCase();
-        let dureeH = parseFloat(cfg.dureeReparationMoyenH) || 2;
-        if (gabLower === 'petit') dureeH = parseFloat(cfg.dureeReparationPetitH) || 1;
-        else if (gabLower.includes('g')) dureeH = parseFloat(cfg.dureeReparationGeantH) || 4;
-
-        const finAt = new Date(Date.now() + dureeH * 3600 * 1000);
-        stock[stockKey] = dispo - piecesRequises;
-
-        await client.query('UPDATE mines SET pieces_stock = $1 WHERE user_id = $2', [JSON.stringify(stock), userId]);
-        await client.query(
-            `UPDATE player_fleet SET statut = 'EN_REPARATION', reparation_fin_at = $1 WHERE id = $2`,
-            [finAt, fleetId]
-        );
-
-        await client.query('COMMIT');
-        res.json({ success: true, message: `🔧 Réparation lancée sur ${engin.nom} (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}, 1 mécanicien mobilisé pendant ${dureeH}h).` });
-    } catch (err) {
-        await client.query('ROLLBACK');
+        console.error('Erreur /fix-breakdown :', err);
         res.status(500).json({ error: 'Erreur réparation panne' });
     } finally {
         client.release();
     }
 });
+
 
 // =========================================================================
 // 10. VARIATEUR DE VITESSE : RÉGLER LE DÉBIT EN TONNES/HEURE (T/H)

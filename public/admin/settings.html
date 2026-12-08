@@ -30,7 +30,19 @@
             <button class="ui blue mini button" onclick="exporterVariables()">📤 Exporter toute la liste (copie)</button>
         </div>
 
+        <!-- SIMULATEUR DE TEMPS D'ÉVOLUTION EN DIRECT -->
+        <div class="ui inverted segment" style="margin-bottom: 20px; border-left: 4px solid #38bdf8;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <strong style="color:#38bdf8; font-size:1.05em;">⏱️ Simulateur d'Équilibrage & Temps Estimé d'Évolution (Temps Réel)</strong>
+                <span style="font-size:0.82em; color:#a8a29e;">Recalculé en direct dès que vous modifiez une variable</span>
+            </div>
+            <div id="admin-evolution-sim" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+                <span style="color:#a8a29e;">Calcul de la courbe d'évolution en cours...</span>
+            </div>
+        </div>
+
         <!-- IMPORT EN MASSE PAR COPIER-COLLER -->
+
         <div class="ui inverted segment" style="margin-bottom: 20px;">
             <strong style="color:#34d399; display:block; margin-bottom:6px;">📥 Import rapide en masse (1 variable par ligne : <code>cle ; libelle ; valeur</code>)</strong>
             <textarea id="bulk-settings-text" rows="5" style="width:100%; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:6px; padding:10px; font-family:monospace; font-size:0.9em;" placeholder="conducteursRequisParEngin ; Conducteurs requis par engin ; 2&#10;enginsParMecano ; Engins par mécanicien ; 3"></textarea>
@@ -57,6 +69,7 @@
 <script src="/js/version.js"></script>
 <script>
 let currentSettingsList = [];
+let currentCatalogList = [];
 
 function notifAdmin(msg, isError = false) {
     const box = document.getElementById('admin-notif');
@@ -66,13 +79,111 @@ function notifAdmin(msg, isError = false) {
     setTimeout(() => { box.style.display = 'none'; }, 4000);
 }
 
+function lireValSim(key, defVal) {
+    const inp = document.getElementById('set-' + key);
+    if (inp && inp.value !== '' && !isNaN(parseFloat(inp.value))) return parseFloat(inp.value);
+    const found = currentSettingsList.find(s => s.key === key);
+    return found ? parseFloat(found.value) : defVal;
+}
+
+function formaterDureeSim(heures) {
+    if (!isFinite(heures) || heures <= 0) return '∞ (Rentabilité négative !)';
+    const h = Math.round(heures);
+    if (h < 24) return `~${h}h`;
+    const j = Math.floor(h / 24);
+    const r = h % 24;
+    return `~${j}j ${r}h (${h}h)`;
+}
+
+function calculerTempsEvolution() {
+    const box = document.getElementById('admin-evolution-sim');
+    if (!box) return;
+
+    const coursOr = lireValSim('coursOrInitial', 60);
+    const taxe = lireValSim('taxeMiniere', 0.12);
+    const pureteMoy = 6.0;
+    const prodMineur = lireValSim('prodMineurTonnes', 1.5);
+    const salMineurJ = lireValSim('salaireMineurJour', 120);
+    const salCondJ = lireValSim('salaireConducteurJour', 160);
+    const salMecaJ = lireValSim('salaireMecanoJour', 210);
+    const salChefJ = lireValSim('salaireChefJour', 320);
+    const condParEngin = lireValSim('conducteursRequisParEngin', 2);
+    const enginsParMeca = lireValSim('enginsParMecano', 3);
+    const ouvParChef = lireValSim('ouvriersParChef', 8);
+    const coutCarottage = lireValSim('coutCarottage', 400);
+    const tauxOuv = lireValSim('tauxOuvertureFossePct', 0.30);
+    const reserveMoy = 2000;
+
+    // 1. Artisanal (8 orpailleurs)
+    const caOrpH = ((8 * prodMineur) / 24) * pureteMoy * coursOr * (1 - taxe);
+    const fraisOrpH = (8 * salMineurJ) / 24;
+    const netOrpH = caOrpH - fraisOrpH;
+
+    const etapesChaine = ['Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
+    const analyserPalier = (gab) => {
+        const enginsGab = currentCatalogList.filter(e => (e.gabarit || '').toLowerCase() === gab.toLowerCase());
+        const foreuse = enginsGab.find(e => (e.categorie || '').toLowerCase().includes('forag')) || { prix_neuf: 5000 };
+        const grue = enginsGab.find(e => (e.categorie || '').toLowerCase().includes('levag')) || { prix_neuf: 6000 };
+        const chaine = etapesChaine.map(cat => enginsGab.find(e => (e.categorie || '').toLowerCase().includes(cat.toLowerCase().slice(0, 5)))).filter(Boolean);
+
+        const coutChaine = chaine.reduce((s, e) => s + (parseFloat(e.prix_neuf) || 0), 0) + (parseFloat(foreuse.prix_neuf) || 0) + (parseFloat(grue.prix_neuf) || 0);
+        const coutOuvFosse = Math.round(reserveMoy * pureteMoy * coursOr * tauxOuv) + coutCarottage;
+        const investTotal = coutChaine + coutOuvFosse;
+
+        const debitTh = chaine.length >= 7 ? Math.min(...chaine.map(e => parseFloat(e.vitesse_max_th) || 10)) : 10;
+        const carbJ = chaine.reduce((s, e) => s + (parseFloat(e.carburant_jour) || 0), 0);
+        const nbMobiles = 3; // Excavation, Transport, Chargement
+        const nbFixes = 4;   // Trémie, Convoyeur, Traitement, Lavage
+        const nbCond = nbMobiles * condParEngin;
+        const nbMeca = Math.max(nbFixes, Math.ceil(7 / enginsParMeca));
+        const nbChefs = Math.ceil((nbCond + nbMeca) / ouvParChef);
+        const salJ = nbCond * salCondJ + nbMeca * salMecaJ + nbChefs * salChefJ;
+
+        const caH = debitTh * pureteMoy * coursOr * (1 - taxe);
+        const fraisH = (carbJ + salJ) / 24;
+        const netH = caH - fraisH;
+        return { investTotal, debitTh, netH, netJ: netH * 24 };
+    };
+
+    const pPetit = analyserPalier('Petit');
+    const pMoyen = analyserPalier('Moyen');
+    const pGeant = analyserPalier('Géant');
+
+    const t1 = formaterDureeSim(pPetit.investTotal / netOrpH);
+    const t2 = formaterDureeSim(pMoyen.investTotal / pPetit.netH);
+    const t3 = formaterDureeSim(pGeant.investTotal / (pMoyen.netH * 2));
+    const seuilPrestige = lireValSim('seuilPrestigePatrimoine', 10000000);
+    const t4 = formaterDureeSim(seuilPrestige / (pGeant.netH * 4));
+
+    const cartePalier = (titre, col, invest, netH, duree, detail) => `
+        <div style="background:#141210; border:1px solid #44403c; border-top:3px solid ${col}; border-radius:6px; padding:10px;">
+            <div style="font-weight:700; color:${col}; margin-bottom:4px;">${titre}</div>
+            <div style="font-size:0.82em; color:#d6d3d1;">Invest. palier : <strong>${Math.round(invest).toLocaleString()} €</strong></div>
+            <div style="font-size:0.82em; color:${netH > 0 ? '#34d399' : '#f87171'};">Gain net : <strong>${Math.round(netH).toLocaleString()} €/h</strong> (${Math.round(netH * 24).toLocaleString()} €/j)</div>
+            <div style="margin-top:6px; padding-top:6px; border-top:1px dashed #292524; font-size:0.86em; color:#fbbf24;">⏳ Temps estimé : <strong>${duree}</strong></div>
+            <div style="font-size:0.76em; color:#a8a29e; margin-top:2px;">${detail}</div>
+        </div>
+    `;
+
+    box.innerHTML = [
+        cartePalier('1. Artisanal → Chaîne Petit', '#38bdf8', pPetit.investTotal, netOrpH, t1, '8 orpailleurs → 1ère chaîne Petit + fosse'),
+        cartePalier('2. Petit → Chaîne Moyen', '#34d399', pMoyen.investTotal, pPetit.netH, t2, `1 chaîne Petit (${pPetit.debitTh} t/h) → palier Moyen`),
+        cartePalier('3. Moyen → Empire Géant', '#fbbf24', pGeant.investTotal, pMoyen.netH * 2, t3, `2 chaînes Moyen (${pMoyen.debitTh} t/h) → palier Géant`),
+        cartePalier('4. Géant → Niveau Prestige', '#f97316', seuilPrestige, pGeant.netH * 4, t4, `4 chaînes Géant (${pGeant.debitTh} t/h) → Prestige`)
+    ].join('');
+}
+
 async function chargerParametres() {
-    const res = await fetch('/api/admin/settings');
-    if (res.status === 401 || res.status === 403) {
+    const [resSet, resCat] = await Promise.all([
+        fetch('/api/admin/settings'),
+        fetch('/api/admin/equipment-catalog')
+    ]);
+    if (resSet.status === 401 || resSet.status === 403) {
         window.location.href = '/game.html';
         return;
     }
-    currentSettingsList = await res.json();
+    currentSettingsList = await resSet.json();
+    currentCatalogList = resCat.ok ? await resCat.json() : [];
     const grid = document.getElementById('admin-settings-grid');
 
     grid.innerHTML = currentSettingsList.map(s => `
@@ -80,12 +191,15 @@ async function chargerParametres() {
             <div style="font-size:0.85em; color:#a8a29e; margin-bottom:4px;"><code>${s.key}</code></div>
             <label style="display:block; color:#fbbf24; font-weight:bold; margin-bottom:8px;">${s.label}</label>
             <div class="ui action input" style="width:100%;">
-                <input type="number" step="any" id="set-${s.key}" value="${s.value}">
+                <input type="number" step="any" id="set-${s.key}" value="${s.value}" oninput="calculerTempsEvolution()">
                 <button class="ui yellow button" onclick="sauverParametre('${s.key}')">OK</button>
             </div>
         </div>
     `).join('');
+
+    calculerTempsEvolution();
 }
+
 
 async function importerEnMasse() {
     const raw = document.getElementById('bulk-settings-text').value.trim();
