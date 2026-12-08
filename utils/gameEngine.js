@@ -539,6 +539,8 @@ async function synchroniserHorlogeServeur() {
                 if (hasMetallurgiste) multOr += 0.10;
                 if (trombinoscopeComplet) multOr += (cfg.bonusTrombinoscopeCompletPct || 0.15);
 
+                let bonusMarketingRehabTotal = 0;
+
                 for (let idx = 0; idx < parcelles.length; idx++) {
                     const p = parcelles.at(idx);
                     if (!p || !p.estSondee) continue;
@@ -555,11 +557,13 @@ async function synchroniserHorlogeServeur() {
                                 const prof = parseInt(p.profondeurMetres) || 20;
                                 const gainMoral = parseFloat(cfg.bonusMoralRehabilitation) || 10;
                                 const gainMktBase = parseFloat(cfg.bonusMarketingRehabilitation) || 8;
-                                const gainMkt = hasRse ? gainMktBase * 2 : gainMktBase;
+                                const gainMkt = hasRSE ? gainMktBase * 2 : gainMktBase;
                                 moral = Math.min(100, moral + gainMoral);
-                                marketingPoints += gainMkt;
+                                bonusMarketingRehabTotal += gainMkt;
+
 
                                 parcelles[idx] = {
+
                                     id: idx,
                                     nom: p.nom,
                                     profondeurMetres: prof,
@@ -638,7 +642,7 @@ async function synchroniserHorlogeServeur() {
 
                 const usureMoyenne = fleetRes.rows.length > 0 ? +(sommeUsure / fleetRes.rows.length).toFixed(1) : 0;
                 const bonusMarketingRSE = hasRSE ? (2 / 24) * heuresEcoulees : 0;
-                const marketingPoints = Math.max(1, +((parseFloat(mine.marketing_points) * Math.pow(1 - cfg.usureMarketingJour, heuresEcoulees / 24)) + bonusMarketingRSE).toFixed(1));
+                const marketingPoints = Math.max(1, +((parseFloat(mine.marketing_points) * Math.pow(1 - cfg.usureMarketingJour, heuresEcoulees / 24)) + bonusMarketingRSE + bonusMarketingRehabTotal).toFixed(1));
 
                 const probaIncident = (hasHSE ? (cfg.chanceEvenement * 0.5) : cfg.chanceEvenement) / 24 * heuresEcoulees;
                 let pendingEvent = mine.pending_event;
