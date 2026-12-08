@@ -745,7 +745,7 @@ function dessinerCarte() {
             const finMs = Number(p.forageFinAt);
             const restMs = Math.max(0, finMs - Date.now());
             const totMs = Math.max(1, Number(p.forageTotalMs) || 3600000);
-            const pct = Math.min(100, Math.max(0, Math.round(((totMs - restMs) / totMs) * 100)));
+            const pctRest = restMs <= 0 ? 0 : Math.min(100, Math.max(1, Math.round((restMs / totMs) * 100)));
             const secRest = Math.ceil(restMs / 1000);
             const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
             const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
@@ -754,13 +754,14 @@ function dessinerCarte() {
             div.innerHTML = `
                 <div class="ui orange label">🛢️ FORAGE • ${prof} m</div>
                 <h4 style="margin:4px 0; color:#fbbf24;">${p.nom}</h4>
-                <div style="font-size:0.82em; color:#fb923c; font-weight:700;">Carottage en cours (${pct}%)</div>
+                <div style="font-size:0.82em; color:#fb923c; font-weight:700;">Carottage restant (${pctRest}%)</div>
                 <div style="background:#292524; height:6px; border-radius:3px; margin:5px 0; overflow:hidden;">
-                    <div style="background:#f97316; width:${pct}%; height:100%;"></div>
+                    <div class="forage-live-bar" style="background:#f97316; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                 </div>
                 <div id="forage-timer-${i}" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#34d399; font-weight:700;">⏳ Fin dans ${hR}h ${mR}m ${sR}s</div>
             `;
         } else {
+
             const vitForage = Math.max(0.5, parseFloat(CONFIG.vitesseForageMetresHeure) || 5);
             const hasGeo = Array.isArray(etat.cadres) && etat.cadres.includes('GEOLOGUE');
             let dureeH = Math.max(1, Math.ceil(prof / vitForage));
@@ -1045,6 +1046,7 @@ setInterval(() => {
 
     document.querySelectorAll('[id^="forage-timer-"]').forEach(el => {
         const finMs = Number(el.getAttribute('data-fin')) || 0;
+        const totMs = Math.max(1000, Number(el.getAttribute('data-tot')) || 3600000);
         const restMs = Math.max(0, finMs - Date.now());
         if (restMs <= 0 && !window._reloadForageEnCours) {
             window._reloadForageEnCours = true;
@@ -1056,7 +1058,14 @@ setInterval(() => {
         const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
         const sR = String(secRest % 60).padStart(2, '0');
         el.innerText = `⏳ Fin dans ${hR}h ${mR}m ${sR}s`;
+
+        const bar = el.parentElement ? el.parentElement.querySelector('.forage-live-bar') : null;
+        if (bar) {
+            const pctRest = Math.max(0, Math.min(100, (restMs / totMs) * 100));
+            bar.style.width = `${pctRest.toFixed(2)}%`;
+        }
     });
+
 
     document.querySelectorAll('.secteur-live-timer').forEach(el => {
         const finMs = Number(el.getAttribute('data-fin')) || 0;
@@ -1161,18 +1170,23 @@ function rendreChantierSecteur(idx) {
             { key: 'Transport', nom: '3. 🚛 Camion benne', val: st.debits.Transport, nb: st.counts.Transport }
         ];
 
+        const maxDecap = Math.max(st.debits.Decapage, st.debits.Excavation, st.debits.Transport);
+        const isSynchroDecap = st.debitDecapage > 0 && st.debitDecapage === maxDecap;
+
         gridEl.innerHTML = maillonsDecap.map(m => {
             const isMin = m.val === st.debitDecapage;
             const isSelected = etapeChantierFiltre === m.key;
-            const borderColor = m.val === 0 ? '#ef4444' : isMin ? '#fbbf24' : '#34d399';
+            const borderColor = m.val === 0 ? '#ef4444' : isSynchroDecap ? '#34d399' : isMin ? '#fbbf24' : '#f97316';
+            const statusDecap = m.val === 0 ? '🚨 Manquant' : isSynchroDecap ? '⚖️ Synchro' : isMin ? '⚠️ Limitant' : '⚠️ Surrégime';
             return `
                 <div onclick="filtrerEtapeChantier('${m.key}')" title="Cliquer pour voir/régler les engins de cette étape" style="cursor:pointer; background:${isSelected ? '#292524' : '#1c1917'}; padding:8px 10px; border-radius:6px; border:${isSelected ? '2px solid #fbbf24' : '1px solid #44403c'}; border-bottom:3px solid ${borderColor}; text-align:center;">
                     <div style="font-size:0.82em; color:#a8a29e;">${m.nom} (${m.nb})</div>
                     <div style="font-size:1.15em; font-weight:800; color:${m.val === 0 ? '#f87171' : '#fbbf24'}; margin:2px 0;">${m.val} t/h</div>
-                    <div style="font-size:0.75em; color:#d6d3d1;">${m.val === 0 ? '🚨 Manquant' : isMin ? '⚙️ Maillon limitant' : '✅ Prêt'}</div>
+                    <div style="font-size:0.75em; color:#d6d3d1;">${statusDecap}</div>
                 </div>
             `;
         }).join('');
+
 
         if (st.debitDecapage <= 0) {
             alertEl.innerHTML = `<span class="ui red label">🚧 Décapage bloqué (0 t/h) : affectez 1 Bulldozer (Décapage) + 1 Excavatrice + 1 Camion benne avec leurs conducteurs pour évacuer les ${rest} t de terre stérile !</span>`;

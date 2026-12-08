@@ -296,6 +296,14 @@ router.post('/action', requireAuth, async (req, res) => {
             }
 
             if (!p.estSondee) {
+                if (p.enCoursForage && p.forageFinAt && Date.now() < Number(p.forageFinAt)) {
+                    const minsRest = Math.max(1, Math.ceil((Number(p.forageFinAt) - Date.now()) / 60000));
+                    const hR = Math.floor(minsRest / 60);
+                    const mR = minsRest % 60;
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `Forage déjà en cours sur ${p.nom} (fin dans ${hR}h${String(mR).padStart(2, '0')}).` });
+                }
+
                 const profondeur = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(id);
                 const maxPetit = parseFloat(cfg.profondeurMaxForagePetit) || 20;
                 const maxMoyen = parseFloat(cfg.profondeurMaxForageMoyen) || 40;
@@ -308,15 +316,28 @@ router.post('/action', requireAuth, async (req, res) => {
                     [userId]
                 );
 
-                let capaciteForageMax = 0;
-                for (const f of foreusesRes.rows) {
+                // Trier les foreuses de la plus petite capacité à la plus grande
+                const capsForeuses = foreusesRes.rows.map(f => {
                     const g = (f.gabarit || 'Petit').toLowerCase();
-                    if (g.includes('g')) capaciteForageMax = Math.max(capaciteForageMax, maxGeant);
-                    else if (g === 'moyen') capaciteForageMax = Math.max(capaciteForageMax, maxMoyen);
-                    else capaciteForageMax = Math.max(capaciteForageMax, maxPetit);
+                    if (g.includes('g')) return maxGeant;
+                    if (g === 'moyen') return maxMoyen;
+                    return maxPetit;
+                }).sort((a, b) => a - b);
+
+                // Retirer 1 foreuse capable pour chaque carottage déjà en cours
+                const foragesEnCours = parcelles
+                    .filter((sec, sIdx) => sIdx !== id && !sec.estSondee && sec.enCoursForage && sec.forageFinAt && Date.now() < Number(sec.forageFinAt))
+                    .map(sec => parseInt(sec.profondeurMetres) || 20)
+                    .sort((a, b) => b - a);
+
+                const foreusesLibres = [...capsForeuses];
+                for (const profOcc of foragesEnCours) {
+                    const idxMatch = foreusesLibres.findIndex(cap => cap >= profOcc);
+                    if (idxMatch !== -1) foreusesLibres.splice(idxMatch, 1);
                 }
 
-                if (capaciteForageMax < profondeur) {
+                const aUneForeuseLibre = foreusesLibres.some(cap => cap >= profondeur);
+                if (!aUneForeuseLibre) {
                     const gabRequis = profondeur <= maxPetit
                         ? `Petit (jusqu'à ${maxPetit}m)`
                         : profondeur <= maxMoyen
@@ -324,7 +345,19 @@ router.post('/action', requireAuth, async (req, res) => {
                         : `Géant (jusqu'à ${maxGeant}m)`;
                     await client.query('ROLLBACK');
                     return res.status(400).json({
-                        error: `Foreuse insuffisante pour ${p.nom} (${profondeur} m de profondeur) ! Il faut une foreuse de gabarit ${gabRequis} en service.`
+                        error: foragesEnCours.length > 0
+                            ? `Aucune foreuse libre capable de sonder ${p.nom} (${profondeur} m) : vos foreuses compatibles sont déjà occupées sur ${foragesEnCours.length} carottage(s) en cours !`
+                            : `Foreuse insuffisante pour ${p.nom} (${profondeur} m de profondeur) ! Il faut une foreuse de gabarit ${gabRequis} en service.`
+                    });
+                }
+
+                const totalCond = parseInt(mine.conducteurs) || 0;
+                const condParEngin = parseInt(cfg.conducteursRequisParEngin) || 2;
+                const nbForagesTotal = foragesEnCours.length + 1;
+                if (totalCond < nbForagesTotal * condParEngin) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({
+                        error: `Conducteurs insuffisants pour piloter ${nbForagesTotal} foreuse(s) simultanément (${nbForagesTotal * condParEngin} requis, vous en avez ${totalCond}).`
                     });
                 }
 
