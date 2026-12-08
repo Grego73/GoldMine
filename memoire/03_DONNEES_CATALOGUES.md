@@ -1,6 +1,6 @@
-# 📦 MÉMOIRE 3/3 : SAUVEGARDE DES DONNÉES & CATALOGUES — GOLD MINE (V1.5.3)
+# 📦 MÉMOIRE 3/3 : SAUVEGARDE DES DONNÉES & CATALOGUES — GOLD MINE (V1.6.0)
 
-=== 1. VARIABLES D'ÉQUILIBRAGE (/admin/settings.html — 83 variables) ===
+=== 1. VARIABLES D'ÉQUILIBRAGE (/admin/settings.html — 98 variables) ===
 
 argentDepart ; Trésorerie de départ d'un nouveau PDG (€) ; 15000
 coursOrInitial ; Cours initial de l'or au démarrage (€/g) ; 60
@@ -88,6 +88,15 @@ coutDetecteur2 ; Coût achat Détecteur Multi-Fréquences Niv. 2 (€) ; 4500
 bonusDetecteur2Pct ; Bonus rendement orpaillage Détecteur Niv. 2 (0.60 = +60%) ; 0.60
 coutDetecteur3 ; Coût achat Détecteur Induction Pulsée Niv. 3 (€) ; 12000
 bonusDetecteur3Pct ; Bonus rendement orpaillage Détecteur Niv. 3 (1.00 = +100%) ; 1.00
+dureeReparationPetitH ; Durée réparation panne gabarit Petit (heures) ; 1
+dureeReparationMoyenH ; Durée réparation panne gabarit Moyen (heures) ; 2
+dureeReparationGeantH ; Durée réparation panne gabarit Géant (heures) ; 4
+delaiNouveauFilonHeures ; Délai réapparition nouveau filon après refus (heures) ; 24
+seuilPrestigePatrimoine ; Patrimoine de base requis pour changer de niveau (€) ; 10000000
+multiplicateurNiveauPrix ; Multiplicateur des prix et gains par niveau (1000 = +3 zéros) ; 1000
+bonusOrParPointPrestigePct ; Bonus rendement or par point de prestige (0.002 = +0.2%) ; 0.002
+tauxConservationNotorietePrestige ; Part de notoriété conservée au changement de niveau (0.25 = 25%) ; 0.25
+tonnesRemblaiParMetre ; Tonnes de remblai à déplacer par mètre de profondeur lors d’une réhabilitation ; 15
 
 === 2. BOUTIQUE ENGINS (/admin/catalog.html — 30 équipements : 10 familles x 3 gabarits) ===
 
