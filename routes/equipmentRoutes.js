@@ -68,7 +68,7 @@ router.get('/', requireAuth, async (req, res) => {
     try {
         const cfg = getGameConfig();
         await pool.query(
-            `UPDATE player_fleet SET statut = 'ACTIF', usure_actuelle = 0, reparation_fin_at = NULL
+            `UPDATE player_fleet SET statut = 'ACTIF', usure_actuelle = 0, reparation_fin_at = NULL, reparation_grue_id = NULL
              WHERE owner_id = $1 AND statut = 'EN_REPARATION' AND reparation_fin_at <= NOW()`,
             [userId]
         );
@@ -225,6 +225,14 @@ router.post('/list-sale', requireAuth, async (req, res) => {
         if (engin.statut !== 'ACTIF') {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Cet engin est déjà en vente ou en location.' });
+        }
+                const grueOccRes = await client.query(
+            `SELECT id FROM player_fleet WHERE owner_id = $1 AND statut = 'EN_REPARATION' AND reparation_grue_id = $2 AND reparation_fin_at > NOW()`,
+            [userId, fleetId]
+        );
+        if (grueOccRes.rows.length > 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Cette grue est actuellement mobilisée sur une réparation en atelier.' });
         }
 
         const expiresAt = new Date(Date.now() + heures * 3600 * 1000);
@@ -518,52 +526,103 @@ router.post('/repair', requireAuth, async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const mineRes = await client.query('SELECT argent FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
-        const fleetRes = await client.query(`
-            SELECT f.*, COALESCE(c.prix_neuf, 5000) AS prix_neuf
-            FROM player_fleet f
-            LEFT JOIN equipment_catalog c ON c.id = f.catalog_id
-            WHERE f.id = $1 AND f.owner_id = $2
-            FOR UPDATE OF f
-        `, [fleetId, userId]);
+        const mineRes = await client.query('SELECT pieces_stock, mecaniciens, conducteurs FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const fleetRes = await client.query('SELECT * FROM player_fleet WHERE id = $1 AND owner_id = $2 FOR UPDATE', [fleetId, userId]);
 
         if (fleetRes.rows.length === 0) {
             await client.query('ROLLBACK');
             return res.status(404).json({ error: 'Engin introuvable.' });
         }
+
         const engin = fleetRes.rows.at(0);
-        if (engin.statut === 'LOUE') {
+        if (engin.statut !== 'EN_PANNE') {
             await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Impossible de réviser un engin actuellement loué.' });
+            return res.status(400).json({ error: 'Cet engin n’est pas en panne.' });
         }
 
-        const usureAct = parseFloat(engin.usure_actuelle) || 0;
-        if (usureAct <= 0) {
+        const totalMeca = parseInt(mineRes.rows.at(0).mecaniciens) || 0;
+        if (totalMeca <= 0) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Cet engin est déjà à 0% d’usure (aucune révision nécessaire).' });
+            return res.status(400).json({ error: 'Aucun mécanicien employé ! Recrutez au moins 1 mécanicien dans RH & Direction.' });
         }
 
-        const checkGrue = await verifierGrueMaintenance(client, userId, engin);
-        if (!checkGrue.ok) {
+        const enCoursRes = await client.query(
+            `SELECT id, reparation_grue_id FROM player_fleet WHERE owner_id = $1 AND statut = 'EN_REPARATION' AND reparation_fin_at > NOW()`,
+            [userId]
+        );
+        const mecaOccupes = enCoursRes.rows.length;
+        if (mecaOccupes >= totalMeca) {
             await client.query('ROLLBACK');
-            return res.status(400).json({
-                error: `Grue Niveau ${checkGrue.nivRequis} requise pour réviser un engin de gabarit ${engin.gabarit || 'Moyen'} (votre grue max : Niveau ${checkGrue.nivGrueMax}).`
-            });
+            return res.status(400).json({ error: `Tous vos mécaniciens sont occupés en atelier (${mecaOccupes}/${totalMeca}). Attendez la fin d'une réparation ou recrutez un mécanicien.` });
         }
 
-        const prixNeuf = parseFloat(engin.prix_neuf) || 5000;
-        const cout = Math.max(50, Math.round(prixNeuf * tauxRev * (usureAct / 100)));
+        const catLower = (engin.categorie || '').toLowerCase();
+        const isEnginGrue = catLower.includes('levag') || catLower.includes('grue');
+        let grueAssigneeId = null;
 
-        if (parseFloat(mineRes.rows.at(0).argent) < cout) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ error: `Trésorerie insuffisante (${cout.toLocaleString()} € requis pour réviser ${Math.round(usureAct)}% d'usure).` });
+        if (!isEnginGrue) {
+            const nivRequis = niveauGabarit(engin.gabarit);
+            const gruesOccupIds = new Set(
+                enCoursRes.rows.map(r => parseInt(r.reparation_grue_id)).filter(id => !isNaN(id) && id > 0)
+            );
+
+            const gruesDispoRes = await client.query(
+                `SELECT id, gabarit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND LOWER(categorie) LIKE '%levag%' ORDER BY id ASC`,
+                [userId]
+            );
+            const grueLibre = gruesDispoRes.rows.find(g => niveauGabarit(g.gabarit) >= nivRequis && !gruesOccupIds.has(parseInt(g.id)));
+
+            if (!grueLibre) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    error: `Aucune Grue Niveau ${nivRequis}+ libre disponible pour dépanner un engin de gabarit ${engin.gabarit || 'Moyen'} (${gruesOccupIds.size} grue(s) déjà mobilisée(s) en atelier).`
+                });
+            }
+
+            const totalCond = parseInt(mineRes.rows.at(0).conducteurs) || 0;
+            const condParEngin = parseInt(cfg.conducteursRequisParEngin) || 2;
+            const nbGruesTotalAtelier = gruesOccupIds.size + 1;
+            if (totalCond < nbGruesTotalAtelier * condParEngin) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    error: `Conducteurs insuffisants pour piloter les grues en atelier (${nbGruesTotalAtelier * condParEngin} conducteurs requis pour ${nbGruesTotalAtelier} grue(s) mobilisée(s), vous en avez ${totalCond}).`
+                });
+            }
+
+            grueAssigneeId = parseInt(grueLibre.id);
         }
 
-        await client.query('UPDATE mines SET argent = argent - $1 WHERE user_id = $2', [cout, userId]);
-        await client.query('UPDATE player_fleet SET usure_actuelle = 0 WHERE id = $1', [fleetId]);
+        const famNorm = FAMILLES_MATERIEL.find(f => (engin.categorie || '').toLowerCase().includes(f.toLowerCase())) || 'Excavation';
+        const gabNorm = engin.gabarit || 'Moyen';
+        const stockKey = `${famNorm}:${gabNorm}`;
+        const piecesRequises = parseInt(engin.pieces_panne) || 1;
+
+        const stock = mineRes.rows.at(0).pieces_stock || {};
+        const dispo = parseInt(stock[stockKey]) || 0;
+
+        if (dispo < piecesRequises) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Pièce manquante : il faut ${piecesRequises} pièce(s) [${famNorm} — ${gabNorm}] (en stock : ${dispo}).` });
+        }
+
+        const gabLower = gabNorm.toLowerCase();
+        let dureeH = parseFloat(cfg.dureeReparationMoyenH) || 2;
+        if (gabLower === 'petit') dureeH = parseFloat(cfg.dureeReparationPetitH) || 1;
+        else if (gabLower.includes('g')) dureeH = parseFloat(cfg.dureeReparationGeantH) || 4;
+
+        const finAt = new Date(Date.now() + dureeH * 3600 * 1000);
+        stock[stockKey] = dispo - piecesRequises;
+
+        await client.query('UPDATE mines SET pieces_stock = $1 WHERE user_id = $2', [JSON.stringify(stock), userId]);
+        await client.query(
+            `UPDATE player_fleet SET statut = 'EN_REPARATION', reparation_fin_at = $1, reparation_grue_id = $2 WHERE id = $3`,
+            [finAt, grueAssigneeId, fleetId]
+        );
 
         await client.query('COMMIT');
-        res.json({ success: true, message: `🔧 ${engin.nom} révisé et remis à 0% d'usure (-${cout.toLocaleString()} €).` });
+        const msgGrue = grueAssigneeId ? ' + 1 grue avec équipage' : '';
+        res.json({ success: true, message: `🔧 Réparation lancée sur ${engin.nom} (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}, 1 mécanicien${msgGrue} mobilisé pendant ${dureeH}h).` });
+
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur /repair :', err);

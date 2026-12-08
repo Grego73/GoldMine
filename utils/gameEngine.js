@@ -258,7 +258,7 @@ async function synchroniserHorlogeServeur() {
         // 0B. Finalisation des réparations en atelier terminées
         const repFiniesRes = await client.query(`
             UPDATE player_fleet f
-            SET statut = 'ACTIF', usure_actuelle = 0, reparation_fin_at = NULL
+            SET statut = 'ACTIF', usure_actuelle = 0, reparation_fin_at = NULL, reparation_grue_id = NULL
             FROM users u
             WHERE f.owner_id = u.id
               AND f.statut = 'EN_REPARATION'

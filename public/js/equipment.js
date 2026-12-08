@@ -218,7 +218,14 @@ function rendreMaFlotte() {
             else equipageMap.set(key, { ok: true, msg: '' });
         }
     }
-
+    const gruesMobiliseesMap = new Map();
+    if (Array.isArray(eqData.myFleet)) {
+        for (const item of eqData.myFleet) {
+            if (item.statut === 'EN_REPARATION' && item.reparation_grue_id && new Date(item.reparation_fin_at).getTime() > Date.now()) {
+                gruesMobiliseesMap.set(parseInt(item.reparation_grue_id), item.nom);
+            }
+        }
+    }
     if (maFlotteFiltree.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#a8a29e;">Aucun engin dans votre flotte pour ce filtre.</td></tr>';
     } else {
@@ -277,8 +284,10 @@ function rendreMaFlotte() {
                 `;
             }
 
-
-            const badgeStatut = f.statut === 'ACTIF'
+            const enginSouleve = gruesMobiliseesMap.get(parseInt(f.id));
+            const badgeStatut = enginSouleve
+                ? `<span class="ui orange label">🏗️ Mobilisée en atelier</span><div style="font-size:0.78em; color:#fbbf24; margin-top:3px;">Sur : ${enginSouleve}</div>`
+                : f.statut === 'ACTIF'
                 ? `<select style="padding:5px 8px; border-radius:4px; background:#1c1917; color:${pIdx < 0 ? '#a8a29e' : '#34d399'}; border:1px solid #44403c; font-weight:700; cursor:pointer;" onchange="changerAffectationFlotte('FLEET', ${f.id}, this.value)">${optionsAffectation}</select>${badgeEquipage}`
                 : f.statut === 'EN_REPARATION'
                 ? badgeReparation
@@ -292,7 +301,9 @@ function rendreMaFlotte() {
 
             let actions = '<span style="color:#a8a29e;font-size:0.85em;">Indisponible (contrat en cours)</span>';
 
-            if (f.statut === 'EN_REPARATION') {
+            if (enginSouleve) {
+                actions = '<span style="color:#fbbf24;font-size:0.85em;">👷 Équipage mobilisé en atelier</span>';
+            } else if (f.statut === 'EN_REPARATION') {
                 actions = '<span style="color:#38bdf8;font-size:0.85em;">👷 1 mécanicien mobilisé</span>';
             } else if (f.statut === 'EN_PANNE') {
                 const infoGrueCourt = isGrue ? '' : ` + Grue N${nivGrue}`;
