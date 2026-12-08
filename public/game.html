@@ -8,9 +8,9 @@
 </head>
 <body>
 
-<div class="mine-nav" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:nowrap; padding:8px 16px; gap:10px; overflow-x:auto;">
-    <div style="display:flex; align-items:center; gap:6px;">
-        <span style="font-weight:900; color:#fbbf24; font-size:1.1em; margin-right:10px; white-space:nowrap;">⛏️ GOLD MINE</span>
+<div class="mine-nav" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:nowrap; padding:8px 16px; gap:8px; overflow-x:auto;">
+    <div style="display:flex; align-items:center; gap:4px;">
+        <span style="font-weight:900; color:#fbbf24; font-size:1.08em; margin-right:8px; white-space:nowrap;">⛏️ GOLD MINE</span>
         <a class="item active" onclick="changerOnglet('mine', this)">🏭 Fosse & Équipe</a>
         <a class="item" id="nav-materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel</a>
         <a class="item" id="nav-rh" onclick="changerOnglet('rh', this); chargerModuleRH();">👔 RH & Direction</a>
@@ -20,26 +20,37 @@
         <a class="item" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement</a>
     </div>
 
-    <div style="display:flex; align-items:center; gap:8px; white-space:nowrap;">
-        <span id="countdown-cloture" class="ui label" style="margin:0;">⏳ Clôture : --h--</span>
+    <div style="display:flex; align-items:center; gap:6px; white-space:nowrap;">
+        <span id="countdown-cloture" class="ui label" style="margin:0; font-size:0.82em;">⏳ Clôture : --h--</span>
         <a href="/regles.html" class="item" title="Règles & Tutoriel">📖 Règles</a>
         <a href="#" target="_blank" id="link-tchatgc-game" class="item" title="Salon de discussion">💬 Tchat</a>
         <a href="/admin/index.html" id="btn-admin-link" class="ui orange mini button" style="display:none; margin:0;">🛡️ Admin</a>
-        <a class="item" onclick="deconnexion()" style="color:#f87171;" title="Déconnexion">🚪 Quitter</a>
+        <a class="item" onclick="deconnexion()" style="color:#f87171;" title="Déconnexion">🚪</a>
     </div>
 </div>
 
-<div class="status-bar">
-    <div class="ui container" style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:15px;">
-        <span class="status-item">👤 PDG : <strong id="stat-username" style="color:#fbbf24;">---</strong></span>
-        <span class="status-item">📅 Jour : <strong id="stat-jour">1</strong></span>
-        <span class="status-item">🏆 <strong id="stat-niveau" style="color:#c084fc;">Niv. 1 • 0 pts</strong></span>
-        <span class="status-item">💶 Trésorerie : <span id="stat-argent" class="money-text">0 €</span></span>
-        <span class="status-item">🪙 Stock Or : <span id="stat-stock" class="gold-text">0 g</span></span>
-        <span>| Collecte du jour : <strong id="stat-or-jour" style="color:#34d399;">+0 g</strong></span>
-        <span class="status-item">📊 Or : <span id="stat-cours" class="gold-text">60.00 €/g</span></span>
-        <span class="status-item">⛽ Carburant : <strong id="stat-carburant" style="color:#38bdf8;">1.85 €/L</strong></span>
-        <span class="status-item">📣 Notoriété : <strong id="stat-mkt" style="color:#fbbf24;">10 pts</strong></span>
+<div class="status-bar" style="padding:8px 0;">
+    <div class="ui container" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px;">
+        <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
+            <div style="font-size:0.75em; color:#a8a29e;">👤 PDG <strong id="stat-username" style="color:#fbbf24;">---</strong> • Jour <strong id="stat-jour" style="color:#f5f5f4;">1</strong></div>
+            <div style="font-size:0.92em; font-weight:800; color:#c084fc; margin-top:2px;">🏆 <span id="stat-niveau">Niv. 1 • 0 pts</span></div>
+        </div>
+        <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
+            <div style="font-size:0.75em; color:#a8a29e;">💶 Trésorerie</div>
+            <div id="stat-argent" class="money-text" style="font-size:0.95em; font-weight:800; margin-top:2px;">0 €</div>
+        </div>
+        <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
+            <div style="font-size:0.75em; color:#a8a29e;">🪙 Stock Or (<span id="stat-or-jour" style="color:#34d399; font-weight:700;">+0 g</span> ajd)</div>
+            <div id="stat-stock" class="gold-text" style="font-size:0.95em; font-weight:800; margin-top:2px;">0 g</div>
+        </div>
+        <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
+            <div style="font-size:0.75em; color:#a8a29e;">📈 Cours Or & ⛽ Carburant</div>
+            <div style="font-size:0.92em; font-weight:800; margin-top:2px;"><span id="stat-cours" class="gold-text">60.00 €/g</span> • <span id="stat-carburant" style="color:#38bdf8;">1.85 €/L</span></div>
+        </div>
+        <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
+            <div style="font-size:0.75em; color:#a8a29e;">📣 Notoriété Mondiale</div>
+            <div id="stat-mkt" style="font-size:0.95em; font-weight:800; color:#fbbf24; margin-top:2px;">10 pts</div>
+        </div>
     </div>
 </div>
 
