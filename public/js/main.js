@@ -172,8 +172,38 @@ function majAffichage(logs = null) {
     }
     document.getElementById('stat-mkt').innerText = Math.round(etat.marketingPoints) + ' pts';
 
-    document.getElementById('kpi-reserve').innerText = Math.round(pActive.reserveReelle).toLocaleString() + ' t';
-    document.getElementById('kpi-purete').innerText = pActive.pureteReelle + ' g/t';
+    const cadresKpi = Array.isArray(etat.cadres) ? etat.cadres : [];
+    let multOrKpi = 1.0;
+    if (cadresKpi.includes('METALLURGISTE')) multOrKpi += 0.10;
+    if (cadresKpi.length >= 6) multOrKpi += (parseFloat(CONFIG.bonusTrombinoscopeCompletPct) || 0.15);
+
+    const conducteursKpi = parseInt(etat.conducteurs) || 0;
+    const mecaniciensKpi = parseInt(etat.mecaniciens) || 0;
+    const chefsKpi = parseInt(etat.chefsEquipe) || 0;
+    const totalOuvKpi = conducteursKpi + mecaniciensKpi;
+    const chefsReqKpi = totalOuvKpi > 0 ? Math.ceil(totalOuvKpi / (parseInt(CONFIG.ouvriersParChef) || 8)) : 0;
+    const multChefKpi = chefsKpi < chefsReqKpi ? (1 - (parseFloat(CONFIG.malusManqueChefPct) || 0.20)) : 1.0;
+
+    let prodTotaleGh = 0;
+    let nbFossesOuvertes = 0;
+    const maxFosses = parseInt(CONFIG.maxConcessionsActives) || 5;
+    if (Array.isArray(parcelles)) {
+        parcelles.forEach((sec, idx) => {
+            const estOuv = sec.estSondee && (sec.estOuverte !== undefined ? sec.estOuverte : (idx === 0 || sec.id === etat.parcelleActive)) && (parseFloat(sec.reserveReelle) || 0) > 0;
+            if (estOuv) {
+                nbFossesOuvertes += 1;
+                const stSec = calculerStatsSecteur(idx);
+                if (!stSec.estEnDecapage) {
+                    prodTotaleGh += (stSec.totalTerreTh * multChefKpi) * (parseFloat(sec.pureteReelle) || 0) * multOrKpi;
+                }
+            }
+        });
+    }
+
+    const elProdTot = document.getElementById('kpi-prod-totale');
+    if (elProdTot) elProdTot.innerText = `${prodTotaleGh.toFixed(1)} g/h`;
+    const elConc = document.getElementById('kpi-concessions');
+    if (elConc) elConc.innerText = `${nbFossesOuvertes} / ${maxFosses}`;
     document.getElementById('kpi-engins').innerText = etat.foreuses;
     document.getElementById('kpi-moral').innerText = Math.round(etat.moral) + '%';
     document.getElementById('kpi-usure').innerText = Math.round(etat.usure) + '%';
@@ -286,22 +316,26 @@ function majAffichage(logs = null) {
         ? '<span class="ui green label">Débloquée (Infos clients visibles)</span>'
         : `<span class="ui orange label">Requis : ${CONFIG.seuilEtudeMarche} pts</span>`;
 
-    if (pActive.reserveReelle < 250) {
-        document.getElementById('conseil-assistante').innerText = '« Attention Patron, notre fosse actuelle est presque épuisée avant la prochaine clôture. »';
+    const nbPannes = Array.isArray(etat.fleetAll) ? etat.fleetAll.filter(f => f.statut === 'EN_PANNE').length : 0;
+    if (nbPannes > 0) {
+        document.getElementById('conseil-assistante').innerText = `« 🚨 Alerte Patron : ${nbPannes} engin(s) en panne bloquent la production ! Rendez-vous dans Matériel pour réparer. »`;
+    } else if (pActive && pActive.reserveReelle < 250) {
+        document.getElementById('conseil-assistante').innerText = `« ⚠️ Attention Patron, le filon de ${pActive.nom} (${Math.round(pActive.reserveReelle)} t) est presque épuisé ! »`;
     } else if (etat.usure > 60) {
-        document.getElementById('conseil-assistante').innerText = `« Nos engins sont usés à ${Math.round(etat.usure)}%. Une révision évitera une panne coûteuse à ${CONFIG.heureClotureJour}h00. »`;
+        document.getElementById('conseil-assistante').innerText = `« 🔧 Nos engins sont usés à ${Math.round(etat.usure)}%. Une révision préventive évitera une panne lors du prochain relevé horaire. »`;
     } else {
-        document.getElementById('conseil-assistante').innerText = `« Chantier opérationnel. Prochaine extraction automatique à ${CONFIG.heureClotureJour}h00. »`;
+        document.getElementById('conseil-assistante').innerText = `« ✅ Exploitation en régime continu : extraction calculée toutes les heures piles (${prodTotaleGh.toFixed(1)} g/h, soit ~${Math.round(prodTotaleGh * 24).toLocaleString()} g/j). »`;
     }
 
     if (logs) {
         const box = document.getElementById('journal-log');
         box.innerHTML = logs.map(l => {
             const h = new Date(l.created_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-            return `<div><span style="color:#fbbf24;">[${h}]</span> ${l.details}</div>`;
+            return `<div style="padding:5px 8px; background:rgba(0,0,0,0.28); border-radius:4px; line-height:1.35;"><span style="color:#fbbf24; font-weight:700;">[${h}]</span> ${l.details}</div>`;
         }).join('');
     }
     const elFraisSem = document.getElementById('kpi-frais-semaine');
+
     const elFacture = document.getElementById('kpi-facture-attente');
     const btnFacture = document.getElementById('btn-payer-facture');
     if (elFraisSem) elFraisSem.innerText = `${Math.round(etat.fraisSemaine || 0).toLocaleString()} €`;
