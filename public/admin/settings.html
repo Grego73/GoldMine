@@ -62,7 +62,14 @@
             </div>
         </div>
 
+        <!-- RECHERCHE & FILTRE RAPIDE -->
+        <div class="ui inverted segment" style="margin-bottom: 16px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="filter-settings-search" placeholder="🔍 Rechercher une variable (clé ou libellé)..." oninput="filtrerParametres()" style="flex:1; min-width:220px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:6px; padding:8px 12px;">
+            <span id="filter-settings-count" style="color:#a8a29e; font-size:0.88em;"></span>
+        </div>
+
         <div id="admin-settings-grid" class="ui three column grid"></div>
+
     </div>
 </div>
 
@@ -114,20 +121,21 @@ function calculerTempsEvolution() {
     const tauxOuv = lireValSim('tauxOuvertureFossePct', 0.30);
     const reserveMoy = 2000;
 
-    // 1. Artisanal (8 orpailleurs)
-    const caOrpH = ((8 * prodMineur) / 24) * pureteMoy * coursOr * (1 - taxe);
-    const fraisOrpH = (8 * salMineurJ) / 24;
+    // 1. Artisanal (10 orpailleurs + Détecteur Niv. 2 moyen)
+    const bonusDet2 = lireValSim('bonusDetecteur2Pct', 0.60);
+    const caOrpH = ((10 * prodMineur * (1 + bonusDet2)) / 24) * pureteMoy * coursOr * (1 - taxe);
+    const fraisOrpH = (10 * salMineurJ) / 24;
     const netOrpH = caOrpH - fraisOrpH;
 
     const etapesChaine = ['Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
-    const analyserPalier = (gab) => {
+    const analyserPalier = (gab, resFosse) => {
         const enginsGab = currentCatalogList.filter(e => (e.gabarit || '').toLowerCase() === gab.toLowerCase());
         const foreuse = enginsGab.find(e => (e.categorie || '').toLowerCase().includes('forag')) || { prix_neuf: 5000 };
         const grue = enginsGab.find(e => (e.categorie || '').toLowerCase().includes('levag')) || { prix_neuf: 6000 };
         const chaine = etapesChaine.map(cat => enginsGab.find(e => (e.categorie || '').toLowerCase().includes(cat.toLowerCase().slice(0, 5)))).filter(Boolean);
 
         const coutChaine = chaine.reduce((s, e) => s + (parseFloat(e.prix_neuf) || 0), 0) + (parseFloat(foreuse.prix_neuf) || 0) + (parseFloat(grue.prix_neuf) || 0);
-        const coutOuvFosse = Math.round(reserveMoy * pureteMoy * coursOr * tauxOuv) + coutCarottage;
+        const coutOuvFosse = Math.round(resFosse * pureteMoy * coursOr * tauxOuv) + coutCarottage;
         const investTotal = coutChaine + coutOuvFosse;
 
         const debitTh = chaine.length >= 7 ? Math.min(...chaine.map(e => parseFloat(e.vitesse_max_th) || 10)) : 10;
@@ -135,7 +143,7 @@ function calculerTempsEvolution() {
         const nbMobiles = 3; // Excavation, Transport, Chargement
         const nbFixes = 4;   // Trémie, Convoyeur, Traitement, Lavage
         const nbCond = nbMobiles * condParEngin;
-        const nbMeca = Math.max(nbFixes, Math.ceil(7 / enginsParMeca));
+        const nbMeca = nbFixes + Math.ceil(nbMobiles / enginsParMeca);
         const nbChefs = Math.ceil((nbCond + nbMeca) / ouvParChef);
         const salJ = nbCond * salCondJ + nbMeca * salMecaJ + nbChefs * salChefJ;
 
@@ -145,9 +153,9 @@ function calculerTempsEvolution() {
         return { investTotal, debitTh, netH, netJ: netH * 24 };
     };
 
-    const pPetit = analyserPalier('Petit');
-    const pMoyen = analyserPalier('Moyen');
-    const pGeant = analyserPalier('Géant');
+    const pPetit = analyserPalier('Petit', 400);
+    const pMoyen = analyserPalier('Moyen', 1500);
+    const pGeant = analyserPalier('Géant', 5000);
 
     const t1 = formaterDureeSim(pPetit.investTotal / netOrpH);
     const t2 = formaterDureeSim(pMoyen.investTotal / pPetit.netH);
@@ -186,7 +194,21 @@ async function chargerParametres() {
     currentCatalogList = resCat.ok ? await resCat.json() : [];
     const grid = document.getElementById('admin-settings-grid');
 
-    grid.innerHTML = currentSettingsList.map(s => `
+    filtrerParametres();
+    calculerTempsEvolution();
+}
+
+function filtrerParametres() {
+    const q = (document.getElementById('filter-settings-search')?.value || '').toLowerCase().trim();
+    const grid = document.getElementById('admin-settings-grid');
+    const countEl = document.getElementById('filter-settings-count');
+    const liste = q
+        ? currentSettingsList.filter(s => s.key.toLowerCase().includes(q) || (s.label || '').toLowerCase().includes(q))
+        : currentSettingsList;
+
+    if (countEl) countEl.innerText = `${liste.length} / ${currentSettingsList.length} variables`;
+
+    grid.innerHTML = liste.map(s => `
         <div class="ui inverted segment">
             <div style="font-size:0.85em; color:#a8a29e; margin-bottom:4px;"><code>${s.key}</code></div>
             <label style="display:block; color:#fbbf24; font-weight:bold; margin-bottom:8px;">${s.label}</label>
@@ -196,10 +218,7 @@ async function chargerParametres() {
             </div>
         </div>
     `).join('');
-
-    calculerTempsEvolution();
 }
-
 
 async function importerEnMasse() {
     const raw = document.getElementById('bulk-settings-text').value.trim();
