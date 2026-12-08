@@ -1,21 +1,23 @@
 let eqData = null;
 let eqFiltres = {
-    boutique: { cat: 'TOUS', gab: 'TOUS' },
-    flotte: { cat: 'TOUS', gab: 'TOUS' },
-    concession: { cat: 'TOUS', gab: 'TOUS' },
-    brocante: { cat: 'TOUS', gab: 'TOUS' },
-    location: { cat: 'TOUS', gab: 'TOUS' }
+    boutique: { cat: 'TOUS', gab: 'TOUS', sec: 'TOUS' },
+    flotte: { cat: null, gab: 'TOUS', sec: 'TOUS' },
+    concession: { cat: 'TOUS', gab: 'TOUS', sec: 'TOUS' },
+    brocante: { cat: 'TOUS', gab: 'TOUS', sec: 'TOUS' },
+    location: { cat: 'TOUS', gab: 'TOUS', sec: 'TOUS' }
 };
 
-function changerFiltreEq(zone, cat, gab) {
+function changerFiltreEq(zone, cat, gab, sec = null) {
     if (cat !== null) eqFiltres[zone].cat = cat;
     if (gab !== null) eqFiltres[zone].gab = gab;
+    if (sec !== null) eqFiltres[zone].sec = sec;
     if (zone === 'boutique') rendreBoutiqueNeuf();
     else if (zone === 'flotte') rendreMaFlotte();
     else if (zone === 'concession') rendreConcessionnaires();
     else if (zone === 'brocante') rendreBrocanteEncheres();
     else if (zone === 'location') rendreLocationEngins();
 }
+
 
 function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true) {
     if (!targetEl) return;
@@ -26,6 +28,10 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
         toolbar.style.cssText = 'display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:14px; padding:10px; background:#1c1917; border-radius:6px; border:1px solid #44403c;';
         targetEl.parentNode.insertBefore(toolbar, targetEl);
     }
+
+    const nbPannesFlotte = (zone === 'flotte' && eqData && Array.isArray(eqData.myFleet))
+        ? eqData.myFleet.filter(f => f.statut === 'EN_PANNE').length
+        : 0;
 
     const categories = [
         { id: 'TOUS', label: '🌐 Tous' },
@@ -39,9 +45,11 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
         { id: 'Convoyeur', label: '➿ Convoyeur' },
         { id: 'Traitement', label: '⚙️ Traitement' },
         { id: 'Lavage', label: '💧 Lavage' },
-        ...(zone === 'flotte' ? [{ id: 'INACTIFS', label: '🅿️ Inactif(s)' }] : [])
+        ...(zone === 'flotte' ? [
+            { id: 'INACTIFS', label: '🅿️ Inactif(s)' },
+            { id: 'PANNES', label: `🚨 En panne (${nbPannesFlotte})` }
+        ] : [])
     ];
-
 
     const gabarits = [
         { id: 'TOUS', label: 'Tous gabarits' },
@@ -51,12 +59,34 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
     ];
 
     const fActuel = eqFiltres[zone];
+    let blocSecteurHtml = '';
+    if (zone === 'flotte') {
+        const listeP = (typeof parcelles !== 'undefined' && Array.isArray(parcelles)) ? parcelles : [];
+        const secAct = (typeof etat !== 'undefined' && etat.parcelleActive !== undefined) ? parseInt(etat.parcelleActive) : 0;
+        const optsSec = listeP.map((sec, sIdx) => {
+            const ouv = sec.estSondee && (sec.estOuverte || sIdx === 0 || sIdx === secAct);
+            return ouv ? `<option value="${sIdx}" ${String(fActuel.sec) === String(sIdx) ? 'selected' : ''}>🗺️ ${sec.nom}</option>` : '';
+        }).join('');
+        blocSecteurHtml = `
+            <div style="display:flex; align-items:center; gap:6px; margin-left:auto;">
+                <span style="font-size:0.85em; color:#a8a29e; font-weight:700;">📍 Secteur :</span>
+                <select onchange="changerFiltreEq('flotte', null, null, this.value)" style="background:#292524; color:#f5f5f4; border:1px solid #57534e; border-radius:4px; padding:4px 8px; font-size:0.85em;">
+                    <option value="TOUS" ${fActuel.sec === 'TOUS' ? 'selected' : ''}>Tous les secteurs</option>
+                    <option value="DEPOT" ${fActuel.sec === 'DEPOT' ? 'selected' : ''}>🅿️ Au dépôt (Arrêt)</option>
+                    ${optsSec}
+                </select>
+            </div>
+        `;
+    }
+
     toolbar.style.cssText = 'display:flex; flex-direction:column; gap:10px; margin-bottom:16px; padding:12px; background:#1c1917; border-radius:8px; border:1px solid #44403c;';
     toolbar.innerHTML = `
         <div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; width:100%;">
-            ${categories.map(c => `
-                <button class="ui mini ${fActuel.cat === c.id ? 'yellow' : ''} button" style="margin:0; width:100%; padding:8px 6px; white-space:nowrap; text-align:center;" onclick="changerFiltreEq('${zone}', '${c.id}', null)">${c.label}</button>
-            `).join('')}
+            ${categories.map(c => {
+                const isAct = fActuel.cat === c.id;
+                const cls = isAct ? (c.id === 'PANNES' ? 'red' : 'yellow') : (c.id === 'PANNES' && nbPannesFlotte > 0 ? 'basic red' : '');
+                return `<button class="ui mini ${cls} button" style="margin:0; width:100%; padding:8px 6px; white-space:nowrap; text-align:center;" onclick="changerFiltreEq('${zone}', '${c.id}', null)">${c.label}</button>`;
+            }).join('')}
         </div>
         ${avecGabarit ? `
         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding-top:8px; border-top:1px dashed #44403c;">
@@ -64,9 +94,11 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
             ${gabarits.map(g => `
                 <button class="ui mini ${fActuel.gab === g.id ? 'blue' : ''} button" style="margin:0;" onclick="changerFiltreEq('${zone}', null, '${g.id}')">${g.label}</button>
             `).join('')}
+            ${blocSecteurHtml}
         </div>` : ''}
     `;
 }
+
 
 function formaterRendementEq(item) {
     const cat = (item.categorie || '').toLowerCase();
@@ -128,14 +160,30 @@ function rendreMaFlotte() {
     const tbody = document.getElementById('eq-my-fleet-tbody');
     if (!tbody || !eqData) return;
 
+    if (eqFiltres.flotte.cat === null) {
+        const hasPannes = Array.isArray(eqData.myFleet) && eqData.myFleet.some(f => f.statut === 'EN_PANNE');
+        eqFiltres.flotte.cat = hasPannes ? 'PANNES' : 'INACTIFS';
+    }
+
     rendreBarreFiltresZone('eq-fleet-filters', tbody.closest('table') || tbody, 'flotte', true);
     let maFlotteFiltree = trierCatalogueLogique(eqData.myFleet);
-    if (eqFiltres.flotte.cat === 'INACTIFS') {
+    if (eqFiltres.flotte.cat === 'PANNES') {
+        maFlotteFiltree = maFlotteFiltree.filter(f => f.statut === 'EN_PANNE');
+    } else if (eqFiltres.flotte.cat === 'INACTIFS') {
         maFlotteFiltree = maFlotteFiltree.filter(f => f.statut !== 'ACTIF' || parseInt(f.parcelle_index) < 0);
     } else if (eqFiltres.flotte.cat !== 'TOUS') {
         maFlotteFiltree = maFlotteFiltree.filter(f => f.categorie === eqFiltres.flotte.cat);
     }
-    if (eqFiltres.flotte.gab !== 'TOUS') maFlotteFiltree = maFlotteFiltree.filter(f => (f.gabarit || 'Moyen') === eqFiltres.flotte.gab);
+    if (eqFiltres.flotte.gab !== 'TOUS') {
+        maFlotteFiltree = maFlotteFiltree.filter(f => (f.gabarit || 'Moyen') === eqFiltres.flotte.gab);
+    }
+    if (eqFiltres.flotte.sec !== 'TOUS') {
+        if (eqFiltres.flotte.sec === 'DEPOT') {
+            maFlotteFiltree = maFlotteFiltree.filter(f => parseInt(f.parcelle_index) < 0);
+        } else {
+            maFlotteFiltree = maFlotteFiltree.filter(f => String(parseInt(f.parcelle_index)) === String(eqFiltres.flotte.sec));
+        }
+    }
 
     const cfgObj = (typeof CONFIG !== 'undefined' && CONFIG) ? CONFIG : {};
     const reqCondDefaut = parseInt(cfgObj.conducteursRequisParEngin, 10) || 2;
