@@ -641,7 +641,7 @@ function dessinerCarte() {
     grid.innerHTML = '';
     parcelles.forEach((p, i) => {
         const div = document.createElement('div');
-        div.className = 'pit-tile' + (p.id === etat.parcelleActive ? ' active' : '') + (p.reserveReelle <= 0 ? ' depleted' : '');
+        div.className = 'pit-tile' + (p.id === etat.parcelleActive ? ' active' : '');
 
         const prof = parseInt(p.profondeurMetres) || Math.min(60, 10 + Math.round((i * 50) / 11));
         const maxP = parseFloat(CONFIG.profondeurMaxForagePetit) || 20;
@@ -752,13 +752,27 @@ function dessinerCarte() {
                         </div>
                     `;
                 }
+                const aEnginsExtraction = (st.counts.Chargement + st.counts.Tremie + st.counts.Convoyeur + st.counts.Traitement + st.counts.Lavage) > 0;
+                const aEquipeRehab = st.counts.Decapage >= 1 && st.counts.Excavation >= 1 && st.counts.Transport >= 1 && !aEnginsExtraction;
 
                 const btnChantier = p.reserveReelle <= 0
                     ? (() => {
                         const hasRse = Array.isArray(etat.cadres) && etat.cadres.includes('RSE');
-                        const coutBrut = Math.round((parseFloat(CONFIG.coutRehabilitationBase) || 3500) + prof * (parseFloat(CONFIG.coutRehabilitationParMetre) || 150));
+                        const multRehab = parseFloat(etat.multNiveau) || 1;
+                        const coutBrut = Math.round(((parseFloat(CONFIG.coutRehabilitationBase) || 3500) + prof * (parseFloat(CONFIG.coutRehabilitationParMetre) || 150)) * multRehab);
                         const coutRehab = hasRse ? Math.round(coutBrut * 0.75) : coutBrut;
-                        return `<button class="ui mini green button" style="margin-top:6px;" onclick="event.stopPropagation(); actionMine('rehabiliter', ${p.id})">🌱 Réhabiliter (${coutRehab.toLocaleString()} €)</button>`;
+                        const infoRehab = aEnginsExtraction
+                            ? `<div style="color:#f87171; font-size:0.78em; margin-top:4px;">⚠️ Retirez d'abord les engins d'extraction</div>`
+                            : !aEquipeRehab
+                            ? `<div style="color:#fb923c; font-size:0.78em; margin-top:4px;">Requis : 🚜 + ⛏️ + 🚛</div>`
+                            : `<div style="color:#34d399; font-size:0.78em; margin-top:4px;">✅ Équipe réhabilitation prête</div>`;
+                        return `
+                            ${infoRehab}
+                            <div style="display:flex; flex-direction:column; gap:5px; margin-top:6px;">
+                                <button class="ui mini yellow button" style="margin:0;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le chantier</button>
+                                <button class="ui mini green button" style="margin:0;" ${!aEquipeRehab ? 'disabled' : ''} onclick="event.stopPropagation(); actionMine('rehabiliter', ${p.id})">🌱 Réhabiliter (${coutRehab.toLocaleString()} €)</button>
+                            </div>
+                        `;
                     })()
                     : st.estEnDecapage
                     ? `<button class="ui mini orange button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🚜 Décaper</button>`
@@ -1208,7 +1222,8 @@ function rendreChantierSecteur(idx) {
     }
 
     const st = calculerStatsSecteur(idx);
-    const etapesAutorisees = st.estEnDecapage
+    const estEnRehab = (parseFloat(p.reserveReelle) || 0) <= 0;
+    const etapesAutorisees = (st.estEnDecapage || estEnRehab)
         ? ['Decapage', 'Excavation', 'Transport']
         : ['Excavation', 'Transport', 'Chargement', 'Tremie', 'Convoyeur', 'Traitement', 'Lavage'];
 
@@ -1270,6 +1285,24 @@ function rendreChantierSecteur(idx) {
         } else {
             alertEl.innerHTML = `<span class="ui orange label">🚧 Décapage en cours à ${st.debitDecapage} t/h — Temps estimé avant ouverture de la fosse : ${Math.ceil(rest / st.debitDecapage)} heure(s).</span>`;
         }
+    } else if (estEnRehab) {
+        document.getElementById('sector-chantier-title').innerText = `🌱 Réhabilitation écologique — ${p.nom} (Fosse épuisée)`;
+        const maillonsRehab = [
+            { key: 'Decapage', nom: '1. 🚜 Bulldozer', val: st.debits.Decapage, nb: st.counts.Decapage },
+            { key: 'Excavation', nom: '2. ⛏️ Excavation', val: st.debits.Excavation, nb: st.counts.Excavation },
+            { key: 'Transport', nom: '3. 🚛 Camion benne', val: st.debits.Transport, nb: st.counts.Transport }
+        ];
+        gridEl.innerHTML = maillonsRehab.map(m => {
+            const ok = m.nb >= 1;
+            const isSelected = etapeChantierFiltre === m.key;
+            return `
+                <div onclick="filtrerEtapeChantier('${m.key}')" style="cursor:pointer; background:${isSelected ? '#292524' : '#1c1917'}; padding:8px 10px; border-radius:6px; border:${isSelected ? '2px solid #fbbf24' : '1px solid #44403c'}; border-bottom:3px solid ${ok ? '#34d399' : '#ef4444'}; text-align:center;">
+                    <div style="font-size:0.82em; color:#a8a29e;">${m.nom} (${m.nb})</div>
+                    <div style="font-size:1.05em; font-weight:800; color:${ok ? '#34d399' : '#f87171'}; margin:2px 0;">${ok ? '✅ Prêt' : '🚨 Requis (min 1)'}</div>
+                </div>
+            `;
+        }).join('');
+        alertEl.innerHTML = `<span class="ui blue label">🌱 Rapatriez les anciens engins d'extraction/lavage et affectez au moins 1 Bulldozer + 1 Excavatrice + 1 Camion benne pour débloquer le bouton Réhabiliter !</span>`;
     } else {
         const resRestante = Math.max(0, parseFloat(p.reserveReelle) || 0);
         let tempsFinStr = 'À l’arrêt';

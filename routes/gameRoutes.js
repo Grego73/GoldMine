@@ -529,16 +529,36 @@ router.post('/action', requireAuth, async (req, res) => {
                 return res.status(400).json({ error: 'Seule une fosse ouverte et totalement épuisée (0 t) peut être réhabilitée.' });
             }
 
-            const enginsSurSecteur = await client.query(
-                `SELECT COUNT(*) FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2
+            const fleetSecRes = await client.query(
+                `SELECT categorie, statut FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2
                  UNION ALL
-                 SELECT COUNT(*) FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND parcelle_index = $2`,
+                 SELECT categorie, statut FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND parcelle_index = $2`,
                 [userId, id]
             );
-            const nbAffectes = enginsSurSecteur.rows.reduce((acc, r) => acc + (parseInt(r.count) || 0), 0);
-            if (nbAffectes > 0) {
+
+            let nbDecap = 0, nbExcav = 0, nbTransp = 0, nbAutres = 0;
+            for (const item of fleetSecRes.rows) {
+                const cat = (item.categorie || '').toLowerCase();
+                if (cat.includes('décap') || cat.includes('decap')) nbDecap += 1;
+                else if (cat.includes('transport')) nbTransp += 1;
+                else if (!cat.includes('forag') && !cat.includes('levag') && !cat.includes('grue') &&
+                         !cat.includes('charg') && !cat.includes('trém') && !cat.includes('trem') &&
+                         !cat.includes('convoy') && !cat.includes('traitement') && !cat.includes('lavage')) {
+                    nbExcav += 1;
+                } else {
+                    nbAutres += 1;
+                }
+            }
+
+            if (nbAutres > 0) {
                 await client.query('ROLLBACK');
-                return res.status(400).json({ error: `Rapatriez d'abord vos ${nbAffectes} engin(s) affecté(s) sur ${p.nom} avant de réhabiliter le terrain !` });
+                return res.status(400).json({ error: `Rapatriez d'abord vos ${nbAutres} engin(s) d'extraction/lavage affecté(s) sur ${p.nom} avant de réhabiliter !` });
+            }
+            if (nbDecap < 1 || nbExcav < 1 || nbTransp < 1) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    error: `Équipe de réhabilitation incomplète sur ${p.nom} : il faut au moins 1 Bulldozer (Décapage), 1 Excavatrice et 1 Camion benne affectés sur ce secteur !`
+                });
             }
 
             const prof = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(id);
