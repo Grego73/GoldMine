@@ -650,18 +650,31 @@ function dessinerCarte() {
                     st.manqueEmployesSecteur ? `<div style="color:#fb923c; font-weight:700; margin-top:2px;">⚠️ Manque d'employés</div>` : ''
                 ].join('');
 
+                const totOuvCarte = (parseInt(etat.conducteurs) || 0) + (parseInt(etat.mecaniciens) || 0);
+                const chefsReqCarte = totOuvCarte > 0 ? Math.ceil(totOuvCarte / (parseInt(CONFIG.ouvriersParChef) || 8)) : 0;
+                const multChefCarte = (parseInt(etat.chefsEquipe) || 0) < chefsReqCarte ? (1 - (parseFloat(CONFIG.malusManqueChefPct) || 0.20)) : 1.0;
+
                 let blocEtat = '';
                 if (st.estEnDecapage) {
-                    const rest = Math.round(parseFloat(p.sterilesRestants) || 0);
-                    const tot = Math.max(1, Math.round(parseFloat(p.sterilesTotal) || rest));
-                    const pct = Math.min(100, Math.round(((tot - rest) / tot) * 100));
-                    const heuresEst = st.debitDecapage > 0 ? `${Math.ceil(rest / st.debitDecapage)}h restantes` : 'Requis : 🚜 + ⛏️ + 🚛';
+                    const rest = Math.max(0, parseFloat(p.sterilesRestants) || 0);
+                    const tot = Math.max(1, parseFloat(p.sterilesTotal) || rest);
+                    const pctRest = rest <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((rest / tot) * 100)));
+                    const debitDecapReel = +(st.debitDecapage * multChefCarte).toFixed(2);
+                    const secRest = debitDecapReel > 0 ? Math.ceil((rest / debitDecapReel) * 3600) : 0;
+                    const finMs = debitDecapReel > 0 ? (Date.now() + secRest * 1000) : 0;
+                    const totMs = debitDecapReel > 0 ? Math.max(1000, (tot / debitDecapReel) * 3600 * 1000) : 1;
+
+                    const hh = String(Math.floor(secRest / 3600)).padStart(2, '0');
+                    const mm = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
+                    const ss = String(secRest % 60).padStart(2, '0');
+                    const timerTxt = debitDecapReel > 0 ? `⏳ Fin dans ${hh}h ${mm}m ${ss}s` : 'Requis : 🚜 + ⛏️ + 🚛';
+
                     blocEtat = `
-                        <div style="color:#fb923c; font-weight:700; margin-top:2px;">🚧 Stériles : ${rest} / ${tot} t (${pct}%)</div>
+                        <div style="color:#fb923c; font-weight:700; margin-top:2px;">🚧 Stériles : ${Math.round(rest)} / ${Math.round(tot)} t (${pctRest}%)</div>
                         <div style="background:#292524; height:6px; border-radius:3px; margin:3px 0; overflow:hidden;">
-                            <div style="background:#f97316; width:${pct}%; height:100%;"></div>
+                            <div class="secteur-live-bar" style="background:#f97316; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                         </div>
-                        <div style="color:${st.debitDecapage > 0 ? '#34d399' : '#f87171'};">${st.debitDecapage} t/h (${heuresEst})</div>
+                        <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:${debitDecapReel > 0 ? '#34d399' : '#f87171'}; font-weight:700;">${timerTxt}</div>
                         ${alertesTuile}
                     `;
                 } else {
@@ -678,23 +691,30 @@ function dessinerCarte() {
                     const pctRest = resRest <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((resRest / resInit) * 100)));
                     const barColor = pctRest <= 20 ? '#ef4444' : pctRest <= 50 ? '#f59e0b' : '#10b981';
 
+                    const debitExtractReel = +(st.totalTerreTh * multChefCarte).toFixed(2);
+                    const secRest = (resRest > 0 && debitExtractReel > 0) ? Math.ceil((resRest / debitExtractReel) * 3600) : 0;
+                    const finMs = (resRest > 0 && debitExtractReel > 0) ? (Date.now() + secRest * 1000) : 0;
+                    const totMs = debitExtractReel > 0 ? Math.max(1000, (resInit / debitExtractReel) * 3600 * 1000) : 1;
+
                     let finFosseStr = 'À l’arrêt';
                     if (resRest <= 0) {
-                        finFosseStr = 'Épuisée';
-                    } else if (st.totalTerreTh > 0) {
-                        const hRest = Math.ceil(resRest / st.totalTerreTh);
-                        finFosseStr = hRest >= 24 ? `~${Math.floor(hRest / 24)}j ${hRest % 24}h` : `~${hRest}h`;
+                        finFosseStr = 'Fosse épuisée';
+                    } else if (debitExtractReel > 0) {
+                        const hh = String(Math.floor(secRest / 3600)).padStart(2, '0');
+                        const mm = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
+                        const ss = String(secRest % 60).padStart(2, '0');
+                        finFosseStr = `⏳ Fin dans ${hh}h ${mm}m ${ss}s`;
                     }
 
                     blocEtat = `
-                        <div style="color:#fbbf24; font-weight:700;">⚙️ Débit : ${st.totalTerreTh} t/h</div>
+                        <div style="color:#fbbf24; font-weight:700;">⚙️ Débit : ${debitExtractReel} t/h</div>
                         <div>${badgeEquilibre}</div>
                         ${alertesTuile}
                         <div style="margin-top:5px;">
                             <div style="background:#292524; height:6px; border-radius:3px; overflow:hidden; margin-bottom:3px;">
-                                <div style="background:${barColor}; width:${pctRest}%; height:100%;"></div>
+                                <div class="secteur-live-bar" style="background:${barColor}; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                             </div>
-                            <div style="color:#38bdf8; font-size:0.88em; font-weight:700;">⏳ Fin fosse : ${finFosseStr} (${pctRest}%)</div>
+                            <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:#38bdf8; font-size:0.88em; font-weight:700;">${finFosseStr}</div>
                         </div>
                     `;
                 }
@@ -1037,7 +1057,26 @@ setInterval(() => {
         const sR = String(secRest % 60).padStart(2, '0');
         el.innerText = `⏳ Fin dans ${hR}h ${mR}m ${sR}s`;
     });
+
+    document.querySelectorAll('.secteur-live-timer').forEach(el => {
+        const finMs = Number(el.getAttribute('data-fin')) || 0;
+        if (finMs <= 0) return;
+        const totMs = Math.max(1000, Number(el.getAttribute('data-tot')) || 3600000);
+        const restMs = Math.max(0, finMs - Date.now());
+        const secRest = Math.ceil(restMs / 1000);
+        const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
+        const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
+        const sR = String(secRest % 60).padStart(2, '0');
+        el.innerText = `⏳ Fin dans ${hR}h ${mR}m ${sR}s`;
+
+        const bar = el.parentElement ? el.parentElement.querySelector('.secteur-live-bar') : null;
+        if (bar) {
+            const pct = Math.max(0, Math.min(100, (restMs / totMs) * 100));
+            bar.style.width = `${pct.toFixed(2)}%`;
+        }
+    });
 }, 1000);
+
 
 let secteurInspecteIdx = 0;
 let etapeChantierFiltre = 'TOUTES';
