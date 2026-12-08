@@ -554,6 +554,38 @@ function calculerStatsSecteur(idx) {
     const debitDecapage = Math.min(debits.Decapage, debits.Excavation, debits.Transport);
     const estEnDecapage = p && p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0;
 
+    const nbPannesSecteur = affectes.filter(e => e.statut === 'EN_PANNE' || e.statut === 'EN_REPARATION').length;
+
+    const estFixeCat = (cat) => {
+        const c = (cat || '').toLowerCase();
+        return c.includes('trém') || c.includes('trem') || c.includes('convoy') || c.includes('traitement') || c.includes('lavage');
+    };
+    const tousActifsGlobal = fleetAll
+        .filter(e => parseInt(e.parcelle_index) >= 0 && (!e.statut || e.statut === 'ACTIF'))
+        .sort((a, b) => (parseFloat(b.vitesse_reglee_th) || 3) - (parseFloat(a.vitesse_reglee_th) || 3));
+
+    let condDispo = parseInt(etat.conducteurs) || 0;
+    let mecaDispo = parseInt(etat.mecaniciens) || 0;
+    const reqCond = parseInt(CONFIG.conducteursRequisParEngin) || 2;
+    let manqueEmployesSecteur = false;
+
+    for (const item of tousActifsGlobal) {
+        const isSec = parseInt(item.parcelle_index) === idx;
+        if (estFixeCat(item.categorie)) {
+            if (mecaDispo >= 1) mecaDispo -= 1;
+            else if (isSec) manqueEmployesSecteur = true;
+        } else {
+            const aff = Math.min(reqCond, condDispo);
+            condDispo -= aff;
+            if (isSec && aff < reqCond) manqueEmployesSecteur = true;
+        }
+    }
+    const totalOuv = (parseInt(etat.conducteurs) || 0) + (parseInt(etat.mecaniciens) || 0);
+    const chefsReq = totalOuv > 0 ? Math.ceil(totalOuv / (parseInt(CONFIG.ouvriersParChef) || 8)) : 0;
+    if ((parseInt(etat.chefsEquipe) || 0) < chefsReq && affectes.length > 0) {
+        manqueEmployesSecteur = true;
+    }
+
     const debitAmont = Math.min(debits.Excavation, debits.Transport, debits.Chargement, debits.Tremie, debits.Convoyeur);
     const debitTraitement = Math.min(debitAmont, debits.Traitement);
     const debitChaine = Math.min(debitTraitement, debits.Lavage);
@@ -572,7 +604,7 @@ function calculerStatsSecteur(idx) {
     }
 
     const totalTerreTh = estEnDecapage ? debitDecapage : +(debitChaine + debitMineurs).toFixed(2);
-    return { affectes, debits, counts, debitDecapage, estEnDecapage, debitChaine, debitMax, estEquilibre, debitMineurs, totalTerreTh };
+    return { affectes, debits, counts, debitDecapage, estEnDecapage, debitChaine, debitMax, estEquilibre, debitMineurs, totalTerreTh, nbPannesSecteur, manqueEmployesSecteur };
 }
 
 function dessinerCarte() {
@@ -605,14 +637,18 @@ function dessinerCarte() {
             } else {
                 const st = calculerStatsSecteur(i);
                 const nbOrp = p.id === etat.parcelleActive ? (parseInt(etat.mineurs) || 0) : 0;
-                const badgeOrp = nbOrp > 0 ? `<div style="color:#34d399; font-size:0.85em; margin-top:2px;">👷 Orpailleurs : ${nbOrp}/10 (${st.debitMineurs} t/h)</div>` : '';
-                const detailMat = `🚜${st.counts.Decapage} | ⛏️${st.counts.Excavation} 🚛${st.counts.Transport} 🏗️${st.counts.Chargement} 📥${st.counts.Tremie} ➿${st.counts.Convoyeur} ⚙️${st.counts.Traitement} 💧${st.counts.Lavage}`;
+                const badgeOrp = nbOrp > 0 ? `<div style="color:#34d399; font-size:0.82em; margin-top:2px;">👷 Orpailleurs : ${nbOrp}/10 (${st.debitMineurs} t/h)</div>` : '';
 
                 let badgeTop = `<div class="ui green label">ACTIF • ${prof}m</div>`;
                 if (p.reserveReelle <= 0) badgeTop = `<div class="ui red label">ÉPUISÉ • ${prof}m</div>`;
                 else if (st.estEnDecapage) badgeTop = `<div class="ui orange label">🚧 DÉCAPAGE • ${prof}m</div>`;
 
                 const infoTeneur = `${Math.round(p.reserveReelle).toLocaleString()} t (${p.pureteReelle} g/t)`;
+
+                const alertesTuile = [
+                    st.nbPannesSecteur > 0 ? `<div style="color:#f87171; font-weight:700; margin-top:2px;">🚨 ${st.nbPannesSecteur} engin(s) en panne</div>` : '',
+                    st.manqueEmployesSecteur ? `<div style="color:#fb923c; font-weight:700; margin-top:2px;">⚠️ Manque d'employés</div>` : ''
+                ].join('');
 
                 let blocEtat = '';
                 if (st.estEnDecapage) {
@@ -626,18 +662,40 @@ function dessinerCarte() {
                             <div style="background:#f97316; width:${pct}%; height:100%;"></div>
                         </div>
                         <div style="color:${st.debitDecapage > 0 ? '#34d399' : '#f87171'};">${st.debitDecapage} t/h (${heuresEst})</div>
+                        ${alertesTuile}
                     `;
                 } else {
-                    const badgeEquilibre = st.affectes.length === 0
+                    const badgeEquilibre = st.affectes.length === 0 && nbOrp === 0
                         ? `<span style="color:#a8a29e;">Aucun engin</span>`
-                        : st.debitChaine === 0
+                        : st.debitChaine === 0 && nbOrp === 0
                         ? `<span style="color:#f87171;">⚠️ Chaîne incomplète</span>`
                         : st.estEquilibre
                         ? `<span style="color:#34d399;">⚖️ Rendement synchro</span>`
                         : `<span style="color:#fbbf24;">⚠️ Débits déséquilibrés</span>`;
+
+                    const resRest = Math.max(0, parseFloat(p.reserveReelle) || 0);
+                    const resInit = Math.max(resRest, parseFloat(p.reserveInitiale) || parseFloat(CONFIG.reserveParcelleMax) || 2500);
+                    const pctRest = resRest <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((resRest / resInit) * 100)));
+                    const barColor = pctRest <= 20 ? '#ef4444' : pctRest <= 50 ? '#f59e0b' : '#10b981';
+
+                    let finFosseStr = 'À l’arrêt';
+                    if (resRest <= 0) {
+                        finFosseStr = 'Épuisée';
+                    } else if (st.totalTerreTh > 0) {
+                        const hRest = Math.ceil(resRest / st.totalTerreTh);
+                        finFosseStr = hRest >= 24 ? `~${Math.floor(hRest / 24)}j ${hRest % 24}h` : `~${hRest}h`;
+                    }
+
                     blocEtat = `
-                        <div style="color:#fbbf24; font-weight:700; margin-top:2px;">⚙️ Terre traitée : ${st.totalTerreTh} t/h</div>
+                        <div style="color:#fbbf24; font-weight:700;">⚙️ Débit : ${st.totalTerreTh} t/h</div>
                         <div>${badgeEquilibre}</div>
+                        ${alertesTuile}
+                        <div style="margin-top:5px;">
+                            <div style="background:#292524; height:6px; border-radius:3px; overflow:hidden; margin-bottom:3px;">
+                                <div style="background:${barColor}; width:${pctRest}%; height:100%;"></div>
+                            </div>
+                            <div style="color:#38bdf8; font-size:0.88em; font-weight:700;">⏳ Fin fosse : ${finFosseStr} (${pctRest}%)</div>
+                        </div>
                     `;
                 }
 
@@ -656,8 +714,7 @@ function dessinerCarte() {
                     ${badgeTop}
                     <h4 style="margin:4px 0; color:${p.id === etat.parcelleActive ? '#fbbf24' : '#f5f5f4'};">${p.nom}</h4>
                     <div style="font-size:0.88em;">${infoTeneur}</div>
-                    <div style="margin-top:6px; padding:5px; background:rgba(0,0,0,0.35); border-radius:4px; font-size:0.8em;">
-                        <div><strong>${detailMat}</strong></div>
+                    <div style="margin-top:6px; padding:6px; background:rgba(0,0,0,0.35); border-radius:4px; font-size:0.82em;">
                         ${badgeOrp}
                         ${blocEtat}
                     </div>
