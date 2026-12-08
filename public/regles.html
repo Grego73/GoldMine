@@ -27,23 +27,24 @@
             <strong>Gold Mine</strong> est une simulation économique et industrielle multijoueur en temps réel. Vous incarnez le PDG d'une compagnie minière à ciel ouvert et gérez votre exploitation face aux fluctuations mondiales de l'or et du carburant.
         </p>
         <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
-            <li><strong>Toutes les 1 heure :</strong> Extraction de terre, décapage des terres stériles, production d'or pur, consommation de carburant, usure horaire des engins et cumul des charges d'exploitation.</li>
+            <li><strong>Toutes les 1 heure :</strong> Extraction de terre, décapage des terres stériles, avancement des réhabilitations écologiques, production d'or pur, consommation de carburant, usure horaire des engins et cumul des charges d'exploitation.</li>
             <li><strong>Toutes les 4 heures :</strong> Actualisation du <strong>cours mondial de l'or</strong> et du <strong>cours du carburant</strong>, arrivée des acheteurs internationaux et <strong>résolution au prorata du carnet d'ordres de vente</strong>.</li>
             <li><strong>Toutes les 24 heures (clôture quotidienne) :</strong> Avancement d'un jour de jeu, prélèvement automatique des échéances d'emprunts, versement des épargnes arrivées à terme, baisse naturelle de la notoriété et tirage d'un <strong>incident de chantier</strong>.</li>
             <li><strong>Tous les 7 jours (clôture hebdomadaire) :</strong> Émission de la <strong>facture hebdomadaire</strong> regroupant vos salaires, carburant et loyers de la semaine.</li>
         </ul>
     </div>
 
-    <!-- 2. PROSPECTION, FORAGE & DÉCAPAGE -->
+    <!-- 2. PROSPECTION, FORAGE, DÉCAPAGE & RÉHABILITATION -->
     <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">🗺️ 2. Prospection, Forage (10–60 m) & Décapage des Stériles</h2>
+        <h2 class="ui dividing header mine-header">🗺️ 2. Prospection, Forage (10–60 m), Décapage & Réhabilitation</h2>
         <p style="color:#d6d3d1; line-height:1.6;">
             Votre domaine minier compte <strong>12 concessions (Secteurs A à L)</strong> dont la profondeur géologique augmente progressivement de <strong>10 m</strong> (Secteur A) jusqu'à <strong>60 m</strong> (Secteur L).
         </p>
         <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
-            <li><strong>Carottage géologique chronométré :</strong> Sonder un secteur vierge exige une <strong>Foreuse (Forage)</strong> active adaptée à sa profondeur : <strong>Petit</strong> (≤ 20 m), <strong>Moyen</strong> (≤ 40 m) ou <strong>Géant</strong> (≤ 60 m). Le forage dure <code>1h par tranche de 5 m</code> (<strong>-30 %</strong> de coût et de durée avec le <em>Chef Géologue</em>).</li>
-            <li><strong>Ouverture de fosse :</strong> Une fois sondé, payez le droit d'ouverture (<strong>30 %</strong> de la valeur estimée de l'or en place). Vous pouvez exploiter jusqu'à <strong>5 concessions ouvertes simultanément</strong>.</li>
-            <li><strong>Décapage obligatoire des terres stériles :</strong> Chaque fosse ouverte est recouverte de terres stériles (<strong>15 %</strong> de la réserve, min 50 t). Aucun gramme d'or n'est extrait tant que ce décapage n'est pas terminé par le trio <strong>Bulldozer (Décapage) + Excavatrice (Excavation) + Camion benne (Transport)</strong>.</li>
+            <li><strong>Carottage géologique chronométré :</strong> Sonder un secteur vierge exige <strong>1 Foreuse (Forage) libre avec ses 2 conducteurs</strong> adaptée à sa profondeur : <strong>Petit</strong> (≤ 20 m), <strong>Moyen</strong> (≤ 40 m) ou <strong>Géant</strong> (≤ 60 m). Une même foreuse ne peut sonder qu'un seul secteur à la fois (<code>1h par tranche de 5 m</code>, <strong>-30 %</strong> avec le <em>Chef Géologue</em>).</li>
+            <li><strong>Ouverture ou Refus de fosse :</strong> Une fois sondé, vous visualisez les tonnes estimées à traiter et la pureté. Vous pouvez <strong>Ouvrir la fosse</strong> (<strong>30 %</strong> de la valeur estimée de l'or en place, plafonné à <strong>5 concessions actives simultanément</strong>) ou <strong>Refuser le filon</strong> (une nouvelle zone prospectable réapparaît après <strong>24h</strong>).</li>
+            <li><strong>Décapage obligatoire des terres stériles :</strong> Chaque fosse ouverte est recouverte de terres stériles (<strong>15 %</strong> de la réserve, min 50 t), évacuées par le trio synchronisé <strong>Bulldozer (Décapage) + Excavatrice (Excavation) + Camion benne (Transport)</strong>.</li>
+            <li><strong>Réhabilitation écologique chronométrée :</strong> Une fosse épuisée (<code>0 t</code>) ou en cours de réhabilitation ne compte plus dans le quota des 5 concessions actives. Rapatriez les anciens engins d'extraction/lavage et affectez le trio <strong>Bulldozer + Excavatrice + Camion benne</strong> pour niveler le remblai (<code>15 t/m</code> de profondeur). Une fois terminée, la parcelle redevient un <strong>nouveau filon vierge</strong> avec bonus de moral et de notoriété RSE.</li>
         </ul>
     </div>
 
@@ -60,11 +61,10 @@
     <!-- 4. MAINTENANCE, GRUES & MARCHÉ MATÉRIEL -->
     <div class="ui two column grid">
         <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">🚜 4. Maintenance, Grues & Concessionnaires</h3>
+            <h3 class="ui dividing header mine-header">🚜 4. Maintenance, Atelier & Concessionnaires</h3>
             <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
                 <li><strong>Révision préventive :</strong> Remet l'usure à <strong>0 %</strong> pour un coût proportionnel à l'usure actuelle (<code>35 % du prix neuf × % usure</code>).</li>
-                <li><strong>Panne à 100 % & Pièces détachées :</strong> L'engin s'arrête. Réparez-le grâce aux pièces commandées chez les <strong>10 concessionnaires spécialisés</strong> (selon la Famille et le Gabarit).</li>
-                <li><strong>Grues de levage obligatoires :</strong> Toute révision ou réparation exige une <strong>Grue (Levage)</strong> en service : <strong>Niv. 1</strong> (Petit), <strong>Niv. 2</strong> (Moyen) ou <strong>Niv. 3</strong> (Géant).</li>
+                <li><strong>Panne à 100 % & Atelier chronométré :</strong> L'engin s'arrête. Lancer sa réparation dure <strong>1h</strong> (Petit), <strong>2h</strong> (Moyen) ou <strong>4h</strong> (Géant) et mobilise <strong>1 mécanicien disponible</strong>, les <strong>pièces détachées</strong> correspondantes ainsi qu'<strong>1 Grue (Levage) libre avec ses 2 conducteurs</strong> (<strong>Niv. 1</strong> Petit, <strong>Niv. 2</strong> Moyen, <strong>Niv. 3</strong> Géant).</li>
                 <li><strong>Brocante, Enchères & Location :</strong> Vendez vos engins en direct ou aux enchères (1h à 7j, commission 5 %), ou louez du matériel (1 à 7j) au parc officiel ou aux autres PDG.</li>
             </ul>
         </div>
@@ -101,9 +101,22 @@
         </div>
     </div>
 
-    <!-- 6. TUTORIEL DE DÉMARRAGE -->
+    <!-- 6. EXPANSION MONDIALE & PRESTIGE -->
     <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">🎓 8. Programme de Démarrage (5 Missions Rémunérées)</h2>
+        <h2 class="ui dividing header mine-header">🏆 8. Expansion Mondiale, Prestige & Changement de Niveau</h2>
+        <p style="color:#d6d3d1; line-height:1.6;">
+            Lorsque votre compagnie atteint la trésorerie requise (<strong>10 000 000 €</strong> au Niveau 1), vous pouvez déclencher un <strong>Changement de Niveau (Prestige)</strong> depuis votre QG :
+        </p>
+        <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
+            <li><strong>Points de Prestige & Bonus Permanent :</strong> Vous gagnez au moins <strong>+100 Points de Prestige</strong> (plus un bonus selon votre excédent de trésorerie). Chaque point confère un <strong>bonus permanent de +0,2 %</strong> sur toute votre production d'or.</li>
+            <li><strong>Nouvelle Échelle Économique (×1 000) :</strong> Vous repartez sur un nouveau continent vierge où tous les prix, coûts, salaires et ventes sont multipliés par <strong>1 000 (+3 zéros)</strong> à chaque niveau.</li>
+            <li><strong>Notoriété Recalibrée :</strong> Vous conservez <strong>25 % de votre notoriété</strong> acquise au-dessus de 10 points pour démarrer sur ce nouveau marché international.</li>
+        </ul>
+    </div>
+
+    <!-- 7. TUTORIEL DE DÉMARRAGE -->
+    <div class="ui segment mine-card">
+        <h2 class="ui dividing header mine-header">🎓 9. Programme de Démarrage (5 Missions Rémunérées)</h2>
         <p style="color:#d6d3d1; margin-bottom:14px;">
             Validez les 5 étapes du tutoriel depuis votre tableau de bord pour encaisser vos premières subventions de lancement :
         </p>
@@ -145,8 +158,9 @@
         </table>
     </div>
 
+    <!-- 8. TCHATGC -->
     <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">💬 9. Fonctionnement de TchatGC (Diplomatie & Négoce)</h2>
+        <h2 class="ui dividing header mine-header">💬 10. Fonctionnement de TchatGC (Diplomatie & Négoce)</h2>
         <p style="color:#d6d3d1; line-height:1.6;">
             <strong>TchatGC</strong> est l'espace de discussion officiel relié à Gold Mine. Il vous permet d'échanger en direct avec les autres PDG du serveur :
         </p>
