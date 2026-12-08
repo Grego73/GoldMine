@@ -155,6 +155,7 @@ router.get('/state', requireAuth, async (req, res) => {
                 tutorialStep: mine.tutorial_step || 1,
                 fraisSemaine: parseFloat(mine.frais_semaine_accumules) || 0,
                 factureEnAttente: parseFloat(mine.facture_en_attente) || 0,
+                detecteurNiveau: parseInt(mine.detecteur_niveau) || 0,
                 orAujourdhui
             },
             market: {
@@ -236,6 +237,24 @@ router.post('/action', requireAuth, async (req, res) => {
             }
             parcelleActive = id;
             message = `Équipe d'orpaillage déplacée sur ${p.nom} (pureté : ${p.pureteReelle} g/t).`;
+        } else if (type === 'ameliorer_detecteur') {
+            const nivActuel = parseInt(mine.detecteur_niveau) || 0;
+            if (nivActuel >= 3) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Vos orpailleurs sont déjà équipés du meilleur détecteur (Niveau 3).' });
+            }
+            const prochainNiv = nivActuel + 1;
+            const nomsDet = ['', 'Détecteur VLF Standard (Niv. 1)', 'Détecteur Multi-Fréquences Pro (Niv. 2)', 'Détecteur Induction Pulsée (Niv. 3)'];
+            const coutDet = parseFloat(cfg[`coutDetecteur${prochainNiv}`]) || 0;
+            const bonusDet = Math.round((parseFloat(cfg[`bonusDetecteur${prochainNiv}Pct`]) || 0) * 100);
+
+            if (argent < coutDet) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Trésorerie insuffisante (${coutDet.toLocaleString()} € requis).` });
+            }
+            argent -= coutDet;
+            await client.query('UPDATE mines SET detecteur_niveau = $1 WHERE user_id = $2', [prochainNiv, userId]);
+            message = `📡 Équipe équipée : ${nomsDet.at(prochainNiv)} (+${bonusDet}% rendement) (-${coutDet.toLocaleString()} €).`;
         } else if (type === 'reparer') {
             if (argent < cfg.coutRevision) {
                 await client.query('ROLLBACK');

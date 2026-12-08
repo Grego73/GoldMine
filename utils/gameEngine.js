@@ -540,7 +540,12 @@ async function synchroniserHorlogeServeur() {
 
                     let prodManuelle = 0;
                     if (idx === parseInt(mine.parcelle_active) && !greve) {
-                        prodManuelle = ((mineurs * cfg.prodMineurTonnes) / 24) * heuresEcoulees * cadence * (moral / 100);
+                        const detNiv = parseInt(mine.detecteur_niveau) || 0;
+                        let multDetecteur = 1.0;
+                        if (detNiv === 1) multDetecteur += (parseFloat(cfg.bonusDetecteur1Pct) || 0);
+                        else if (detNiv === 2) multDetecteur += (parseFloat(cfg.bonusDetecteur2Pct) || 0);
+                        else if (detNiv >= 3) multDetecteur += (parseFloat(cfg.bonusDetecteur3Pct) || 0);
+                        prodManuelle = ((mineurs * cfg.prodMineurTonnes) / 24) * heuresEcoulees * cadence * (moral / 100) * multDetecteur;
                     }
 
                     const extractionSecteur = (debitChaine + prodManuelle) * multProdChef;

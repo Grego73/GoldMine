@@ -241,6 +241,29 @@ function majAffichage(logs = null) {
         btnLic.disabled = (parseInt(etat.mineurs) || 0) <= 0;
     }
 
+    const detNiv = parseInt(etat.detecteurNiveau) || 0;
+    const nomsDet = ['Batée manuelle (Niv. 0)', 'Détecteur VLF Standard (Niv. 1)', 'Détecteur Multi-Fréquences Pro (Niv. 2)', 'Détecteur Induction Pulsée (Niv. 3)'];
+    const bonusActuelPct = detNiv > 0 ? Math.round((parseFloat(CONFIG[`bonusDetecteur${detNiv}Pct`]) || 0) * 100) : 0;
+    const elLblDet = document.getElementById('label-detecteur-actuel');
+    if (elLblDet) {
+        elLblDet.innerText = `${nomsDet.at(detNiv) || nomsDet.at(0)}${bonusActuelPct > 0 ? ` (+${bonusActuelPct}%)` : ''}`;
+    }
+    const btnDet = document.getElementById('btn-ameliorer-detecteur');
+    if (btnDet) {
+        if (detNiv >= 3) {
+            btnDet.disabled = true;
+            btnDet.className = 'ui mini green button';
+            btnDet.innerText = '✅ Niveau Max (3/3)';
+        } else {
+            const nextNiv = detNiv + 1;
+            const coutNext = Math.round(parseFloat(CONFIG[`coutDetecteur${nextNiv}`]) || 0);
+            const bonusNext = Math.round((parseFloat(CONFIG[`bonusDetecteur${nextNiv}Pct`]) || 0) * 100);
+            btnDet.disabled = false;
+            btnDet.className = 'ui mini blue button';
+            btnDet.innerText = `⬆️ Niv. ${nextNiv} (+${bonusNext}%) — ${coutNext.toLocaleString()} €`;
+        }
+    }
+
     const selSectOrp = document.getElementById('select-parcelle-orpailleurs');
     if (selSectOrp && Array.isArray(parcelles)) {
         const ouvertes = parcelles.filter((p, idx) =>
@@ -505,8 +528,13 @@ function calculerStatsSecteur(idx) {
 
     let debitMineurs = 0;
     if (!estEnDecapage && p && p.id === etat.parcelleActive && (parseFloat(etat.moral) || 100) >= 25) {
+        const detNiv = parseInt(etat.detecteurNiveau) || 0;
+        let multDet = 1.0;
+        if (detNiv === 1) multDet += (parseFloat(CONFIG.bonusDetecteur1Pct) || 0);
+        else if (detNiv === 2) multDet += (parseFloat(CONFIG.bonusDetecteur2Pct) || 0);
+        else if (detNiv >= 3) multDet += (parseFloat(CONFIG.bonusDetecteur3Pct) || 0);
         const prodJour = (parseInt(etat.mineurs) || 0) * (parseFloat(CONFIG.prodMineurTonnes) || 1.5);
-        debitMineurs = +((prodJour / 24) * (parseFloat(etat.cadence) || 1) * ((parseFloat(etat.moral) || 100) / 100)).toFixed(2);
+        debitMineurs = +((prodJour / 24) * (parseFloat(etat.cadence) || 1) * ((parseFloat(etat.moral) || 100) / 100) * multDet).toFixed(2);
     }
 
     const totalTerreTh = estEnDecapage ? debitDecapage : +(debitChaine + debitMineurs).toFixed(2);
@@ -542,6 +570,8 @@ function dessinerCarte() {
                 `;
             } else {
                 const st = calculerStatsSecteur(i);
+                const nbOrp = p.id === etat.parcelleActive ? (parseInt(etat.mineurs) || 0) : 0;
+                const badgeOrp = nbOrp > 0 ? `<div style="color:#34d399; font-size:0.85em; margin-top:2px;">👷 Orpailleurs : ${nbOrp}/10 (${st.debitMineurs} t/h)</div>` : '';
                 const detailMat = `🚜${st.counts.Decapage} | ⛏️${st.counts.Excavation} 🚛${st.counts.Transport} 🏗️${st.counts.Chargement} 📥${st.counts.Tremie} ➿${st.counts.Convoyeur} ⚙️${st.counts.Traitement} 💧${st.counts.Lavage}`;
 
                 let badgeTop = `<div class="ui green label">ACTIF • ${prof}m</div>`;
@@ -594,6 +624,7 @@ function dessinerCarte() {
                     <div style="font-size:0.88em;">${infoTeneur}</div>
                     <div style="margin-top:6px; padding:5px; background:rgba(0,0,0,0.35); border-radius:4px; font-size:0.8em;">
                         <div><strong>${detailMat}</strong></div>
+                        ${badgeOrp}
                         ${blocEtat}
                     </div>
                     ${btnChantier}

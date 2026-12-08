@@ -54,8 +54,10 @@ async function initDB() {
                 pieces_stock JSONB DEFAULT '{}',
                 frais_semaine_accumules NUMERIC DEFAULT 0,
                 facture_en_attente NUMERIC DEFAULT 0,
+                detecteur_niveau INTEGER DEFAULT 0,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS detecteur_niveau INTEGER DEFAULT 0;
         `);
 
         // 3. État mondial de la Bourse & Horloge du serveur
@@ -265,7 +267,23 @@ async function initDB() {
         if (parseInt(checkSettings.rows.at(0).count) === 0) {
             throw new Error('Base de données non configurée : table game_settings vide.');
         }
-        
+        // 6. Variables d'équilibrage (gérées en Admin)
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS game_settings (
+                key VARCHAR(60) PRIMARY KEY,
+                value NUMERIC NOT NULL,
+                label VARCHAR(150) NOT NULL
+            );
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('coutDetecteur1', 1500, 'Coût achat Détecteur VLF Niv. 1 (€)'),
+                ('bonusDetecteur1Pct', 0.25, 'Bonus rendement orpaillage Détecteur Niv. 1 (0.25 = +25%)'),
+                ('coutDetecteur2', 4500, 'Coût achat Détecteur Multi-Fréquences Niv. 2 (€)'),
+                ('bonusDetecteur2Pct', 0.60, 'Bonus rendement orpaillage Détecteur Niv. 2 (0.60 = +60%)'),
+                ('coutDetecteur3', 12000, 'Coût achat Détecteur Induction Pulsée Niv. 3 (€)'),
+                ('bonusDetecteur3Pct', 1.00, 'Bonus rendement orpaillage Détecteur Niv. 3 (1.00 = +100%)')
+            ON CONFLICT (key) DO NOTHING;
+        `);
+
         // 15. Carnet d'Ordres de Vente d'Or (résolu toutes les 4h au prorata)
         await client.query(`
             CREATE TABLE IF NOT EXISTS market_sell_orders (
