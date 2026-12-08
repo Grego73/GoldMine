@@ -1087,6 +1087,24 @@ setInterval(() => {
         const sR = String(secRest % 60).padStart(2, '0');
         el.innerText = `⏳ Fin dans ${hR}h ${mR}m ${sR}s`;
 
+        const bar = el.parentElement ? el.parentElement.querySelector('.forage-live-bar') : null;
+        if (bar) {
+            const pct = Math.max(0, Math.min(100, (restMs / totMs) * 100));
+            bar.style.width = `${pct.toFixed(2)}%`;
+        }
+    });
+
+    document.querySelectorAll('.secteur-live-timer').forEach(el => {
+        const finMs = Number(el.getAttribute('data-fin')) || 0;
+        if (finMs <= 0) return;
+        const totMs = Math.max(1000, Number(el.getAttribute('data-tot')) || 3600000);
+        const restMs = Math.max(0, finMs - Date.now());
+        const secRest = Math.ceil(restMs / 1000);
+        const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
+        const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
+        const sR = String(secRest % 60).padStart(2, '0');
+        el.innerText = `⏳ Fin dans ${hR}h ${mR}m ${sR}s`;
+
         const bar = el.parentElement ? el.parentElement.querySelector('.secteur-live-bar') : null;
         if (bar) {
             const pct = Math.max(0, Math.min(100, (restMs / totMs) * 100));
