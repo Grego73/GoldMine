@@ -30,7 +30,7 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
     }
 
     const nbPannesFlotte = (zone === 'flotte' && eqData && Array.isArray(eqData.myFleet))
-        ? eqData.myFleet.filter(f => f.statut === 'EN_PANNE').length
+        ? eqData.myFleet.filter(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION').length
         : 0;
 
     const categories = [
@@ -161,14 +161,14 @@ function rendreMaFlotte() {
     if (!tbody || !eqData) return;
 
     if (eqFiltres.flotte.cat === null) {
-        const hasPannes = Array.isArray(eqData.myFleet) && eqData.myFleet.some(f => f.statut === 'EN_PANNE');
+        const hasPannes = Array.isArray(eqData.myFleet) && eqData.myFleet.some(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION');
         eqFiltres.flotte.cat = hasPannes ? 'PANNES' : 'INACTIFS';
     }
 
     rendreBarreFiltresZone('eq-fleet-filters', tbody.closest('table') || tbody, 'flotte', true);
     let maFlotteFiltree = trierCatalogueLogique(eqData.myFleet);
     if (eqFiltres.flotte.cat === 'PANNES') {
-        maFlotteFiltree = maFlotteFiltree.filter(f => f.statut === 'EN_PANNE');
+        maFlotteFiltree = maFlotteFiltree.filter(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION');
     } else if (eqFiltres.flotte.cat === 'INACTIFS') {
         maFlotteFiltree = maFlotteFiltree.filter(f => f.statut !== 'ACTIF' || parseInt(f.parcelle_index) < 0);
     } else if (eqFiltres.flotte.cat !== 'TOUS') {
@@ -248,10 +248,20 @@ function rendreMaFlotte() {
                 ? `<div style="margin-top:4px;"><span class="ui red label" style="font-size:0.75em;">${eqInfo.msg}</span></div>`
                 : '';
 
+            let badgeReparation = '';
+            if (f.statut === 'EN_REPARATION') {
+                const resteMs = Math.max(0, new Date(f.reparation_fin_at).getTime() - Date.now());
+                const hRest = Math.floor(resteMs / 3600000);
+                const mRest = Math.ceil((resteMs % 3600000) / 60000);
+                badgeReparation = `<span class="ui blue label">🔧 Atelier (${hRest}h ${mRest}m)</span>`;
+            }
+
             const badgeStatut = f.statut === 'ACTIF'
                 ? `<select style="padding:5px 8px; border-radius:4px; background:#1c1917; color:${pIdx < 0 ? '#a8a29e' : '#34d399'}; border:1px solid #44403c; font-weight:700; cursor:pointer;" onchange="changerAffectationFlotte('FLEET', ${f.id}, this.value)">${optionsAffectation}</select>${badgeEquipage}`
+                : f.statut === 'EN_REPARATION'
+                ? badgeReparation
                 : f.statut === 'EN_PANNE'
-                ? `<span class="ui red label">🚨 EN PANNE (${nomSecteur})</span>`
+                ? `<span class="ui red label">🚨 PANNE (${nomSecteur})</span>`
                 : f.statut === 'EN_VENTE'
                 ? '<span class="ui orange label">En vente / Enchère</span>'
                 : f.statut === 'OFFRE_LOC'
@@ -260,32 +270,36 @@ function rendreMaFlotte() {
 
             let actions = '<span style="color:#a8a29e;font-size:0.85em;">Indisponible (contrat en cours)</span>';
 
-            if (f.statut === 'EN_PANNE') {
-                actions = `<button class="ui mini red button" onclick="reparerPanne(${f.id})">🚨 Réparer (${nbPieces} pièce(s) ${f.categorie} ${gab}${infoGrue})</button>`;
+            if (f.statut === 'EN_REPARATION') {
+                actions = '<span style="color:#38bdf8;font-size:0.85em;">👷 1 mécanicien mobilisé</span>';
+            } else if (f.statut === 'EN_PANNE') {
+                const infoGrueCourt = isGrue ? '' : ` + Grue N${nivGrue}`;
+                const titreComplet = `Réparer avec ${nbPieces} pièce(s) ${f.categorie} ${gab}${infoGrue} + 1 mécanicien`;
+                actions = `<button class="ui mini red button" style="margin:0;" title="${titreComplet}" onclick="reparerPanne(${f.id})">🚨 Réparer (${nbPieces}p${infoGrueCourt})</button>`;
             } else if (f.statut === 'OFFRE_LOC') {
-                actions = `<button class="ui mini red button" onclick="annulerOffreLocation(${f.id})">❌ Retirer l'offre</button>`;
+                actions = `<button class="ui mini red button" style="margin:0;" onclick="annulerOffreLocation(${f.id})">❌ Retirer l'offre</button>`;
             } else if (f.statut === 'ACTIF') {
                 const usureExacte = parseFloat(f.usure_actuelle) || 0;
                 const tauxRev = parseFloat(eqData.tauxRevisionUsurePct) || 0.35;
                 const prixNeuf = parseFloat(f.prix_neuf) || 5000;
                 const coutRev = usureExacte > 0 ? Math.max(50, Math.round(prixNeuf * tauxRev * (usureExacte / 100))) : 0;
                 actions = `
-                    <div style="display:flex; gap:4px; align-items:center; flex-wrap:nowrap;">
-                        <button class="ui mini blue button" style="margin:0; white-space:nowrap;" onclick="reviserEngin(${f.id})" ${usureExacte <= 0 ? 'disabled' : ''}>🔧 Réviser${coutRev > 0 ? ' (' + coutRev.toLocaleString() + ' €)' : ''}</button>
-                        <button class="ui mini orange button" style="margin:0; white-space:nowrap;" onclick="ouvrirVenteEngin(${f.id})">🏷️ Vendre</button>
-                        <button class="ui mini green button" style="margin:0; white-space:nowrap;" onclick="ouvrirLocationEngin(${f.id})">🤝 Louer</button>
+                    <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+                        <button class="ui mini blue button" style="margin:0;" onclick="reviserEngin(${f.id})" ${usureExacte <= 0 ? 'disabled' : ''}>🔧 Réviser${coutRev > 0 ? ' (' + coutRev.toLocaleString() + ' €)' : ''}</button>
+                        <button class="ui mini orange button" style="margin:0;" onclick="ouvrirVenteEngin(${f.id})">🏷️ Vendre</button>
+                        <button class="ui mini green button" style="margin:0;" onclick="ouvrirLocationEngin(${f.id})">🤝 Louer</button>
                     </div>
                 `;
             }
 
             return `
                 <tr>
-                    <td style="white-space:nowrap;"><strong>${f.nom}</strong> <small style="color:#a8a29e;">(${f.categorie} • <strong style="color:#fbbf24;">${gab}</strong>)</small></td>
+                    <td><strong>${f.nom}</strong><br><small style="color:#a8a29e;">${f.categorie} • <strong style="color:#fbbf24;">${gab}</strong></small></td>
                     <td style="white-space:nowrap;">${formaterRendementEq(f)}</td>
                     <td style="white-space:nowrap;">${f.carburant_jour} €/j</td>
                     <td style="white-space:nowrap;"><strong style="color:${usure > 60 ? '#f87171' : '#34d399'};">${usure}%</strong> <small style="color:#a8a29e;">(+${f.usure_jour}%/j)</small></td>
-                    <td style="white-space:nowrap;">${badgeStatut}</td>
-                    <td style="white-space:nowrap;">${actions}</td>
+                    <td>${badgeStatut}</td>
+                    <td>${actions}</td>
                 </tr>
             `;
         }).join('');

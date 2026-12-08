@@ -255,6 +255,23 @@ async function synchroniserHorlogeServeur() {
         // 0. Résolution des enchères et annonces expirées
         await resoudreEncheresExpirees(client, cfg);
 
+        // 0B. Finalisation des réparations en atelier terminées
+        const repFiniesRes = await client.query(`
+            UPDATE player_fleet f
+            SET statut = 'ACTIF', usure_actuelle = 0, reparation_fin_at = NULL
+            FROM users u
+            WHERE f.owner_id = u.id
+              AND f.statut = 'EN_REPARATION'
+              AND f.reparation_fin_at <= NOW()
+            RETURNING f.owner_id, f.nom, u.username
+        `);
+        for (const rep of repFiniesRes.rows) {
+            await client.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'MATERIEL', $3)`,
+                [rep.owner_id, rep.username, `✅ Réparation terminée en atelier : ${rep.nom} est remis en service à 0% d'usure !`]
+            );
+        }
+
         const resMkt = await client.query('SELECT * FROM market_state WHERE id = 1 FOR UPDATE');
         if (resMkt.rows.length === 0) {
             await client.query('COMMIT');

@@ -67,7 +67,11 @@ router.get('/', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     try {
         const cfg = getGameConfig();
-
+        await pool.query(
+            `UPDATE player_fleet SET statut = 'ACTIF', usure_actuelle = 0, reparation_fin_at = NULL
+             WHERE owner_id = $1 AND statut = 'EN_REPARATION' AND reparation_fin_at <= NOW()`,
+            [userId]
+        );
         const myFleetRes = await pool.query(`
             SELECT f.*, COALESCE(c.prix_neuf, 5000) AS prix_neuf
             FROM player_fleet f
@@ -614,16 +618,17 @@ router.post('/buy-parts', requireAuth, async (req, res) => {
 });
 
 // =========================================================================
-// 9. DÉPANNAGE : RÉPARER UN ENGIN EN PANNE AVEC LA PIÈCE DU CONCESSIONNAIRE
+// 9. DÉPANNAGE : RÉPARER UN ENGIN EN PANNE AVEC PIÈCE + MÉCANICIEN + DÉLAI
 // =========================================================================
 router.post('/fix-breakdown', requireAuth, async (req, res) => {
     const { fleetId } = req.body;
     const userId = req.session.userId;
+    const cfg = getGameConfig();
 
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const mineRes = await client.query('SELECT pieces_stock FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const mineRes = await client.query('SELECT pieces_stock, mecaniciens FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
         const fleetRes = await client.query('SELECT * FROM player_fleet WHERE id = $1 AND owner_id = $2 FOR UPDATE', [fleetId, userId]);
 
         if (fleetRes.rows.length === 0) {
@@ -635,6 +640,22 @@ router.post('/fix-breakdown', requireAuth, async (req, res) => {
         if (engin.statut !== 'EN_PANNE') {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Cet engin n’est pas en panne.' });
+        }
+
+        const totalMeca = parseInt(mineRes.rows.at(0).mecaniciens) || 0;
+        if (totalMeca <= 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Aucun mécanicien employé ! Recrutez au moins 1 mécanicien dans RH & Direction.' });
+        }
+
+        const enCoursRes = await client.query(
+            `SELECT COUNT(*) AS nb FROM player_fleet WHERE owner_id = $1 AND statut = 'EN_REPARATION' AND reparation_fin_at > NOW()`,
+            [userId]
+        );
+        const mecaOccupes = parseInt(enCoursRes.rows.at(0).nb) || 0;
+        if (mecaOccupes >= totalMeca) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Tous vos mécaniciens sont occupés en atelier (${mecaOccupes}/${totalMeca}). Attendez la fin d'une réparation ou recrutez un mécanicien.` });
         }
 
         const checkGrue = await verifierGrueMaintenance(client, userId, engin);
@@ -658,12 +679,22 @@ router.post('/fix-breakdown', requireAuth, async (req, res) => {
             return res.status(400).json({ error: `Pièce manquante : il faut ${piecesRequises} pièce(s) [${famNorm} — ${gabNorm}] (en stock : ${dispo}).` });
         }
 
+        const gabLower = gabNorm.toLowerCase();
+        let dureeH = parseFloat(cfg.dureeReparationMoyenH) || 2;
+        if (gabLower === 'petit') dureeH = parseFloat(cfg.dureeReparationPetitH) || 1;
+        else if (gabLower.includes('g')) dureeH = parseFloat(cfg.dureeReparationGeantH) || 4;
+
+        const finAt = new Date(Date.now() + dureeH * 3600 * 1000);
         stock[stockKey] = dispo - piecesRequises;
+
         await client.query('UPDATE mines SET pieces_stock = $1 WHERE user_id = $2', [JSON.stringify(stock), userId]);
-        await client.query(`UPDATE player_fleet SET statut = 'ACTIF', usure_actuelle = 0 WHERE id = $1`, [fleetId]);
+        await client.query(
+            `UPDATE player_fleet SET statut = 'EN_REPARATION', reparation_fin_at = $1 WHERE id = $2`,
+            [finAt, fleetId]
+        );
 
         await client.query('COMMIT');
-        res.json({ success: true, message: `✅ ${engin.nom} réparé (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}) et remis en service à 0% !` });
+        res.json({ success: true, message: `🔧 Réparation lancée sur ${engin.nom} (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}, 1 mécanicien mobilisé pendant ${dureeH}h).` });
     } catch (err) {
         await client.query('ROLLBACK');
         res.status(500).json({ error: 'Erreur réparation panne' });

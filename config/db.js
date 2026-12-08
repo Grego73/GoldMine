@@ -283,7 +283,14 @@ async function initDB() {
                 ('bonusDetecteur3Pct', 1.00, 'Bonus rendement orpaillage Détecteur Niv. 3 (1.00 = +100%)')
             ON CONFLICT (key) DO NOTHING;
         `);
-
+        await client.query(`
+            ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS reparation_fin_at TIMESTAMP;
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('dureeReparationPetitH', 1, 'Durée réparation panne gabarit Petit (heures)'),
+                ('dureeReparationMoyenH', 2, 'Durée réparation panne gabarit Moyen (heures)'),
+                ('dureeReparationGeantH', 4, 'Durée réparation panne gabarit Géant (heures)')
+            ON CONFLICT (key) DO NOTHING;
+        `);
         // 15. Carnet d'Ordres de Vente d'Or (résolu toutes les 4h au prorata)
         await client.query(`
             CREATE TABLE IF NOT EXISTS market_sell_orders (
