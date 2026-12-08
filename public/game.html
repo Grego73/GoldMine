@@ -93,24 +93,30 @@
                     </div>
                 </div>
                 
-                <div class="ui form">
-                    <div class="field">
-                        <label>Cadence d'extraction</label>
-                        <select id="cadence" onchange="actionMine('cadence', this.value)">
-                            <option value="0.7">🟢 Économique (0.7x)</option>
-                            <option value="1">🟡 Normale (1.0x)</option>
-                            <option value="1.4">🔴 Intensive (1.4x)</option>
-                        </select>
-                    </div>
-                </div>
+                <div style="margin-top:14px; background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:12px;">
+                    <p style="margin-bottom: 6px;"><strong>⛏️ Orpaillage artisanal (<span id="exp-mineurs">5</span> / 10 max)</strong> — <span id="desc-mineur" style="color:#a8a29e;"></span></p>
+                    <p id="desc-mineur-total" style="font-size:0.88em; color:#fbbf24; margin-bottom:10px;"></p>
 
-                <div style="margin-top:14px;">
-                <p style="margin-bottom: 6px;"><strong>⛏️ Orpaillage artisanal (<span id="exp-mineurs">5</span> / 10 max)</strong> — <span id="desc-mineur" style="color:#a8a29e;"></span></p>
-                <p id="desc-mineur-total" style="font-size:0.88em; color:#fbbf24; margin-bottom:8px;"></p>
-                <div class="two ui buttons" style="margin-bottom: 14px;">
-                    <button id="btn-embaucher" class="ui green button" onclick="actionMine('embaucher')">Recruter</button>
-                    <button id="btn-prime" class="ui yellow button" onclick="actionMine('prime')">Prime</button>
-                </div>
+                    <div class="ui form" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+                        <div class="field" style="margin:0;">
+                            <label>📍 Secteur d'affectation</label>
+                            <select id="select-parcelle-orpailleurs" onchange="actionMine('secteur_orpailleurs', this.value)"></select>
+                        </div>
+                        <div class="field" style="margin:0;">
+                            <label>⚡ Cadence des orpailleurs</label>
+                            <select id="cadence" onchange="actionMine('cadence', this.value)">
+                                <option value="0.7">🟢 Économique (0.7x)</option>
+                                <option value="1">🟡 Normale (1.0x)</option>
+                                <option value="1.4">🔴 Intensive (1.4x)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="three ui buttons">
+                        <button id="btn-embaucher" class="ui green button" onclick="actionMine('embaucher')">Recruter</button>
+                        <button id="btn-licencier" class="ui red button" onclick="actionMine('licencier')">Licencier</button>
+                        <button id="btn-prime" class="ui yellow button" onclick="actionMine('prime')">Prime</button>
+                    </div>
                 </div>
 
                 <div style="margin-top:14px;">

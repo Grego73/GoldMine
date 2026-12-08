@@ -214,6 +214,28 @@ router.post('/action', requireAuth, async (req, res) => {
             argent -= cfg.coutMineur;
             mineurs += 1;
             message = `Recrutement d'un orpailleur artisanal (${mineurs}/10) (-${cfg.coutMineur} €).`;
+        } else if (type === 'licencier') {
+            if (mineurs <= 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Aucun orpailleur à licencier.' });
+            }
+            mineurs -= 1;
+            moral = Math.max(0, moral - 5);
+            message = `Licenciement d'un orpailleur artisanal (${mineurs}/10) (-5% moral).`;
+        } else if (type === 'secteur_orpailleurs') {
+            const id = parseInt(payload);
+            const p = parcelles.at(id);
+            const estOuverte = p && p.estSondee && (p.estOuverte !== undefined ? p.estOuverte : (id === 0 || id === parcelleActive));
+            if (!estOuverte) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Cette concession n’est pas encore sondée ou ouverte.' });
+            }
+            if (id === parcelleActive) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Les orpailleurs travaillent déjà sur cette concession.' });
+            }
+            parcelleActive = id;
+            message = `Équipe d'orpaillage déplacée sur ${p.nom} (pureté : ${p.pureteReelle} g/t).`;
         } else if (type === 'reparer') {
             if (argent < cfg.coutRevision) {
                 await client.query('ROLLBACK');

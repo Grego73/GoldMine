@@ -236,7 +236,24 @@ function majAffichage(logs = null) {
             btnEmb.innerText = `Recruter (${CONFIG.coutMineur} €)`;
         }
     }
+    const btnLic = document.getElementById('btn-licencier');
+    if (btnLic) {
+        btnLic.disabled = (parseInt(etat.mineurs) || 0) <= 0;
+    }
 
+    const selSectOrp = document.getElementById('select-parcelle-orpailleurs');
+    if (selSectOrp && Array.isArray(parcelles)) {
+        const ouvertes = parcelles.filter((p, idx) =>
+            p.estSondee &&
+            (p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || p.id === etat.parcelleActive)) &&
+            (parseFloat(p.reserveReelle) || 0) > 0
+        );
+        selSectOrp.innerHTML = ouvertes.map(p => {
+            const infoDecap = p.estDecapee === false ? ' [🚧 Décapage]' : ` (${p.pureteReelle} g/t)`;
+            const sel = p.id === etat.parcelleActive ? 'selected' : '';
+            return `<option value="${p.id}" ${sel}>${p.nom}${infoDecap}</option>`;
+        }).join('');
+    }
     document.getElementById('coffre-grammes').innerText = Math.round(etat.stockOr).toLocaleString() + ' g';
     document.getElementById('mkt-my').innerText = etat.marketingPoints.toFixed(1) + ' pts';
     document.getElementById('mkt-avg').innerText = market.moyenneMarketingSecteur + ' pts';
