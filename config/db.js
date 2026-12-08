@@ -289,7 +289,8 @@ async function initDB() {
             INSERT INTO game_settings (key, value, label) VALUES
                 ('dureeReparationPetitH', 1, 'Durée réparation panne gabarit Petit (heures)'),
                 ('dureeReparationMoyenH', 2, 'Durée réparation panne gabarit Moyen (heures)'),
-                ('dureeReparationGeantH', 4, 'Durée réparation panne gabarit Géant (heures)')
+                ('dureeReparationGeantH', 4, 'Durée réparation panne gabarit Géant (heures)'),
+                ('delaiNouveauFilonHeures', 24, 'Délai réapparition nouveau filon après refus (heures)')
             ON CONFLICT (key) DO NOTHING;
         `);
 

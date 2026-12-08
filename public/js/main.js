@@ -627,12 +627,17 @@ function dessinerCarte() {
             const coutOuv = Math.round((parseFloat(p.reserveReelle) || 0) * (parseFloat(p.pureteReelle) || 0) * coursOr * tauxOuv);
 
             if (!estOuverte) {
+                const estRes = p.estimationReserve || Math.round(parseFloat(p.reserveReelle) || 0);
+                const delaiH = parseInt(CONFIG.delaiNouveauFilonHeures) || 24;
                 div.innerHTML = `
                     <div class="ui blue label">SONDÉ • ${prof}m</div>
                     <h4 style="margin:4px 0; color:#f5f5f4;">${p.nom}</h4>
-                    <div style="font-size:0.88em;">Est: ~${p.estimationPurete} g/t</div>
-                    <div style="font-size:0.8em; color:#a8a29e; margin-top:4px;">Fosse fermée (décapage requis)</div>
-                    <button class="ui mini green button" style="margin-top:8px;" onclick="event.stopPropagation(); actionMine('parcelle', ${p.id})">⛏️ Ouvrir la fosse (${coutOuv.toLocaleString()} €)</button>
+                    <div style="font-size:0.86em; color:#d6d3d1;">📦 Est. : <strong>~${Number(estRes).toLocaleString()} t</strong> à traiter</div>
+                    <div style="font-size:0.86em; color:#fbbf24;">✨ Teneur : <strong>~${p.estimationPurete} g/t</strong></div>
+                    <div style="display:flex; flex-direction:column; gap:5px; margin-top:8px;">
+                        <button class="ui mini green button" style="margin:0;" onclick="event.stopPropagation(); actionMine('parcelle', ${p.id})">⛏️ Ouvrir (${coutOuv.toLocaleString()} €)</button>
+                        <button class="ui mini red basic button" style="margin:0;" onclick="event.stopPropagation(); actionMine('refuser_fosse', ${p.id})">❌ Refuser (${delaiH}h)</button>
+                    </div>
                 `;
             } else {
                 const st = calculerStatsSecteur(i);
@@ -643,18 +648,18 @@ function dessinerCarte() {
                 if (p.reserveReelle <= 0) badgeTop = `<div class="ui red label">ÉPUISÉ • ${prof}m</div>`;
                 else if (st.estEnDecapage) badgeTop = `<div class="ui orange label">🚧 DÉCAPAGE • ${prof}m</div>`;
 
-                const infoTeneur = `${Math.round(p.reserveReelle).toLocaleString()} t (${p.pureteReelle} g/t)`;
+                const totOuvCarte = (parseInt(etat.conducteurs) || 0) + (parseInt(etat.mecaniciens) || 0);
+                const chefsReqCarte = totOuvCarte > 0 ? Math.ceil(totOuvCarte / (parseInt(CONFIG.ouvriersParChef) || 8)) : 0;
+                const multChefCarte = (parseInt(etat.chefsEquipe) || 0) < chefsReqCarte ? (1 - (parseFloat(CONFIG.malusManqueChefPct) || 0.20)) : 1.0;
 
                 const alertesTuile = [
                     st.nbPannesSecteur > 0 ? `<div style="color:#f87171; font-weight:700; margin-top:2px;">🚨 ${st.nbPannesSecteur} engin(s) en panne</div>` : '',
                     st.manqueEmployesSecteur ? `<div style="color:#fb923c; font-weight:700; margin-top:2px;">⚠️ Manque d'employés</div>` : ''
                 ].join('');
 
-                const totOuvCarte = (parseInt(etat.conducteurs) || 0) + (parseInt(etat.mecaniciens) || 0);
-                const chefsReqCarte = totOuvCarte > 0 ? Math.ceil(totOuvCarte / (parseInt(CONFIG.ouvriersParChef) || 8)) : 0;
-                const multChefCarte = (parseInt(etat.chefsEquipe) || 0) < chefsReqCarte ? (1 - (parseFloat(CONFIG.malusManqueChefPct) || 0.20)) : 1.0;
-
                 let blocEtat = '';
+                let infoTeneurHtml = `<div style="font-size:0.88em;"><span class="secteur-live-tonnes" data-tonnes="${parseFloat(p.reserveReelle) || 0}" data-debit="${st.estEnDecapage ? 0 : +(st.totalTerreTh * multChefCarte).toFixed(2)}" data-start="${Date.now()}">${Math.round(p.reserveReelle).toLocaleString()}</span> t (${p.pureteReelle} g/t)</div>`;
+
                 if (st.estEnDecapage) {
                     const rest = Math.max(0, parseFloat(p.sterilesRestants) || 0);
                     const tot = Math.max(1, parseFloat(p.sterilesTotal) || rest);
@@ -670,7 +675,7 @@ function dessinerCarte() {
                     const timerTxt = debitDecapReel > 0 ? `⏳ Fin dans ${hh}h ${mm}m ${ss}s` : 'Requis : 🚜 + ⛏️ + 🚛';
 
                     blocEtat = `
-                        <div style="color:#fb923c; font-weight:700; margin-top:2px;">🚧 Stériles : ${Math.round(rest)} / ${Math.round(tot)} t (${pctRest}%)</div>
+                        <div style="color:#fb923c; font-weight:700; margin-top:2px;">🚧 Stériles : <span class="secteur-live-tonnes" data-tonnes="${rest}" data-debit="${debitDecapReel}" data-start="${Date.now()}">${Math.round(rest).toLocaleString()}</span> / ${Math.round(tot).toLocaleString()} t</div>
                         <div style="background:#292524; height:6px; border-radius:3px; margin:3px 0; overflow:hidden;">
                             <div class="secteur-live-bar" style="background:#f97316; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                         </div>
@@ -733,7 +738,7 @@ function dessinerCarte() {
                 div.innerHTML = `
                     ${badgeTop}
                     <h4 style="margin:4px 0; color:${p.id === etat.parcelleActive ? '#fbbf24' : '#f5f5f4'};">${p.nom}</h4>
-                    <div style="font-size:0.88em;">${infoTeneur}</div>
+                    ${infoTeneurHtml}
                     <div style="margin-top:6px; padding:6px; background:rgba(0,0,0,0.35); border-radius:4px; font-size:0.82em;">
                         ${badgeOrp}
                         ${blocEtat}
@@ -741,6 +746,26 @@ function dessinerCarte() {
                     ${btnChantier}
                 `;
             }
+        } else if (p.enAttenteNouveauFilon && p.nouveauFilonAt) {
+            const finMs = Number(p.nouveauFilonAt);
+            const restMs = Math.max(0, finMs - Date.now());
+            const delaiH = parseInt(CONFIG.delaiNouveauFilonHeures) || 24;
+            const totMs = Math.max(1000, delaiH * 3600 * 1000);
+            const pctRest = restMs <= 0 ? 0 : Math.min(100, Math.max(1, Math.round((restMs / totMs) * 100)));
+            const secRest = Math.ceil(restMs / 1000);
+            const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
+            const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
+            const sR = String(secRest % 60).padStart(2, '0');
+
+            div.innerHTML = `
+                <div class="ui grey label">⏳ EN ATTENTE • ${prof} m</div>
+                <h4 style="margin:4px 0; color:#a8a29e;">${p.nom}</h4>
+                <div style="font-size:0.82em; color:#d6d3d1;">Filon refusé — Nouveau secteur :</div>
+                <div style="background:#292524; height:6px; border-radius:3px; margin:5px 0; overflow:hidden;">
+                    <div class="forage-live-bar" style="background:#38bdf8; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
+                </div>
+                <div id="forage-timer-${i}" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#38bdf8; font-weight:700;">⏳ Dispo dans ${hR}h ${mR}m ${sR}s</div>
+            `;
         } else if (p.enCoursForage && p.forageFinAt) {
             const finMs = Number(p.forageFinAt);
             const restMs = Math.max(0, finMs - Date.now());
@@ -761,7 +786,6 @@ function dessinerCarte() {
                 <div id="forage-timer-${i}" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#34d399; font-weight:700;">⏳ Fin dans ${hR}h ${mR}m ${sR}s</div>
             `;
         } else {
-
             const vitForage = Math.max(0.5, parseFloat(CONFIG.vitesseForageMetresHeure) || 5);
             const hasGeo = Array.isArray(etat.cadres) && etat.cadres.includes('GEOLOGUE');
             let dureeH = Math.max(1, Math.ceil(prof / vitForage));
@@ -776,6 +800,10 @@ function dessinerCarte() {
         }
 
         div.onclick = () => {
+            if (!p.estSondee && p.enAttenteNouveauFilon && p.nouveauFilonAt && Date.now() < Number(p.nouveauFilonAt)) {
+                afficherToast(`⏳ Nouveau filon en préparation sur ${p.nom}, patientez jusqu'à la fin du compte à rebours !`, false);
+                return;
+            }
             if (!p.estSondee && p.enCoursForage && p.forageFinAt && Date.now() < Number(p.forageFinAt)) {
                 afficherToast(`🛢️ Carottage déjà en cours sur ${p.nom} !`, false);
                 return;
@@ -1059,33 +1087,24 @@ setInterval(() => {
         const sR = String(secRest % 60).padStart(2, '0');
         el.innerText = `⏳ Fin dans ${hR}h ${mR}m ${sR}s`;
 
-        const bar = el.parentElement ? el.parentElement.querySelector('.forage-live-bar') : null;
-        if (bar) {
-            const pctRest = Math.max(0, Math.min(100, (restMs / totMs) * 100));
-            bar.style.width = `${pctRest.toFixed(2)}%`;
-        }
-    });
-
-
-    document.querySelectorAll('.secteur-live-timer').forEach(el => {
-        const finMs = Number(el.getAttribute('data-fin')) || 0;
-        if (finMs <= 0) return;
-        const totMs = Math.max(1000, Number(el.getAttribute('data-tot')) || 3600000);
-        const restMs = Math.max(0, finMs - Date.now());
-        const secRest = Math.ceil(restMs / 1000);
-        const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
-        const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
-        const sR = String(secRest % 60).padStart(2, '0');
-        el.innerText = `⏳ Fin dans ${hR}h ${mR}m ${sR}s`;
-
         const bar = el.parentElement ? el.parentElement.querySelector('.secteur-live-bar') : null;
         if (bar) {
             const pct = Math.max(0, Math.min(100, (restMs / totMs) * 100));
             bar.style.width = `${pct.toFixed(2)}%`;
         }
     });
-}, 1000);
 
+    document.querySelectorAll('.secteur-live-tonnes').forEach(el => {
+        const tonnesInit = parseFloat(el.getAttribute('data-tonnes')) || 0;
+        const debitTh = parseFloat(el.getAttribute('data-debit')) || 0;
+        const startMs = parseInt(el.getAttribute('data-start'), 10) || Date.now();
+        if (debitTh <= 0 || tonnesInit <= 0) return;
+
+        const heuresPassees = Math.max(0, (Date.now() - startMs) / 3600000);
+        const tonnesActuelles = Math.max(0, tonnesInit - debitTh * heuresPassees);
+        el.innerText = Math.round(tonnesActuelles).toLocaleString();
+    });
+}, 1000);
 
 let secteurInspecteIdx = 0;
 let etapeChantierFiltre = 'TOUTES';

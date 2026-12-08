@@ -89,10 +89,34 @@ router.get('/state', requireAuth, async (req, res) => {
          let forageTermineMaj = false;
         const parcellesNormalisees = (mine.parcelles || []).map((p, idx) => {
             const prof = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(idx);
+            if (p.enAttenteNouveauFilon && p.nouveauFilonAt && Date.now() >= Number(p.nouveauFilonAt)) {
+                forageTermineMaj = true;
+                return {
+                    id: idx,
+                    nom: p.nom,
+                    profondeurMetres: prof,
+                    reserveReelle: Math.floor(Math.random() * 2500) + 900,
+                    pureteReelle: +(Math.random() * 7.5 + 2.5).toFixed(1),
+                    estSondee: false,
+                    enCoursForage: false,
+                    forageFinAt: null,
+                    forageTotalMs: null,
+                    enAttenteNouveauFilon: false,
+                    nouveauFilonAt: null,
+                    estOuverte: false,
+                    estDecapee: false,
+                    sterilesTotal: 0,
+                    sterilesRestants: 0,
+                    estimationPurete: null,
+                    estimationReserve: null
+                };
+            }
             if (!p.estSondee && p.enCoursForage && p.forageFinAt && Date.now() >= Number(p.forageFinAt)) {
                 forageTermineMaj = true;
                 const erreur = (Math.random() * 0.4) - 0.2;
+                const erreurRes = (Math.random() * 0.4) - 0.2;
                 const estPurete = Math.max(1, +(p.pureteReelle * (1 + erreur)).toFixed(1));
+                const estReserve = Math.max(200, Math.round((parseFloat(p.reserveReelle) || 1000) * (1 + erreurRes)));
                 return {
                     ...p,
                     profondeurMetres: prof,
@@ -102,7 +126,8 @@ router.get('/state', requireAuth, async (req, res) => {
                     forageTotalMs: null,
                     estOuverte: false,
                     estDecapee: false,
-                    estimationPurete: estPurete
+                    estimationPurete: estPurete,
+                    estimationReserve: estReserve
                 };
             }
             return {
@@ -433,6 +458,34 @@ router.post('/action', requireAuth, async (req, res) => {
                 parcelleActive = id;
                 message = `Équipe d'orpaillage manuel affectée sur ${p.nom} (teneur réelle : ${p.pureteReelle} g/t).`;
             }
+
+        } else if (type === 'refuser_fosse') {
+            const id = parseInt(payload);
+            const p = parcelles.at(id);
+            const estOuverte = p && (p.estOuverte !== undefined ? p.estOuverte : (id === 0 || id === parcelleActive));
+            if (!p || !p.estSondee || estOuverte) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Seule une concession sondée et non encore ouverte peut être refusée.' });
+            }
+
+            const delaiH = Math.max(1, parseInt(cfg.delaiNouveauFilonHeures) || 24);
+            const finAt = Date.now() + delaiH * 3600 * 1000;
+
+            parcelles[id] = {
+                ...p,
+                estSondee: false,
+                enCoursForage: false,
+                forageFinAt: null,
+                forageTotalMs: null,
+                estOuverte: false,
+                estDecapee: false,
+                enAttenteNouveauFilon: true,
+                nouveauFilonAt: finAt,
+                estimationPurete: null,
+                estimationReserve: null
+            };
+
+            message = `❌ Filon de ${p.nom} refusé : une nouvelle zone prospectable apparaîtra dans ${delaiH}h.`;
 
         } else if (type === 'rehabiliter') {
             const id = parseInt(payload);
