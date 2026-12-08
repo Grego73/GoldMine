@@ -296,9 +296,11 @@ async function initDB() {
                 ('seuilPrestigePatrimoine', 10000000, 'Patrimoine de base requis pour changer de niveau (€)'),
                 ('multiplicateurNiveauPrix', 1000, 'Multiplicateur des prix et gains par niveau (1000 = +3 zéros)'),
                 ('bonusOrParPointPrestigePct', 0.002, 'Bonus rendement or par point de prestige (0.002 = +0.2%)'),
-                ('tauxConservationNotorietePrestige', 0.25, 'Part de notoriété conservée au changement de niveau (0.25 = 25%)')
+                ('tauxConservationNotorietePrestige', 0.25, 'Part de notoriété conservée au changement de niveau (0.25 = 25%)'),
+                ('tonnesRemblaiParMetre', 15, 'Tonnes de remblai à déplacer par mètre de profondeur lors d’une réhabilitation')
             ON CONFLICT (key) DO NOTHING;
         `);
+
 
 
         // 15. Carnet d'Ordres de Vente d'Or (résolu toutes les 4h au prorata)

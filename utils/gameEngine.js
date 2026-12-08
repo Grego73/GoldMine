@@ -541,9 +541,50 @@ async function synchroniserHorlogeServeur() {
 
                 for (let idx = 0; idx < parcelles.length; idx++) {
                     const p = parcelles.at(idx);
-                    if (!p || !p.estSondee || p.reserveReelle <= 0) continue;
+                    if (!p || !p.estSondee) continue;
 
                     const d = debitsSecteur[idx] || { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
+
+                    // PHASE 0 : RÉHABILITATION ÉCOLOGIQUE EN COURS (Bulldozer + Excavatrice + Camion benne)
+                    if (p.enCoursRehab && (parseFloat(p.remblaiRestant) || 0) > 0) {
+                        const debitRehab = Math.min(d.Decapage, d.Excavation, d.Transport) * multProdChef;
+                        if (debitRehab > 0) {
+                            const remblaiEvacue = Math.min(parseFloat(p.remblaiRestant) || 0, debitRehab);
+                            p.remblaiRestant = Math.max(0, +(parseFloat(p.remblaiRestant) - remblaiEvacue).toFixed(1));
+                            if (p.remblaiRestant <= 0) {
+                                const prof = parseInt(p.profondeurMetres) || 20;
+                                const gainMoral = parseFloat(cfg.bonusMoralRehabilitation) || 10;
+                                const gainMktBase = parseFloat(cfg.bonusMarketingRehabilitation) || 8;
+                                const gainMkt = hasRse ? gainMktBase * 2 : gainMktBase;
+                                moral = Math.min(100, moral + gainMoral);
+                                marketingPoints += gainMkt;
+
+                                parcelles[idx] = {
+                                    id: idx,
+                                    nom: p.nom,
+                                    profondeurMetres: prof,
+                                    reserveReelle: Math.floor(Math.random() * 2500) + 900,
+                                    pureteReelle: +(Math.random() * 7.5 + 2.5).toFixed(1),
+                                    estSondee: false,
+                                    enCoursForage: false,
+                                    forageFinAt: null,
+                                    forageTotalMs: null,
+                                    enCoursRehab: false,
+                                    remblaiTotal: 0,
+                                    remblaiRestant: 0,
+                                    estOuverte: false,
+                                    estDecapee: false,
+                                    sterilesTotal: 0,
+                                    sterilesRestants: 0,
+                                    estimationPurete: null,
+                                    estimationReserve: null
+                                };
+                            }
+                        }
+                        continue;
+                    }
+
+                    if (p.reserveReelle <= 0) continue;
 
                     // PHASE 1 : DÉCAPAGE DES TERRES STÉRILES (Bulldozer + Excavatrice + Camion benne)
                     if (p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0) {

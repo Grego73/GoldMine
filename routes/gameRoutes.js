@@ -452,13 +452,15 @@ router.post('/action', requireAuth, async (req, res) => {
                 message = `🛢️ Forage lancé sur ${p.nom} (${profondeur} m) : durée estimée ${dureeHeures}h (-${coutCarottageReel} €).`;
             } else if (!p.estOuverte && id !== 0 && id !== parcelleActive) {
                 const maxActives = parseInt(cfg.maxConcessionsActives) || 5;
-                const nbOuvertes = parcelles.filter((sec, sIdx) =>
-                    (sec.estOuverte || sIdx === 0 || sIdx === parcelleActive) && (parseFloat(sec.reserveReelle) || 0) > 0
-                ).length;
-
-                if (nbOuvertes >= maxActives) {
+                const nbActives = parcelles.filter((sec, sIdx) => {
+                    const ouv = sec.estOuverte !== undefined ? sec.estOuverte : (sIdx === 0 || sIdx === parcelleActive);
+                    return ouv && !sec.enCoursRehab && (parseFloat(sec.reserveReelle) || 0) > 0;
+                }).length;
+                if (nbActives >= maxActives) {
                     await client.query('ROLLBACK');
-                    return res.status(400).json({ error: `Limite atteinte : maximum ${maxActives} concessions ouvertes simultanément (épuisez d'abord une fosse active).` });
+                    return res.status(400).json({
+                        error: `Maximum de ${maxActives} concessions actives simultanées atteint ! Épuisez et réhabilitez une fosse avant d'en ouvrir une nouvelle.`
+                    });
                 }
 
                 const mktRes = await client.query('SELECT cours_or FROM market_state WHERE id = 1');
@@ -560,6 +562,10 @@ router.post('/action', requireAuth, async (req, res) => {
                     error: `Équipe de réhabilitation incomplète sur ${p.nom} : il faut au moins 1 Bulldozer (Décapage), 1 Excavatrice et 1 Camion benne affectés sur ce secteur !`
                 });
             }
+            if (p.enCoursRehab) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `La réhabilitation de ${p.nom} est déjà en cours !` });
+            }
 
             const prof = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(id);
             const hasRse = Array.isArray(mine.cadres) && mine.cadres.includes('RSE');
@@ -571,37 +577,19 @@ router.post('/action', requireAuth, async (req, res) => {
                 return res.status(400).json({ error: `Trésorerie insuffisante pour réhabiliter ${p.nom} (${coutRehab.toLocaleString()} € requis).` });
             }
 
-            const gainMoral = parseFloat(cfg.bonusMoralRehabilitation) || 10;
-            const gainMktBase = parseFloat(cfg.bonusMarketingRehabilitation) || 8;
-            const gainMkt = hasRse ? gainMktBase * 2 : gainMktBase;
+            const tonnesParMetre = parseFloat(cfg.tonnesRemblaiParMetre) || 15;
+            const remblaiTotal = Math.max(100, Math.round(prof * tonnesParMetre));
 
             argent -= coutRehab;
-            moral = Math.min(100, moral + gainMoral);
-            marketingPoints += gainMkt;
-
-            if (parcelleActive === id) {
-                const autreOuverte = parcelles.findIndex((sec, sIdx) => sIdx !== id && sec.estSondee && (sec.estOuverte || sIdx === 0) && (parseFloat(sec.reserveReelle) || 0) > 0);
-                parcelleActive = autreOuverte >= 0 ? autreOuverte : 0;
-            }
-
             parcelles[id] = {
-                id,
-                nom: p.nom,
-                profondeurMetres: prof,
-                reserveReelle: Math.floor(Math.random() * 2500) + 900,
-                pureteReelle: +(Math.random() * 7.5 + 2.5).toFixed(1),
-                estSondee: false,
-                enCoursForage: false,
-                forageFinAt: null,
-                forageTotalMs: null,
+                ...p,
                 estOuverte: false,
-                estDecapee: false,
-                sterilesTotal: 0,
-                sterilesRestants: 0,
-                estimationPurete: null
+                enCoursRehab: true,
+                remblaiTotal,
+                remblaiRestant: remblaiTotal
             };
 
-            message = `🌱 ${p.nom} réhabilité écologiquement (-${coutRehab.toLocaleString()} €) : +${gainMoral}% moral, +${gainMkt} pts RSE et nouveau filon vierge prêt à prospecter !`;
+            message = `🌱 Chantier de réhabilitation lancé sur ${p.nom} (${remblaiTotal.toLocaleString()} t de remblai à niveler, -${coutRehab.toLocaleString()} €).`;
 
         } else if (type === 'payer_facture') {
 

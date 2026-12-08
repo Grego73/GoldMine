@@ -126,7 +126,7 @@ async function chargerEtatJeu() {
         setTxt('btn-reparer', `Réviser (${CONFIG.coutRevision} €)`);
         setTxt('btn-prime', `Prime (${CONFIG.coutPrime} €)`);
         const maxActives = parseInt(CONFIG.maxConcessionsActives) || 5;
-        const nbOuvertes = parcelles.filter((p, idx) => (p.estOuverte || idx === 0 || idx === etat.parcelleActive) && (parseFloat(p.reserveReelle) || 0) > 0).length;
+        const nbOuvertes = parcelles.filter((p, idx) => !p.enCoursRehab && (p.estOuverte || idx === 0 || idx === etat.parcelleActive) && (parseFloat(p.reserveReelle) || 0) > 0).length;
         const pctOuv = Math.round((parseFloat(CONFIG.tauxOuvertureFossePct) || 0.30) * 100);
         setTxt('btn-marketing', `Campagne Marketing +10 pts (${CONFIG.coutUniteMarketing} €)`);
         setTxt('desc-prospection', `Carottage : ${CONFIG.coutCarottage} € | Ouverture fosse (décapage) : ${pctOuv}% de la valeur en or | Concessions ouvertes : ${nbOuvertes} / ${maxActives}`);
@@ -196,7 +196,7 @@ function majAffichage(logs = null) {
     const maxFosses = parseInt(CONFIG.maxConcessionsActives) || 5;
     if (Array.isArray(parcelles)) {
         parcelles.forEach((sec, idx) => {
-            const estOuv = sec.estSondee && (sec.estOuverte !== undefined ? sec.estOuverte : (idx === 0 || sec.id === etat.parcelleActive)) && (parseFloat(sec.reserveReelle) || 0) > 0;
+            const estOuv = sec.estSondee && !sec.enCoursRehab && (sec.estOuverte !== undefined ? sec.estOuverte : (idx === 0 || sec.id === etat.parcelleActive)) && (parseFloat(sec.reserveReelle) || 0) > 0;
             if (estOuv) {
                 nbFossesOuvertes += 1;
                 const stSec = calculerStatsSecteur(idx);
@@ -655,7 +655,7 @@ function dessinerCarte() {
             const multCarte = parseFloat(etat.multNiveau) || 1;
             const coutOuv = Math.round((parseFloat(p.reserveReelle) || 0) * (parseFloat(p.pureteReelle) || 0) * coursOr * tauxOuv * multCarte);
 
-            if (!estOuverte) {
+            if (!estOuverte && !p.enCoursRehab) {
                 const estRes = p.estimationReserve || Math.round(parseFloat(p.reserveReelle) || 0);
                 const delaiH = parseInt(CONFIG.delaiNouveauFilonHeures) || 24;
                 div.innerHTML = `
@@ -670,11 +670,12 @@ function dessinerCarte() {
                 `;
             } else {
                 const st = calculerStatsSecteur(i);
-                const nbOrp = p.id === etat.parcelleActive ? (parseInt(etat.mineurs) || 0) : 0;
+                const nbOrp = (!p.enCoursRehab && p.id === etat.parcelleActive) ? (parseInt(etat.mineurs) || 0) : 0;
                 const badgeOrp = nbOrp > 0 ? `<div style="color:#34d399; font-size:0.82em; margin-top:2px;">👷 Orpailleurs : ${nbOrp}/10 (${st.debitMineurs} t/h)</div>` : '';
 
                 let badgeTop = `<div class="ui green label">ACTIF • ${prof}m</div>`;
-                if (p.reserveReelle <= 0) badgeTop = `<div class="ui red label">ÉPUISÉ • ${prof}m</div>`;
+                if (p.enCoursRehab) badgeTop = `<div class="ui teal label">🌱 RÉHAB • ${prof}m</div>`;
+                else if (p.reserveReelle <= 0) badgeTop = `<div class="ui red label">ÉPUISÉ • ${prof}m</div>`;
                 else if (st.estEnDecapage) badgeTop = `<div class="ui orange label">🚧 DÉCAPAGE • ${prof}m</div>`;
 
                 const totOuvCarte = (parseInt(etat.conducteurs) || 0) + (parseInt(etat.mecaniciens) || 0);
@@ -687,9 +688,33 @@ function dessinerCarte() {
                 ].join('');
 
                 let blocEtat = '';
-                let infoTeneurHtml = `<div style="font-size:0.88em;"><span class="secteur-live-tonnes" data-tonnes="${parseFloat(p.reserveReelle) || 0}" data-debit="${st.estEnDecapage ? 0 : +(st.totalTerreTh * multChefCarte).toFixed(2)}" data-start="${Date.now()}">${Math.round(p.reserveReelle).toLocaleString()}</span> t (${p.pureteReelle} g/t)</div>`;
+                let infoTeneurHtml = p.enCoursRehab
+                    ? `<div style="font-size:0.86em; color:#34d399;">Remise en état écologique</div>`
+                    : `<div style="font-size:0.88em;"><span class="secteur-live-tonnes" data-tonnes="${parseFloat(p.reserveReelle) || 0}" data-debit="${st.estEnDecapage ? 0 : +(st.totalTerreTh * multChefCarte).toFixed(2)}" data-start="${Date.now()}">${Math.round(p.reserveReelle).toLocaleString()}</span> t (${p.pureteReelle} g/t)</div>`;
 
-                if (st.estEnDecapage) {
+                if (p.enCoursRehab) {
+                    const rest = Math.max(0, parseFloat(p.remblaiRestant) || 0);
+                    const tot = Math.max(1, parseFloat(p.remblaiTotal) || rest);
+                    const pctRest = rest <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((rest / tot) * 100)));
+                    const debitRehabReel = +(st.debitDecapage * multChefCarte).toFixed(2);
+                    const secRest = debitRehabReel > 0 ? Math.ceil((rest / debitRehabReel) * 3600) : 0;
+                    const finMs = debitRehabReel > 0 ? (Date.now() + secRest * 1000) : 0;
+                    const totMs = debitRehabReel > 0 ? Math.max(1000, (tot / debitRehabReel) * 3600 * 1000) : 1;
+
+                    const hh = String(Math.floor(secRest / 3600)).padStart(2, '0');
+                    const mm = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
+                    const ss = String(secRest % 60).padStart(2, '0');
+                    const timerTxt = debitRehabReel > 0 ? `⏳ Fin dans ${hh}h ${mm}m ${ss}s` : 'Requis : 🚜 + ⛏️ + 🚛';
+
+                    blocEtat = `
+                        <div style="color:#34d399; font-weight:700; margin-top:2px;">🌱 Remblai : <span class="secteur-live-tonnes" data-tonnes="${rest}" data-debit="${debitRehabReel}" data-start="${Date.now()}">${Math.round(rest).toLocaleString()}</span> / ${Math.round(tot).toLocaleString()} t</div>
+                        <div style="background:#292524; height:6px; border-radius:3px; margin:3px 0; overflow:hidden;">
+                            <div class="secteur-live-bar" style="background:#10b981; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
+                        </div>
+                        <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:${debitRehabReel > 0 ? '#34d399' : '#f87171'}; font-weight:700;">${timerTxt}</div>
+                        ${alertesTuile}
+                    `;
+                } else if (st.estEnDecapage) {
                     const rest = Math.max(0, parseFloat(p.sterilesRestants) || 0);
                     const tot = Math.max(1, parseFloat(p.sterilesTotal) || rest);
                     const pctRest = rest <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((rest / tot) * 100)));
@@ -755,8 +780,11 @@ function dessinerCarte() {
                 const aEnginsExtraction = (st.counts.Chargement + st.counts.Tremie + st.counts.Convoyeur + st.counts.Traitement + st.counts.Lavage) > 0;
                 const aEquipeRehab = st.counts.Decapage >= 1 && st.counts.Excavation >= 1 && st.counts.Transport >= 1 && !aEnginsExtraction;
 
-                const btnChantier = p.reserveReelle <= 0
+                const btnChantier = p.enCoursRehab
+                    ? `<button class="ui mini teal button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le chantier</button>`
+                    : p.reserveReelle <= 0
                     ? (() => {
+
                         const hasRse = Array.isArray(etat.cadres) && etat.cadres.includes('RSE');
                         const multRehab = parseFloat(etat.multNiveau) || 1;
                         const coutBrut = Math.round(((parseFloat(CONFIG.coutRehabilitationBase) || 3500) + prof * (parseFloat(CONFIG.coutRehabilitationParMetre) || 150)) * multRehab);
@@ -1222,7 +1250,7 @@ function rendreChantierSecteur(idx) {
     }
 
     const st = calculerStatsSecteur(idx);
-    const estEnRehab = (parseFloat(p.reserveReelle) || 0) <= 0;
+    const estEnRehab = p.enCoursRehab === true || (parseFloat(p.reserveReelle) || 0) <= 0;
     const etapesAutorisees = (st.estEnDecapage || estEnRehab)
         ? ['Decapage', 'Excavation', 'Transport']
         : ['Excavation', 'Transport', 'Chargement', 'Tremie', 'Convoyeur', 'Traitement', 'Lavage'];
@@ -1286,23 +1314,37 @@ function rendreChantierSecteur(idx) {
             alertEl.innerHTML = `<span class="ui orange label">🚧 Décapage en cours à ${st.debitDecapage} t/h — Temps estimé avant ouverture de la fosse : ${Math.ceil(rest / st.debitDecapage)} heure(s).</span>`;
         }
     } else if (estEnRehab) {
-        document.getElementById('sector-chantier-title').innerText = `🌱 Réhabilitation écologique — ${p.nom} (Fosse épuisée)`;
+        const rest = Math.round(parseFloat(p.remblaiRestant) || 0);
+        const tot = Math.max(1, Math.round(parseFloat(p.remblaiTotal) || rest));
+        const titrePhase = p.enCoursRehab
+            ? `🌱 Réhabilitation en cours — ${p.nom} | Remblai : ${rest} / ${tot} t | Vitesse : ${st.debitDecapage} t/h (${st.debitDecapage > 0 ? '~' + Math.ceil(rest / st.debitDecapage) + 'h' : 'À l’arrêt'})`
+            : `🌱 Préparation réhabilitation — ${p.nom} (Fosse épuisée)`;
+        document.getElementById('sector-chantier-title').innerText = titrePhase;
+
         const maillonsRehab = [
             { key: 'Decapage', nom: '1. 🚜 Bulldozer', val: st.debits.Decapage, nb: st.counts.Decapage },
             { key: 'Excavation', nom: '2. ⛏️ Excavation', val: st.debits.Excavation, nb: st.counts.Excavation },
             { key: 'Transport', nom: '3. 🚛 Camion benne', val: st.debits.Transport, nb: st.counts.Transport }
         ];
+        const maxRehab = Math.max(st.debits.Decapage, st.debits.Excavation, st.debits.Transport);
+        const isSynchroRehab = st.debitDecapage > 0 && st.debitDecapage === maxRehab;
+
         gridEl.innerHTML = maillonsRehab.map(m => {
-            const ok = m.nb >= 1;
+            const isMin = m.val === st.debitDecapage;
             const isSelected = etapeChantierFiltre === m.key;
+            const borderColor = m.val === 0 ? '#ef4444' : isSynchroRehab ? '#34d399' : isMin ? '#fbbf24' : '#f97316';
+            const statusRehab = m.val === 0 ? '🚨 Manquant' : isSynchroRehab ? '⚖️ Synchro' : isMin ? '⚠️ Limitant' : '⚠️ Surrégime';
             return `
-                <div onclick="filtrerEtapeChantier('${m.key}')" style="cursor:pointer; background:${isSelected ? '#292524' : '#1c1917'}; padding:8px 10px; border-radius:6px; border:${isSelected ? '2px solid #fbbf24' : '1px solid #44403c'}; border-bottom:3px solid ${ok ? '#34d399' : '#ef4444'}; text-align:center;">
+                <div onclick="filtrerEtapeChantier('${m.key}')" title="Cliquer pour voir/régler les engins de cette étape" style="cursor:pointer; background:${isSelected ? '#292524' : '#1c1917'}; padding:8px 10px; border-radius:6px; border:${isSelected ? '2px solid #fbbf24' : '1px solid #44403c'}; border-bottom:3px solid ${borderColor}; text-align:center;">
                     <div style="font-size:0.82em; color:#a8a29e;">${m.nom} (${m.nb})</div>
-                    <div style="font-size:1.05em; font-weight:800; color:${ok ? '#34d399' : '#f87171'}; margin:2px 0;">${ok ? '✅ Prêt' : '🚨 Requis (min 1)'}</div>
+                    <div style="font-size:1.15em; font-weight:800; color:${m.val === 0 ? '#f87171' : '#fbbf24'}; margin:2px 0;">${m.val} t/h</div>
+                    <div style="font-size:0.75em; color:#d6d3d1;">${statusRehab}</div>
                 </div>
             `;
         }).join('');
-        alertEl.innerHTML = `<span class="ui blue label">🌱 Rapatriez les anciens engins d'extraction/lavage et affectez au moins 1 Bulldozer + 1 Excavatrice + 1 Camion benne pour débloquer le bouton Réhabiliter !</span>`;
+        alertEl.innerHTML = p.enCoursRehab
+            ? `<span class="ui teal label">🌱 Réhabilitation écologique en cours à ${st.debitDecapage} t/h — Alignez les 3 étapes (Bulldozer + Excavatrice + Camion benne) pour optimiser la vitesse !</span>`
+            : `<span class="ui blue label">🌱 Rapatriez tous les anciens engins d'extraction/lavage (listés ci-dessous) et affectez au moins 1 Bulldozer + 1 Excavatrice + 1 Camion benne pour lancer la réhabilitation !</span>`;
     } else {
         const resRestante = Math.max(0, parseFloat(p.reserveReelle) || 0);
         let tempsFinStr = 'À l’arrêt';
@@ -1357,7 +1399,10 @@ function rendreChantierSecteur(idx) {
 
 
     const tbody = document.getElementById('sector-assigned-tbody');
-    const affectesFiltres = st.affectes.filter(e => correspondEtapeEngin(e.categorie, etapeChantierFiltre));
+    const affectesFiltres = etapeChantierFiltre === 'TOUTES'
+        ? st.affectes
+        : st.affectes.filter(e => correspondEtapeEngin(e.categorie, etapeChantierFiltre));
+
     if (affectesFiltres.length === 0) {
         tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#a8a29e;">Aucun engin affecté à ce secteur${etapeChantierFiltre !== 'TOUTES' ? ' pour l’étape ' + etapeChantierFiltre : ''}.</td></tr>`;
     } else {
