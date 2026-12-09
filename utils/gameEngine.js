@@ -273,6 +273,17 @@ async function resoudreEncheresExpirees(clientDb, cfg) {
             const netVendeur = +(prixFinal * (1 - commPct)).toFixed(2);
             await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [netVendeur, lot.seller_id]);
             await client.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [qte, lot.highest_bidder_id]);
+            const prixGrLot = qte > 0 ? +(prixFinal / qte).toFixed(2) : 0;
+            await client.query(
+                `INSERT INTO market_sell_orders (user_id, client_id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire, montant_net, marge_demandee, statut, resolved_at)
+                 VALUES ($1, NULL, $2, $3, $3, $4, $5, 0, 'VENDU', NOW())`,
+                [lot.seller_id, `🔨 Enchère PDG (${lot.buyer_name || 'PDG'})`, qte, prixGrLot, netVendeur]
+            );
+            await client.query(
+                `INSERT INTO market_sell_orders (user_id, client_id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire, montant_net, marge_demandee, statut, resolved_at)
+                 VALUES ($1, NULL, $2, $3, $3, $4, $5, 0, 'ACHAT_PDG', NOW())`,
+                [lot.highest_bidder_id, `🔨 Achat Enchère (${lot.seller_name || 'PDG'})`, qte, prixGrLot, -prixFinal]
+            );
             if (lot.seller_name) {
                 await client.query(
                     `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,

@@ -1118,15 +1118,17 @@ async function annulerOffreVente(orderId) {
     if (data.success) await chargerEtatJeu();
 }
 
-window._salesHistPage = 1;
+window._salesHistPage = { CLIENTS: 1, PDG: 1, PROMOTEUR: 1 };
 
-async function chargerHistoriqueVentes(page = 1) {
-    const tbody = document.getElementById('sales-history-list');
+async function chargerHistoriqueVentes(type = 'CLIENTS', page = 1) {
+    const cat = (type || 'CLIENTS').toUpperCase();
+    const tbodyId = cat === 'CLIENTS' ? 'sales-history-list' : `sales-history-list-${cat}`;
+    const tbody = document.getElementById(tbodyId);
     if (!tbody) return;
     const targetPage = Math.max(1, parseInt(page, 10) || 1);
     tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Chargement de l’historique...</td></tr>';
 
-    const res = await fetch(`/api/game/sales-logs?page=${targetPage}`);
+    const res = await fetch(`/api/game/sales-logs?type=${cat}&page=${targetPage}`);
     if (!res.ok) {
         tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#f87171;">Erreur de chargement.</td></tr>';
         return;
@@ -1136,17 +1138,17 @@ async function chargerHistoriqueVentes(page = 1) {
     const curPage = payload.page || targetPage;
     const totPages = payload.totalPages || 1;
     const totRows = payload.total ?? rows.length;
-    window._salesHistPage = curPage;
+    window._salesHistPage[cat] = curPage;
 
-    const elPageInfo = document.getElementById('sales-hist-page-info');
+    const elPageInfo = document.getElementById(`sales-hist-page-info-${cat}`);
     if (elPageInfo) elPageInfo.innerText = `Page ${curPage} / ${totPages} (${totRows})`;
-    const btnPrev = document.getElementById('btn-hist-prev');
+    const btnPrev = document.getElementById(`btn-hist-prev-${cat}`);
     if (btnPrev) btnPrev.disabled = curPage <= 1;
-    const btnNext = document.getElementById('btn-hist-next');
+    const btnNext = document.getElementById(`btn-hist-next-${cat}`);
     if (btnNext) btnNext.disabled = curPage >= totPages;
 
     if (rows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucune vente ou refus enregistré pour le moment.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucune opération enregistrée dans cette catégorie pour le moment.</td></tr>';
         return;
     }
 
@@ -1162,15 +1164,18 @@ async function chargerHistoriqueVentes(page = 1) {
         let badge = `<span class="ui label">${st}</span>`;
         if (st === 'VENDU' || st === 'PARTIEL') {
             badge = `<span class="ui green label">${st === 'PARTIEL' ? '⚠️ Partiel' : '✅ Vendu'}</span>`;
+        } else if (st === 'ACHAT_PDG') {
+            badge = `<span class="ui blue label">🪙 Acheté</span>`;
         } else if (st === 'REFUSE') {
             badge = `<span class="ui red label">❌ Refusé</span>`;
         } else if (st === 'EN_ATTENTE') {
             badge = `<span class="ui yellow label">⏳ En attente</span>`;
         }
 
-
         const resumeGain = net > 0
             ? `<strong class="money-text">+${Math.round(net).toLocaleString()} €</strong> (${qteVendue.toLocaleString()} g)`
+            : net < 0
+            ? `<strong style="color:#38bdf8;">${Math.round(net).toLocaleString()} €</strong> (+${qteVendue.toLocaleString()} g)`
             : `<span style="color:#a8a29e;">0 € (${qteVendue.toLocaleString()} g)</span>`;
 
         return `
@@ -1228,7 +1233,9 @@ function changerOnglet(nomOnglet, elMenu) {
         dessinerGraphiqueCours(histEau, 'chartCoursEau', '#22d3ee');
     }
     if (nomOnglet === 'clients') {
-        chargerHistoriqueVentes(window._salesHistPage || 1);
+        chargerHistoriqueVentes('CLIENTS', window._salesHistPage.CLIENTS || 1);
+        chargerHistoriqueVentes('PDG', window._salesHistPage.PDG || 1);
+        chargerHistoriqueVentes('PROMOTEUR', window._salesHistPage.PROMOTEUR || 1);
         chargerMarcheOrPdg();
         majApercuPromoteur();
     }
@@ -1240,7 +1247,7 @@ function afficherSousOngletVentes(subId, btnEl) {
     if (cible) cible.style.display = 'block';
     document.querySelectorAll('.sales-subnav-btn').forEach(b => b.classList.remove('yellow'));
     if (btnEl) btnEl.classList.add('yellow');
-    if (subId === 'sub-vente-clients') chargerHistoriqueVentes(window._salesHistPage || 1);
+    if (subId === 'sub-vente-clients') chargerHistoriqueVentes('CLIENTS', window._salesHistPage.CLIENTS || 1);
     if (subId === 'sub-vente-pdg') {
         const elPrix = document.getElementById('gold-market-prix');
         if (elPrix && !elPrix.dataset.edited) {
@@ -1248,6 +1255,7 @@ function afficherSousOngletVentes(subId, btnEl) {
         }
         majApercuLotOrPdg();
         chargerMarcheOrPdg();
+        chargerHistoriqueVentes('PDG', window._salesHistPage.PDG || 1);
     }
     if (subId === 'sub-vente-promoteur') {
         majApercuPromoteur();
@@ -1256,6 +1264,7 @@ function afficherSousOngletVentes(subId, btnEl) {
             ? market.historiquePromoteur
             : [{ label: 'Actuel', cours: coursPromActuel }];
         dessinerGraphiqueCours(histProm, 'chartCoursPromoteur', '#34d399');
+        chargerHistoriqueVentes('PROMOTEUR', window._salesHistPage.PROMOTEUR || 1);
     }
 }
 
@@ -1300,7 +1309,7 @@ async function vendreAuPromoteur() {
     if (data.success) {
         await chargerEtatJeu();
         majApercuPromoteur();
-        await chargerHistoriqueVentes(1);
+        await chargerHistoriqueVentes('PROMOTEUR', 1);
     }
 }
 
@@ -1817,6 +1826,7 @@ async function actionLotOrPdg(listingId, action, montantEnchere = null) {
     if (data.success) {
         await chargerEtatJeu();
         await chargerMarcheOrPdg();
+        await chargerHistoriqueVentes('PDG', 1);
     }
 }
 

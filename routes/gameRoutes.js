@@ -956,15 +956,23 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
         client.release();
     }
 });
-// 7. HISTORIQUE DES OFFRES DE VENTE & REFUS CLIENTS (PAGINÉ PAR 30)
+// 7. HISTORIQUE DES VENTES PAR CATÉGORIE (CLIENTS / PDG / PROMOTEUR, PAGINÉ PAR 30)
 router.get('/sales-logs', requireAuth, async (req, res) => {
     try {
         const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const type = (req.query.type || 'CLIENTS').toUpperCase();
         const limit = 30;
         const offset = (page - 1) * limit;
 
+        let filtreSql = `AND client_nom NOT LIKE '%Promoteur Express%' AND client_nom NOT LIKE '%PDG%' AND client_nom NOT LIKE '🏷️%' AND client_nom NOT LIKE '🔨%'`;
+        if (type === 'PROMOTEUR') {
+            filtreSql = `AND client_nom LIKE '%Promoteur Express%'`;
+        } else if (type === 'PDG') {
+            filtreSql = `AND (client_nom LIKE '%PDG%' OR client_nom LIKE '🏷️%' OR client_nom LIKE '🔨%')`;
+        }
+
         const countRes = await pool.query(
-            `SELECT COUNT(*) AS total FROM market_sell_orders WHERE user_id = $1`,
+            `SELECT COUNT(*) AS total FROM market_sell_orders WHERE user_id = $1 ${filtreSql}`,
             [req.session.userId]
         );
         const total = parseInt(countRes.rows.at(0).total, 10) || 0;
@@ -974,7 +982,7 @@ router.get('/sales-logs', requireAuth, async (req, res) => {
             SELECT id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire,
                    marge_demandee, montant_net, statut, created_at, resolved_at
             FROM market_sell_orders
-            WHERE user_id = $1
+            WHERE user_id = $1 ${filtreSql}
             ORDER BY COALESCE(resolved_at, created_at) DESC
             LIMIT $2 OFFSET $3
         `, [req.session.userId, limit, offset]);
@@ -1198,8 +1206,19 @@ router.post('/gold-market/buy-or-bid', requireAuth, async (req, res) => {
                 return res.status(400).json({ error: 'Trésorerie insuffisante pour acheter ce lot.' });
             }
             const netVendeur = +(prix * (1 - commPct)).toFixed(2);
+            const prixGr = qte > 0 ? +(prix / qte).toFixed(2) : 0;
             await client.query('UPDATE mines SET argent = argent - $1, stock_or = stock_or + $2 WHERE user_id = $3', [prix, qte, userId]);
             await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [netVendeur, lot.seller_id]);
+            await client.query(
+                `INSERT INTO market_sell_orders (user_id, client_id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire, montant_net, marge_demandee, statut, resolved_at)
+                 VALUES ($1, NULL, $2, $3, $3, $4, $5, 0, 'VENDU', NOW())`,
+                [lot.seller_id, `🏷️ Vente Directe PDG (${buyerName})`, qte, prixGr, netVendeur]
+            );
+            await client.query(
+                `INSERT INTO market_sell_orders (user_id, client_id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire, montant_net, marge_demandee, statut, resolved_at)
+                 VALUES ($1, NULL, $2, $3, $3, $4, $5, 0, 'ACHAT_PDG', NOW())`,
+                [userId, `🏷️ Achat Direct PDG (${lot.seller_name})`, qte, prixGr, -prix]
+            );
             await client.query('DELETE FROM gold_market_listings WHERE id = $1', [listingId]);
 
             const msgBuy = `🪙 Achat direct de ${qte} g d'or à ${lot.seller_name} pour ${prix.toLocaleString()} € !`;
