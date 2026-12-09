@@ -161,12 +161,13 @@ async function calculerDynamiqueMarche4h(clientDb, coursActuel, coursCarburantAc
     `);
     const moyStock = parseFloat(stocksRes.rows.at(0).moy_stock) || 0;
 
-    const ratioVenteSurProd = orProduit4h > 0 ? (orVendu4h / orProduit4h) : (orVendu4h > 0 ? 1.5 : 0.5);
-    const effetVentes = (0.65 - Math.min(2.0, ratioVenteSurProd)) * 0.035;
-    const effetInvestissement = Math.min(0.025, nbAchats4h * 0.004);
-    const aleaMarche = (Math.random() * 0.024) - 0.012;
+    const coursOrRef = parseFloat(cfg.coursOrInitial) || 60;
+    const ratioVenteSurProd = orProduit4h > 0 ? (orVendu4h / orProduit4h) : (orVendu4h > 0 ? 1.2 : 0.8);
+    const effetVentes = (0.85 - Math.min(2.0, ratioVenteSurProd)) * 0.025;
+    const rappelMoyenneOr = ((coursOrRef - coursActuel) / coursOrRef) * 0.08;
+    const aleaMarche = (Math.random() * 0.06) - 0.03;
 
-    const variationTotale = Math.max(-0.06, Math.min(0.06, effetVentes + effetInvestissement + aleaMarche));
+    const variationTotale = Math.max(-0.07, Math.min(0.07, effetVentes + rappelMoyenneOr + aleaMarche));
     const nouveauCours = Math.max(
         cfg.coursOrMin || 35,
         Math.min(cfg.coursOrMax || 110, +(coursActuel * (1 + variationTotale)).toFixed(2))
@@ -174,9 +175,11 @@ async function calculerDynamiqueMarche4h(clientDb, coursActuel, coursCarburantAc
 
     const multDemande = Math.max(1.0, Math.min(4.0, 1 + (moyStock / 2500)));
 
+    const carbRef = parseFloat(cfg.coursCarburantInitial) || 1.85;
     const carbMin = parseFloat(cfg.coursCarburantMin) || 1.10;
     const carbMax = parseFloat(cfg.coursCarburantMax) || 3.20;
-    const varCarb = (Math.random() * 0.08) - 0.038 + Math.min(0.02, nbAchats4h * 0.002);
+    const rappelCarb = ((carbRef - coursCarburantActuel) / carbRef) * 0.10;
+    const varCarb = (Math.random() * 0.08) - 0.04 + rappelCarb;
     const nouveauCoursCarburant = Math.max(carbMin, Math.min(carbMax, +(coursCarburantActuel * (1 + varCarb)).toFixed(2)));
 
     return { nouveauCours, nouveauCoursCarburant, multDemande };
@@ -192,7 +195,8 @@ async function genererClientsMarche(clientDb, coursOr, cfg, multDemande = 1.0) {
         throw new Error('Variable BDD manquante ou invalide : cycleMarcheHeures');
     }
 
-    const expiresAt = new Date(Date.now() + heuresCycle * 3600 * 1000);
+    const msC = heuresCycle * 3600 * 1000;
+    const expiresAt = new Date((Math.floor(Date.now() / msC) + 1) * msC);
 
     // Supprimer uniquement les clients qui auraient été retirés du catalogue Admin
     await clientDb.query(`DELETE FROM market_clients WHERE nom NOT IN (SELECT nom FROM clients_catalog WHERE actif = TRUE)`);
@@ -289,31 +293,26 @@ async function synchroniserHorlogeServeur() {
         let coursEau = parseFloat(mkt.cours_eau) || parseFloat(cfg.coursEauInitial) || 2.40;
         let historiqueEau = Array.isArray(mkt.historique_eau) ? mkt.historique_eau : [];
 
-        // A. CYCLE MARCHÉ & PRIX CLIENTS DYNAMIQUES (TOUTES LES 4 HEURES)
-
-        const heuresCycle = parseInt(cfg.cycleMarcheHeures, 10);
-        if (!Number.isFinite(heuresCycle) || heuresCycle <= 0) {
-            throw new Error('Variable BDD manquante ou invalide : cycleMarcheHeures');
-        }
+        // A. CYCLE MARCHÉ & PRIX CLIENTS DYNAMIQUES (HEURES FIXES : 00h, 04h, 08h, 12h, 16h, 20h)
+        const heuresCycle = parseInt(cfg.cycleMarcheHeures, 10) || 4;
         const msCycle = heuresCycle * 3600 * 1000;
-        const baseTickMarche = new Date(mkt.last_market_tick).getTime();
-        const tempsEcouleMarche = Date.now() - baseTickMarche;
+        const maintenantMs = Date.now();
+        const ancreCycleActuelMs = Math.floor(maintenantMs / msCycle) * msCycle;
+        const baseTickMarche = new Date(mkt.last_market_tick || 0).getTime();
 
         const resCountClients = await client.query('SELECT COUNT(*) FROM market_clients');
-        const resExpiredClients = await client.query('SELECT COUNT(*) FROM market_clients WHERE expires_at <= NOW()');
         const resCountCat = await client.query('SELECT COUNT(*) FROM clients_catalog WHERE actif = TRUE');
-        const clientsExpires = parseInt(resExpiredClients.rows.at(0).count) > 0;
         const desyncClients = parseInt(resCountClients.rows.at(0).count) !== parseInt(resCountCat.rows.at(0).count);
 
-        if (tempsEcouleMarche >= msCycle || clientsExpires || desyncClients) {
-            if (tempsEcouleMarche >= msCycle || clientsExpires) {
-                await resoudreCarnetOrdres4h(client, cfg);
-            }
+        if (baseTickMarche < ancreCycleActuelMs) {
+            // Clôture officielle du cycle 4h : résolution des ventes et mise à jour des 3 cours
+            await resoudreCarnetOrdres4h(client, cfg);
+
             const dyn = await calculerDynamiqueMarche4h(client, coursOr, coursCarburant, cfg);
             coursOr = dyn.nouveauCours;
             coursCarburant = dyn.nouveauCoursCarburant;
 
-            const heureLabel = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+            const heureLabel = new Date(ancreCycleActuelMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
             historique.push({ label: heureLabel, cours: coursOr });
             if (historique.length > 24) historique.shift();
 
@@ -326,22 +325,20 @@ async function synchroniserHorlogeServeur() {
 
             await genererClientsMarche(client, coursOr, cfg, dyn.multDemande);
 
-            const cyclesPasses = Math.max(1, Math.floor(tempsEcouleMarche / msCycle));
-            const nouveauTickMarche = tempsEcouleMarche >= msCycle
-                ? new Date(baseTickMarche + cyclesPasses * msCycle)
-                : new Date();
-
             await client.query(
                 `UPDATE market_state SET cours_or = $1, historique_cours = $2, cours_carburant = $3, historique_carburant = $4, cours_eau = $5, historique_eau = $6, last_market_tick = $7 WHERE id = 1`,
-                [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), coursEau, JSON.stringify(historiqueEau), nouveauTickMarche]
+                [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), coursEau, JSON.stringify(historiqueEau), new Date(ancreCycleActuelMs)]
             );
-
+        } else if (desyncClients) {
+            // Simple synchronisation du catalogue clients sans toucher aux cours ni aux ventes en attente
+            await genererClientsMarche(client, coursOr, cfg, 1.0);
         }
 
         // B. EXTRACTION HORAIRE EN DIRECT (TOUTES LES HEURES PILES)
         const msHeure = 3600 * 1000;
-        const baseTickHeure = new Date(mkt.last_hourly_tick || mkt.last_market_tick).getTime();
-        const tempsEcouleHeure = Date.now() - baseTickHeure;
+        const ancreHeureActuelleMs = Math.floor(maintenantMs / msHeure) * msHeure;
+        const baseTickHeure = new Date(mkt.last_hourly_tick || ancreHeureActuelleMs).getTime();
+        const tempsEcouleHeure = ancreHeureActuelleMs - baseTickHeure;
 
         if (tempsEcouleHeure >= msHeure) {
             const heuresEcoulees = Math.min(24, Math.floor(tempsEcouleHeure / msHeure));
@@ -787,7 +784,11 @@ async function synchroniserHorlogeServeur() {
         }
 
         // E. VÉRIFICATION SATURATION MONDIALE & BASCULEMENT COLLECTIF NOUVEAU MONDE
-        await verifierEtBasculerSaisonAuto(client, cfg);
+        try {
+            await verifierEtBasculerSaisonAuto(client, cfg);
+        } catch (errSeason) {
+            console.warn('⚠️ Vérification saison différée :', errSeason.message);
+        }
 
         await client.query('COMMIT');
     } catch (err) {
