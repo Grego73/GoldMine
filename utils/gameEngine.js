@@ -186,6 +186,16 @@ async function calculerDynamiqueMarche4h(clientDb, coursActuel, coursCarburantAc
 }
 
 
+function getAncreCycleParisMs(heuresCycle) {
+    const now = new Date();
+    const parisStr = now.toLocaleString('en-US', { timeZone: 'Europe/Paris' });
+    const parisDate = new Date(parisStr);
+    const decalageParisMs = parisDate.getTime() - now.getTime();
+    const msC = heuresCycle * 3600 * 1000;
+    const ancreParisLocaleMs = Math.floor(parisDate.getTime() / msC) * msC;
+    return ancreParisLocaleMs - decalageParisMs;
+}
+
 async function genererClientsMarche(clientDb, coursOr, cfg, multDemande = 1.0, forceRenouvellement = true) {
     const resCat = await clientDb.query('SELECT * FROM clients_catalog WHERE actif = TRUE ORDER BY id ASC');
     if (resCat.rows.length === 0) return;
@@ -196,7 +206,7 @@ async function genererClientsMarche(clientDb, coursOr, cfg, multDemande = 1.0, f
     }
 
     const msC = heuresCycle * 3600 * 1000;
-    const expiresAt = new Date((Math.floor(Date.now() / msC) + 1) * msC);
+    const expiresAt = new Date(getAncreCycleParisMs(heuresCycle) + msC);
 
     // Supprimer uniquement les clients qui auraient été retirés du catalogue Admin
     await clientDb.query(`DELETE FROM market_clients WHERE nom NOT IN (SELECT nom FROM clients_catalog WHERE actif = TRUE)`);
@@ -360,11 +370,10 @@ async function executerSynchronisationHorloge() {
         let historiqueEau = Array.isArray(mkt.historique_eau) ? mkt.historique_eau : [];
         let historiquePromoteur = Array.isArray(mkt.historique_promoteur) ? mkt.historique_promoteur : [];
 
-        // A. CYCLE MARCHÉ & PRIX CLIENTS DYNAMIQUES (HEURES FIXES : 00h, 04h, 08h, 12h, 16h, 20h)
+        // A. CYCLE MARCHÉ & PRIX CLIENTS DYNAMIQUES (HEURES FIXES PARIS : 00h, 04h, 08h, 12h, 16h, 20h)
         const heuresCycle = parseInt(cfg.cycleMarcheHeures, 10) || 4;
-        const msCycle = heuresCycle * 3600 * 1000;
         const maintenantMs = Date.now();
-        const ancreCycleActuelMs = Math.floor(maintenantMs / msCycle) * msCycle;
+        const ancreCycleActuelMs = getAncreCycleParisMs(heuresCycle);
         const baseTickMarche = new Date(mkt.last_market_tick || 0).getTime();
 
         const resCountClients = await client.query('SELECT COUNT(*) FROM market_clients');
