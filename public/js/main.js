@@ -1251,6 +1251,33 @@ function afficherSousOngletClients(subId, btnEl) {
     if (subId === 'sub-clients-historique') chargerHistoriqueVentes('CLIENTS', window._salesHistPage.CLIENTS || 1);
 }
 
+function afficherSousOngletPdg(subId, btnEl) {
+    document.querySelectorAll('.pdg-subtab').forEach(el => el.style.display = 'none');
+    const cible = document.getElementById(subId);
+    if (cible) cible.style.display = 'block';
+    document.querySelectorAll('.pdg-subnav-btn').forEach(b => b.classList.remove('yellow'));
+    if (btnEl) btnEl.classList.add('yellow');
+    if (subId === 'sub-pdg-mes-ventes' || subId === 'sub-pdg-les-ventes') chargerMarcheOrPdg();
+    if (subId === 'sub-pdg-historique') chargerHistoriqueVentes('PDG', window._salesHistPage.PDG || 1);
+}
+
+function afficherSousOngletPromoteur(subId, btnEl) {
+    document.querySelectorAll('.prom-subtab').forEach(el => el.style.display = 'none');
+    const cible = document.getElementById(subId);
+    if (cible) cible.style.display = 'block';
+    document.querySelectorAll('.prom-subnav-btn').forEach(b => b.classList.remove('yellow'));
+    if (btnEl) btnEl.classList.add('yellow');
+    if (subId === 'sub-prom-vente') majApercuPromoteur();
+    if (subId === 'sub-prom-courbe') {
+        const coursPromActuel = +((parseFloat(market.coursOr) || 60) * (parseFloat(market.tauxPromoteur) || 0.82)).toFixed(2);
+        const histProm = (Array.isArray(market.historiquePromoteur) && market.historiquePromoteur.length > 0)
+            ? market.historiquePromoteur
+            : [{ label: 'Actuel', cours: coursPromActuel }];
+        dessinerGraphiqueCours(histProm, 'chartCoursPromoteur', '#34d399');
+    }
+    if (subId === 'sub-prom-historique') chargerHistoriqueVentes('PROMOTEUR', window._salesHistPage.PROMOTEUR || 1);
+}
+
 function afficherSousOngletVentes(subId, btnEl) {
     document.querySelectorAll('.sales-subtab').forEach(el => el.style.display = 'none');
     const cible = document.getElementById(subId);
@@ -1746,64 +1773,95 @@ async function affecterEnginSecteur(targetType, targetId, parcelleIndex) {
 }
 
 async function chargerMarcheOrPdg() {
-    const tbody = document.getElementById('gold-market-pdg-list');
-    if (!tbody) return;
+    const tbodyAutres = document.getElementById('gold-market-pdg-list');
+    const tbodyMoi = document.getElementById('gold-market-my-list');
+    if (!tbodyAutres && !tbodyMoi) return;
     const res = await fetch('/api/game/gold-market');
     if (!res.ok) return;
     const lots = await res.json();
     const myName = document.getElementById('stat-username')?.innerText || '';
     const pasPct = parseFloat(CONFIG.pasEnchereMinPct) || 0.05;
 
-    if (!Array.isArray(lots) || lots.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucun lot d’or proposé par les PDG actuellement.</td></tr>';
-        return;
+    const mesLots = Array.isArray(lots) ? lots.filter(l => l.seller_name === myName) : [];
+    const autresLots = Array.isArray(lots) ? lots.filter(l => l.seller_name !== myName) : [];
+
+    if (tbodyMoi) {
+        if (mesLots.length === 0) {
+            tbodyMoi.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Vous n’avez aucun lot d’or en vente actuellement.</td></tr>';
+        } else {
+            tbodyMoi.innerHTML = mesLots.map(l => {
+                const qte = parseFloat(l.quantite_grammes) || 0;
+                const prix = parseFloat(l.prix_actuel) || 0;
+                const prixGr = qte > 0 ? (prix / qte).toFixed(2) : '0.00';
+                const finStr = new Date(l.expires_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+                const badgeMode = l.mode_vente === 'VENTE_DIRECTE'
+                    ? '<span class="ui green label">🏷️ Direct</span>'
+                    : '<span class="ui orange label">🔨 Enchère</span>';
+                const infoBidder = l.mode_vente === 'ENCHERE'
+                    ? (l.bidder_name ? `<br><small style="color:#38bdf8;">Meneur : ${l.bidder_name}</small>` : '<br><small style="color:#a8a29e;">Aucune offre</small>')
+                    : '';
+                const btn = (l.mode_vente === 'ENCHERE' && l.highest_bidder_id)
+                    ? '<span style="color:#fbbf24; font-size:0.85em;">Enchère en cours</span>'
+                    : `<button class="ui mini red button" onclick="actionLotOrPdg(${l.id}, 'CANCEL')">↩️ Retirer</button>`;
+                return `
+                    <tr>
+                        <td>${badgeMode}</td>
+                        <td class="gold-text"><strong>${qte.toLocaleString()} g</strong></td>
+                        <td>${prixGr} €/g</td>
+                        <td class="money-text"><strong>${Math.round(prix).toLocaleString()} €</strong>${infoBidder}</td>
+                        <td style="font-size:0.86em; color:#a8a29e;">${finStr}</td>
+                        <td>${btn}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
     }
 
-    tbody.innerHTML = lots.map(l => {
-        const qte = parseFloat(l.quantite_grammes) || 0;
-        const prix = parseFloat(l.prix_actuel) || 0;
-        const prixGr = qte > 0 ? (prix / qte).toFixed(2) : '0.00';
-        const isMine = l.seller_name === myName;
-        const finStr = new Date(l.expires_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    if (tbodyAutres) {
+        if (autresLots.length === 0) {
+            tbodyAutres.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucun lot d’or proposé par les autres PDG actuellement.</td></tr>';
+        } else {
+            tbodyAutres.innerHTML = autresLots.map(l => {
+                const qte = parseFloat(l.quantite_grammes) || 0;
+                const prix = parseFloat(l.prix_actuel) || 0;
+                const prixGr = qte > 0 ? (prix / qte).toFixed(2) : '0.00';
+                const finStr = new Date(l.expires_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-        if (l.mode_vente === 'VENTE_DIRECTE') {
-            const btn = isMine
-                ? `<button class="ui mini red button" onclick="actionLotOrPdg(${l.id}, 'CANCEL')">↩️ Retirer</button>`
-                : `<button class="ui mini green button" onclick="actionLotOrPdg(${l.id}, 'BUY')">💶 Acheter (${Math.round(prix).toLocaleString()} €)</button>`;
-            return `
-                <tr>
-                    <td><strong>${l.seller_name}</strong></td>
-                    <td><span class="ui green label">🏷️ Direct</span></td>
-                    <td class="gold-text"><strong>${qte.toLocaleString()} g</strong></td>
-                    <td>${prixGr} €/g</td>
-                    <td class="money-text"><strong>${Math.round(prix).toLocaleString()} €</strong></td>
-                    <td style="font-size:0.86em; color:#a8a29e;">${finStr}</td>
-                    <td>${btn}</td>
-                </tr>
-            `;
+                if (l.mode_vente === 'VENTE_DIRECTE') {
+                    return `
+                        <tr>
+                            <td><strong>${l.seller_name}</strong></td>
+                            <td><span class="ui green label">🏷️ Direct</span></td>
+                            <td class="gold-text"><strong>${qte.toLocaleString()} g</strong></td>
+                            <td>${prixGr} €/g</td>
+                            <td class="money-text"><strong>${Math.round(prix).toLocaleString()} €</strong></td>
+                            <td style="font-size:0.86em; color:#a8a29e;">${finStr}</td>
+                            <td><button class="ui mini green button" onclick="actionLotOrPdg(${l.id}, 'BUY')">💶 Acheter (${Math.round(prix).toLocaleString()} €)</button></td>
+                        </tr>
+                    `;
+                }
+
+                const minBid = l.highest_bidder_id ? Math.ceil(prix * (1 + pasPct)) : Math.ceil(prix);
+                const infoBidder = l.bidder_name ? `<br><small style="color:#38bdf8;">Meneur : ${l.bidder_name}</small>` : '<br><small style="color:#a8a29e;">Aucune offre</small>';
+                return `
+                    <tr>
+                        <td><strong>${l.seller_name}</strong></td>
+                        <td><span class="ui orange label">🔨 Enchère</span></td>
+                        <td class="gold-text"><strong>${qte.toLocaleString()} g</strong></td>
+                        <td>${prixGr} €/g</td>
+                        <td class="gold-text"><strong>${Math.round(prix).toLocaleString()} €</strong>${infoBidder}</td>
+                        <td style="font-size:0.86em; color:#a8a29e;">${finStr}</td>
+                        <td>
+                            <div class="ui action input" style="min-width:140px;">
+                                <input type="number" id="bid-gold-${l.id}" min="${minBid}" value="${minBid}" style="width:95px; padding:4px;">
+                                <button class="ui mini orange button" onclick="actionLotOrPdg(${l.id}, 'BID', document.getElementById('bid-gold-${l.id}').value)">🔨 Enchérir</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
         }
-
-        const minBid = l.highest_bidder_id ? Math.ceil(prix * (1 + pasPct)) : Math.ceil(prix);
-        const infoBidder = l.bidder_name ? `<br><small style="color:#38bdf8;">Meneur : ${l.bidder_name}</small>` : '<br><small style="color:#a8a29e;">Aucune offre</small>';
-        const btnEnch = isMine
-            ? (l.highest_bidder_id ? '<span style="color:#fbbf24; font-size:0.85em;">Enchère en cours</span>' : `<button class="ui mini red button" onclick="actionLotOrPdg(${l.id}, 'CANCEL')">↩️ Retirer</button>`)
-            : `<div class="ui action input" style="min-width:140px;">
-                 <input type="number" id="bid-gold-${l.id}" min="${minBid}" value="${minBid}" style="width:95px; padding:4px;">
-                 <button class="ui mini orange button" onclick="actionLotOrPdg(${l.id}, 'BID', document.getElementById('bid-gold-${l.id}').value)">🔨 Enchérir</button>
-               </div>`;
-
-        return `
-            <tr>
-                <td><strong>${l.seller_name}</strong></td>
-                <td><span class="ui orange label">🔨 Enchère</span></td>
-                <td class="gold-text"><strong>${qte.toLocaleString()} g</strong></td>
-                <td>${prixGr} €/g</td>
-                <td class="gold-text"><strong>${Math.round(prix).toLocaleString()} €</strong>${infoBidder}</td>
-                <td style="font-size:0.86em; color:#a8a29e;">${finStr}</td>
-                <td>${btnEnch}</td>
-            </tr>
-        `;
-    }).join('');
+    }
 }
 
 async function publierLotOrPdg() {
