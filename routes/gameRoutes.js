@@ -73,20 +73,26 @@ router.get('/state', requireAuth, async (req, res) => {
 
         const fleetSectorRes = await pool.query(`SELECT * FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' ORDER BY id ASC`, [req.session.userId]);
         const rentalsSectorRes = await pool.query(`SELECT * FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' ORDER BY id ASC`, [req.session.userId]);
-        const prodAujRes = await pool.query(`
+        const lastRapportRes = await pool.query(`
             SELECT details FROM player_logs
             WHERE user_id = $1
               AND category = 'MINE'
-              AND details LIKE '%Extraction horaire%'
-              AND created_at >= CURRENT_DATE
+              AND details LIKE '📊 Rapport du Jour %'
+            ORDER BY created_at DESC LIMIT 1
+        `, [req.session.userId]);
+        const ordresAujRes = await pool.query(`
+            SELECT COALESCE(SUM(quantite_grammes), 0) AS total_offert
+            FROM market_sell_orders
+            WHERE user_id = $1 AND created_at >= CURRENT_DATE
         `, [req.session.userId]);
 
-        let orAujourdhui = 0;
-        for (const r of prodAujRes.rows) {
-            const m = r.details.match(/\+(\d+(?:\.\d+)?)g d'or/i);
-            if (m) orAujourdhui += parseFloat(m.at(1)) || 0;
+        let stockDebutJour = 0;
+        if (lastRapportRes.rows.length > 0) {
+            const mStock = lastRapportRes.rows.at(0).details.match(/Stock coffre\s+([\d\s\u00a0\u202f]+)\s*g/i);
+            if (mStock) stockDebutJour = parseFloat(mStock.at(1).replace(/[\s\u00a0\u202f]/g, '')) || 0;
         }
-        orAujourdhui = +orAujourdhui.toFixed(2);
+        const totalOffertAuj = parseFloat(ordresAujRes.rows.at(0).total_offert) || 0;
+        const orAujourdhui = +Math.max(0, (parseFloat(mine.stock_or) || 0) + totalOffertAuj - stockDebutJour).toFixed(2);
 
          let forageTermineMaj = false;
         const parcellesNormalisees = (mine.parcelles || []).map((p, idx) => {
@@ -691,6 +697,8 @@ router.post('/sell-client', requireAuth, async (req, res) => {
     const qte = Math.floor(parseFloat(quantiteGrammes) || 0);
 
     if (qte <= 0) return res.status(400).json({ error: 'Quantité invalide (minimum 1 g).' });
+
+    await synchroniserHorlogeServeur();
 
     const clientDb = await pool.connect();
     try {

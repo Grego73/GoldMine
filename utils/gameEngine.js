@@ -251,10 +251,20 @@ async function resoudreEncheresExpirees(clientDb, cfg) {
             }
 
         }
-        await clientDb.query('DELETE FROM market_auctions WHERE id = $1', [auc.id]);
+        await client.query('DELETE FROM market_auctions WHERE id = $1', [auc.id]);
     }
 }
+let _syncPromiseEnCours = null;
+
 async function synchroniserHorlogeServeur() {
+    if (_syncPromiseEnCours) return _syncPromiseEnCours;
+    _syncPromiseEnCours = executerSynchronisationHorloge().finally(() => {
+        _syncPromiseEnCours = null;
+    });
+    return _syncPromiseEnCours;
+}
+
+async function executerSynchronisationHorloge() {
     const cfg = getGameConfig();
     const client = await pool.connect();
     try {

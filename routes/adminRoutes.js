@@ -201,6 +201,8 @@ router.delete('/users/:id', requireAdmin, requireStrictAdmin, async (req, res) =
         await client.query('DELETE FROM active_rentals WHERE renter_id = $1 OR owner_id = $1', [uid]);
         await client.query('DELETE FROM market_auctions WHERE seller_id = $1', [uid]);
         await client.query('DELETE FROM player_fleet WHERE owner_id = $1', [uid]);
+        await client.query('DELETE FROM consortium_members WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM consortiums WHERE leader_id = $1 AND NOT EXISTS (SELECT 1 FROM consortium_members cm WHERE cm.consortium_id = consortiums.id)', [uid]);
         await client.query('DELETE FROM player_logs WHERE user_id = $1', [uid]);
         await client.query('DELETE FROM mines WHERE user_id = $1', [uid]);
         await client.query('DELETE FROM users WHERE id = $1', [uid]);
