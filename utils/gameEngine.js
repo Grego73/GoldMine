@@ -188,12 +188,21 @@ async function calculerDynamiqueMarche4h(clientDb, coursActuel, coursCarburantAc
 
 function getAncreCycleParisMs(heuresCycle) {
     const now = new Date();
-    const parisStr = now.toLocaleString('en-US', { timeZone: 'Europe/Paris' });
-    const parisDate = new Date(parisStr);
-    const decalageParisMs = parisDate.getTime() - now.getTime();
-    const msC = heuresCycle * 3600 * 1000;
-    const ancreParisLocaleMs = Math.floor(parisDate.getTime() / msC) * msC;
-    return ancreParisLocaleMs - decalageParisMs;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Paris',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour12: false
+    }).formatToParts(now);
+    const get = (t) => parseInt(parts.find(p => p.type === t).value, 10);
+    const y = get('year'), m = get('month') - 1, d = get('day');
+    const hParis = get('hour') % 24;
+    const hCycle = Math.floor(hParis / heuresCycle) * heuresCycle;
+
+    // Calcul exact du décalage UTC <-> Europe/Paris
+    const utcEquivalent = Date.UTC(y, m, d, hParis, get('minute'), get('second'));
+    const offsetParisMs = utcEquivalent - Math.floor(now.getTime() / 1000) * 1000;
+    return Date.UTC(y, m, d, hCycle, 0, 0) - offsetParisMs;
 }
 
 async function genererClientsMarche(clientDb, coursOr, cfg, multDemande = 1.0, forceRenouvellement = true) {
@@ -377,10 +386,12 @@ async function executerSynchronisationHorloge() {
         const baseTickMarche = new Date(mkt.last_market_tick || 0).getTime();
 
         const resCountClients = await client.query('SELECT COUNT(*) FROM market_clients');
+        const resExpiredClients = await client.query('SELECT COUNT(*) FROM market_clients WHERE expires_at <= NOW()');
         const resCountCat = await client.query('SELECT COUNT(*) FROM clients_catalog WHERE actif = TRUE');
         const desyncClients = parseInt(resCountClients.rows.at(0).count) !== parseInt(resCountCat.rows.at(0).count);
+        const clientsExpires = parseInt(resExpiredClients.rows.at(0).count) > 0;
 
-        if (baseTickMarche < ancreCycleActuelMs) {
+        if (baseTickMarche < ancreCycleActuelMs || clientsExpires) {
             // Clôture officielle du cycle 4h : résolution des ventes et mise à jour des 3 cours
             await resoudreCarnetOrdres4h(client, cfg);
 
