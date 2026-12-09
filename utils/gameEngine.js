@@ -119,10 +119,7 @@ async function resoudreCarnetOrdres4h(clientDb, cfg) {
 }
 
 async function calculerDynamiqueMarche4h(clientDb, coursActuel, coursCarburantActuel, cfg) {
-    const heuresCycle = parseInt(cfg.cycleMarcheHeures, 10);
-    if (!Number.isFinite(heuresCycle) || heuresCycle <= 0) {
-        throw new Error('Variable BDD manquante ou invalide : cycleMarcheHeures');
-    }
+    const heuresCycle = Math.max(1, parseInt(cfg.cycleMarcheHeures, 10) || 4);
     const ventesRes = await clientDb.query(`
         SELECT details FROM player_logs
         WHERE category = 'FINANCE'
@@ -209,10 +206,7 @@ async function genererClientsMarche(clientDb, coursOr, cfg, multDemande = 1.0, f
     const resCat = await clientDb.query('SELECT * FROM clients_catalog WHERE actif = TRUE ORDER BY id ASC');
     if (resCat.rows.length === 0) return;
 
-    const heuresCycle = parseInt(cfg.cycleMarcheHeures, 10);
-    if (!Number.isFinite(heuresCycle) || heuresCycle <= 0) {
-        throw new Error('Variable BDD manquante ou invalide : cycleMarcheHeures');
-    }
+    const heuresCycle = Math.max(1, parseInt(cfg.cycleMarcheHeures, 10) || 4);
 
     const msC = heuresCycle * 3600 * 1000;
     const expiresAt = new Date(getAncreCycleParisMs(heuresCycle) + msC);
@@ -423,6 +417,9 @@ async function executerSynchronisationHorloge() {
                 `UPDATE market_state SET cours_or = $1, historique_cours = $2, cours_carburant = $3, historique_carburant = $4, cours_eau = $5, historique_eau = $6, taux_promoteur_actuel = $7, historique_promoteur = $8, last_market_tick = $9 WHERE id = 1`,
                 [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), coursEau, JSON.stringify(historiqueEau), nouveauTauxPromoteur, JSON.stringify(historiquePromoteur), new Date(ancreCycleActuelMs)]
             );
+            await client.query('COMMIT');
+            await client.query('BEGIN');
+            console.log(`✅ Clôture marché 4h exécutée (${heureLabel} Paris) — Carnet d'ordres résolu.`);
         } else if (desyncClients) {
             // Ajoute uniquement les nouveaux clients manquants sans toucher aux prix ni quantités en cours
             await genererClientsMarche(client, coursOr, cfg, 1.0, false);
