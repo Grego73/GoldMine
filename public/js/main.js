@@ -564,9 +564,9 @@ function afficherTutoriel() {
         },
         {
             titre: 'Première offre de vente d’or',
-            desc: 'Déposez une offre de vente à un acheteur international dans Bourse & Clients.',
+            desc: 'Déposez une offre de vente à un acheteur international dans Acheteurs & Ventes.',
             pret: (Array.isArray(etat.pendingOrders) && etat.pendingOrders.length > 0) || (Array.isArray(etat.logs) && etat.logs.some(l => (l.details || '').includes('Vente de ') || (l.details || '').includes('Offre de vente déposée'))),
-            onglet: 'marche'
+            onglet: 'clients'
         }
 
     ];
@@ -1157,7 +1157,18 @@ function changerOnglet(nomOnglet, elMenu) {
     document.getElementById('tab-' + nomOnglet).style.display = 'block';
     document.querySelectorAll('.mine-nav .item').forEach(el => el.classList.remove('active'));
     elMenu.classList.add('active');
-    if (nomOnglet === 'marche') chargerHistoriqueVentes();
+    if (nomOnglet === 'marche') {
+        dessinerGraphiqueCours(market.historique, 'chartCoursOr', '#fbbf24');
+        const histCarb = (Array.isArray(market.historiqueCarburant) && market.historiqueCarburant.length > 0)
+            ? market.historiqueCarburant
+            : [{ label: 'Actuel', cours: parseFloat(market.coursCarburant) || 1.85 }];
+        dessinerGraphiqueCours(histCarb, 'chartCoursCarburant', '#38bdf8');
+        const histEau = (Array.isArray(market.historiqueEau) && market.historiqueEau.length > 0)
+            ? market.historiqueEau
+            : [{ label: 'Actuel', cours: parseFloat(market.coursEau) || 2.40 }];
+        dessinerGraphiqueCours(histEau, 'chartCoursEau', '#22d3ee');
+    }
+    if (nomOnglet === 'clients') chargerHistoriqueVentes();
 }
 
 function confirmerChangementNiveau() {

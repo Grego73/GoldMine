@@ -186,7 +186,7 @@ async function calculerDynamiqueMarche4h(clientDb, coursActuel, coursCarburantAc
 }
 
 
-async function genererClientsMarche(clientDb, coursOr, cfg, multDemande = 1.0) {
+async function genererClientsMarche(clientDb, coursOr, cfg, multDemande = 1.0, forceRenouvellement = true) {
     const resCat = await clientDb.query('SELECT * FROM clients_catalog WHERE actif = TRUE ORDER BY id ASC');
     if (resCat.rows.length === 0) return;
 
@@ -214,12 +214,14 @@ async function genererClientsMarche(clientDb, coursOr, cfg, multDemande = 1.0) {
 
         const existRes = await clientDb.query('SELECT id FROM market_clients WHERE nom = $1', [modele.nom]);
         if (existRes.rows.length > 0) {
-            await clientDb.query(
-                `UPDATE market_clients
-                 SET type_client = $1, secteur = $2, demande_grammes = $3, prix_base_gramme = $4, marge_acceptee_max = $5, expires_at = $6
-                 WHERE id = $7`,
-                [modele.type_client, modele.secteur, demande, prixBase, margeMax, expiresAt, existRes.rows.at(0).id]
-            );
+            if (forceRenouvellement) {
+                await clientDb.query(
+                    `UPDATE market_clients
+                     SET type_client = $1, secteur = $2, demande_grammes = $3, prix_base_gramme = $4, marge_acceptee_max = $5, expires_at = $6
+                     WHERE id = $7`,
+                    [modele.type_client, modele.secteur, demande, prixBase, margeMax, expiresAt, existRes.rows.at(0).id]
+                );
+            }
         } else {
             await clientDb.query(
                 `INSERT INTO market_clients (nom, type_client, secteur, demande_grammes, prix_base_gramme, marge_acceptee_max, expires_at)
@@ -342,8 +344,8 @@ async function executerSynchronisationHorloge() {
                 [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), coursEau, JSON.stringify(historiqueEau), new Date(ancreCycleActuelMs)]
             );
         } else if (desyncClients) {
-            // Simple synchronisation du catalogue clients sans toucher aux cours ni aux ventes en attente
-            await genererClientsMarche(client, coursOr, cfg, 1.0);
+            // Ajoute uniquement les nouveaux clients manquants sans toucher aux prix ni quantités en cours
+            await genererClientsMarche(client, coursOr, cfg, 1.0, false);
         }
 
         // B. EXTRACTION EN DIRECT (MISE À JOUR CONTINUE CHAQUE MINUTE)

@@ -15,7 +15,8 @@
         <a class="item" id="nav-materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel</a>
         <a class="item" id="nav-rh" onclick="changerOnglet('rh', this); chargerModuleRH();">👔 RH & Direction</a>
         <a class="item" onclick="changerOnglet('prospection', this)">🗺️ Prospection</a>
-        <a class="item" onclick="changerOnglet('marche', this)">📈 Bourse & Clients</a>
+        <a class="item" onclick="changerOnglet('marche', this)">📈 Bourse & Cours</a>
+        <a class="item" onclick="changerOnglet('clients', this)">🤝 Acheteurs & Ventes</a>
         <a class="item" id="nav-banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques</a>
         <a class="item" id="nav-research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 R&D</a>
         <a class="item" id="nav-consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
@@ -308,7 +309,9 @@
                 <p>Coffre disponible : <strong id="coffre-grammes" class="gold-text">0 g</strong></p>
             </div>
         </div>
+    </div>
 
+    <div id="tab-clients" class="tab-section" style="display:none;">
         <div class="ui segment mine-card">
             <h3 class="ui dividing header mine-header">🤝 Acheteurs Internationaux</h3>
             <div style="margin-bottom:14px;">
