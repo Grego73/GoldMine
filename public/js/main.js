@@ -684,6 +684,11 @@ function dessinerCarte() {
     const grid = document.getElementById('mapGrid');
     if (!grid) return;
     grid.innerHTML = '';
+    const ancreHeureBaseMs = market.lastHourlyTick
+        ? new Date(market.lastHourlyTick).getTime()
+        : (Math.floor(Date.now() / 3600000) * 3600000);
+    const heuresDejaEcoulees = Math.max(0, (Date.now() - ancreHeureBaseMs) / 3600000);
+
     parcelles.forEach((p, i) => {
         const div = document.createElement('div');
         div.className = 'pit-tile' + (p.id === etat.parcelleActive ? ' active' : '');
@@ -733,17 +738,21 @@ function dessinerCarte() {
                     st.manqueEmployesSecteur ? `<div style="color:#fb923c; font-weight:700; margin-top:2px;">⚠️ Manque d'employés</div>` : ''
                 ].join('');
 
+                const debitLiveSec = st.estEnDecapage ? 0 : +(st.totalTerreTh * multChefCarte).toFixed(2);
+                const resLiveInit = Math.max(0, (parseFloat(p.reserveReelle) || 0) - debitLiveSec * heuresDejaEcoulees);
+
                 let blocEtat = '';
                 let infoTeneurHtml = p.enCoursRehab
                     ? `<div style="font-size:0.86em; color:#34d399;">Remise en état écologique</div>`
-                    : `<div style="font-size:0.88em;"><span class="secteur-live-tonnes" data-tonnes="${parseFloat(p.reserveReelle) || 0}" data-debit="${st.estEnDecapage ? 0 : +(st.totalTerreTh * multChefCarte).toFixed(2)}" data-start="${Date.now()}">${Math.round(p.reserveReelle).toLocaleString()}</span> t (${p.pureteReelle} g/t)</div>`;
+                    : `<div style="font-size:0.88em;"><span class="secteur-live-tonnes" data-tonnes="${parseFloat(p.reserveReelle) || 0}" data-debit="${debitLiveSec}" data-start="${ancreHeureBaseMs}">${Math.round(resLiveInit).toLocaleString()}</span> t (${p.pureteReelle} g/t)</div>`;
 
                 if (p.enCoursRehab) {
                     const rest = Math.max(0, parseFloat(p.remblaiRestant) || 0);
                     const tot = Math.max(1, parseFloat(p.remblaiTotal) || rest);
-                    const pctRest = rest <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((rest / tot) * 100)));
                     const debitRehabReel = +(st.debitDecapage * multChefCarte).toFixed(2);
-                    const secRest = debitRehabReel > 0 ? Math.ceil((rest / debitRehabReel) * 3600) : 0;
+                    const restLive = Math.max(0, rest - debitRehabReel * heuresDejaEcoulees);
+                    const pctRest = restLive <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((restLive / tot) * 100)));
+                    const secRest = debitRehabReel > 0 ? Math.ceil((restLive / debitRehabReel) * 3600) : 0;
                     const finMs = debitRehabReel > 0 ? (Date.now() + secRest * 1000) : 0;
                     const totMs = debitRehabReel > 0 ? Math.max(1000, (tot / debitRehabReel) * 3600 * 1000) : 1;
 
@@ -753,7 +762,7 @@ function dessinerCarte() {
                     const timerTxt = debitRehabReel > 0 ? `⏳ Fin dans ${hh}h ${mm}m ${ss}s` : 'Requis : 🚜 + ⛏️ + 🚛';
 
                     blocEtat = `
-                        <div style="color:#34d399; font-weight:700; margin-top:2px;">🌱 Remblai : <span class="secteur-live-tonnes" data-tonnes="${rest}" data-debit="${debitRehabReel}" data-start="${Date.now()}">${Math.round(rest).toLocaleString()}</span> / ${Math.round(tot).toLocaleString()} t</div>
+                        <div style="color:#34d399; font-weight:700; margin-top:2px;">🌱 Remblai : <span class="secteur-live-tonnes" data-tonnes="${rest}" data-debit="${debitRehabReel}" data-start="${ancreHeureBaseMs}">${Math.round(restLive).toLocaleString()}</span> / ${Math.round(tot).toLocaleString()} t</div>
                         <div style="background:#292524; height:6px; border-radius:3px; margin:3px 0; overflow:hidden;">
                             <div class="secteur-live-bar" style="background:#10b981; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                         </div>
