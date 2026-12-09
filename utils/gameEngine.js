@@ -280,11 +280,13 @@ async function synchroniserHorlogeServeur() {
             );
         }
 
+        await client.query(`
+            INSERT INTO market_state (id, cours_or, cours_carburant, cours_eau, last_market_tick, last_hourly_tick, last_daily_tick, last_weekly_tick)
+            VALUES (1, $1, $2, $3, NOW() - INTERVAL '4 hours', NOW() - INTERVAL '1 hour', CURRENT_DATE, NOW())
+            ON CONFLICT (id) DO NOTHING
+        `, [parseFloat(cfg.coursOrInitial) || 60, parseFloat(cfg.coursCarburantInitial) || 1.85, parseFloat(cfg.coursEauInitial) || 2.40]);
+
         const resMkt = await client.query('SELECT * FROM market_state WHERE id = 1 FOR UPDATE');
-        if (resMkt.rows.length === 0) {
-            await client.query('COMMIT');
-            return;
-        }
         const mkt = resMkt.rows.at(0);
         let coursOr = parseFloat(mkt.cours_or);
         let historique = Array.isArray(mkt.historique_cours) ? mkt.historique_cours : [];
@@ -337,7 +339,9 @@ async function synchroniserHorlogeServeur() {
         // B. EXTRACTION HORAIRE EN DIRECT (TOUTES LES HEURES PILES)
         const msHeure = 3600 * 1000;
         const ancreHeureActuelleMs = Math.floor(maintenantMs / msHeure) * msHeure;
-        const baseTickHeure = new Date(mkt.last_hourly_tick || ancreHeureActuelleMs).getTime();
+        const baseTickHeure = mkt.last_hourly_tick
+            ? new Date(mkt.last_hourly_tick).getTime()
+            : (ancreHeureActuelleMs - msHeure);
         const tempsEcouleHeure = ancreHeureActuelleMs - baseTickHeure;
 
         if (tempsEcouleHeure >= msHeure) {
