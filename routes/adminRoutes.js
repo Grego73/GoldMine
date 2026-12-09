@@ -8,10 +8,19 @@ async function requireAdmin(req, res, next) {
     if (!uid) return res.status(401).json({ error: 'Non connecté' });
 
     const resUser = await pool.query('SELECT username, role FROM users WHERE id = $1', [uid]);
-    if (resUser.rows.length === 0 || resUser.rows.at(0).role !== 'admin') {
-        return res.status(403).json({ error: 'Accès réservé aux administrateurs' });
+    const role = resUser.rows.at(0)?.role;
+    if (resUser.rows.length === 0 || (role !== 'admin' && role !== 'moderator')) {
+        return res.status(403).json({ error: 'Accès réservé au staff (Admin / Modérateur)' });
     }
     req.adminUsername = resUser.rows.at(0).username;
+    req.adminRole = role;
+    next();
+}
+
+function requireStrictAdmin(req, res, next) {
+    if (req.adminRole !== 'admin') {
+        return res.status(403).json({ error: 'Action réservée uniquement aux Administrateurs.' });
+    }
     next();
 }
 
@@ -75,7 +84,26 @@ router.post('/toggle-ban', requireAdmin, async (req, res) => {
     res.json({ success: true });
 });
 
-router.post('/users/:id/reset', requireAdmin, async (req, res) => {
+router.post('/users/:id/role', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const uid = parseInt(req.params.id, 10);
+    const { role } = req.body;
+    const rolesValides = ['player', 'moderator', 'admin'];
+    if (isNaN(uid) || uid <= 0 || !rolesValides.includes(role)) {
+        return res.status(400).json({ error: 'ID joueur ou rôle invalide.' });
+    }
+    if (uid === req.session.userId && role !== 'admin') {
+        return res.status(400).json({ error: 'Vous ne pouvez pas retirer votre propre rôle Administrateur.' });
+    }
+
+    const userRes = await pool.query('SELECT username FROM users WHERE id = $1', [uid]);
+    if (userRes.rows.length === 0) return res.status(404).json({ error: 'Compte introuvable.' });
+
+    await pool.query('UPDATE users SET role = $1 WHERE id = $2', [role, uid]);
+    await logAdmin(req.adminUsername, `Changement de rôle pour #${uid} (${userRes.rows.at(0).username}) -> ${role.toUpperCase()}`);
+    res.json({ success: true });
+});
+
+router.post('/users/:id/reset', requireAdmin, requireStrictAdmin, async (req, res) => {
     const uid = parseInt(req.params.id, 10);
     if (isNaN(uid) || uid <= 0) return res.status(400).json({ error: 'ID joueur invalide.' });
 
@@ -149,7 +177,7 @@ router.post('/users/:id/reset', requireAdmin, async (req, res) => {
     }
 });
 
-router.delete('/users/:id', requireAdmin, async (req, res) => {
+router.delete('/users/:id', requireAdmin, requireStrictAdmin, async (req, res) => {
     const uid = parseInt(req.params.id, 10);
     if (isNaN(uid) || uid <= 0) return res.status(400).json({ error: 'ID joueur invalide.' });
 
