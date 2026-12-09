@@ -8,9 +8,19 @@
 </head>
 <body>
 
-<div class="mine-nav" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:nowrap; padding:8px 16px; gap:8px; overflow-x:auto;">
-    <div style="display:flex; align-items:center; gap:4px;">
-        <span style="font-weight:900; color:#fbbf24; font-size:1.08em; margin-right:8px; white-space:nowrap;">⛏️ GOLD MINE</span>
+<div class="mine-nav" style="display:flex; flex-direction:column; padding:8px 16px; gap:6px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-bottom:6px; border-bottom:1px solid #44403c;">
+        <span style="font-weight:900; color:#fbbf24; font-size:1.12em; letter-spacing:0.5px;">⛏️ GOLD MINE</span>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span id="countdown-cloture" class="ui label" style="margin:0; font-size:0.82em;">⏳ Clôture : --h--</span>
+            <a href="/regles.html" class="item" title="Règles & Tutoriel">📖 Règles</a>
+            <a href="#" target="_blank" id="link-tchatgc-game" class="item" title="Salon de discussion">💬 Tchat</a>
+            <a href="/admin/index.html" id="btn-admin-link" class="ui orange mini button" style="display:none; margin:0;">🛡️ Admin</a>
+            <a class="item" onclick="deconnexion()" style="color:#f87171;" title="Déconnexion">🚪 Quitter</a>
+        </div>
+    </div>
+
+    <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px;">
         <a class="item active" onclick="changerOnglet('mine', this)">🏭 Fosse & Équipe</a>
         <a class="item" id="nav-materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel</a>
         <a class="item" id="nav-rh" onclick="changerOnglet('rh', this); chargerModuleRH();">👔 RH & Direction</a>
@@ -21,14 +31,6 @@
         <a class="item" id="nav-research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 R&D</a>
         <a class="item" id="nav-consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
         <a class="item" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement</a>
-    </div>
-
-    <div style="display:flex; align-items:center; gap:6px; white-space:nowrap;">
-        <span id="countdown-cloture" class="ui label" style="margin:0; font-size:0.82em;">⏳ Clôture : --h--</span>
-        <a href="/regles.html" class="item" title="Règles & Tutoriel">📖 Règles</a>
-        <a href="#" target="_blank" id="link-tchatgc-game" class="item" title="Salon de discussion">💬 Tchat</a>
-        <a href="/admin/index.html" id="btn-admin-link" class="ui orange mini button" style="display:none; margin:0;">🛡️ Admin</a>
-        <a class="item" onclick="deconnexion()" style="color:#f87171;" title="Déconnexion">🚪</a>
     </div>
 </div>
 
