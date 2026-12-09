@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
-const { loadGameConfig } = require('../config/gameConfig');
+const { loadGameConfig, getGameConfig, calculerProfondeurSecteur } = require('../config/gameConfig');
 const LINKS = require('../config/links');
 async function requireAdmin(req, res, next) {
     const uid = req.session && (req.session.userId || (req.session.user && req.session.user.id));
@@ -73,6 +73,80 @@ router.post('/toggle-ban', requireAdmin, async (req, res) => {
     await pool.query('UPDATE users SET is_banned = NOT is_banned WHERE id = $1', [userId]);
     await logAdmin(req.adminUsername, `Bascule bannissement joueur #${userId}`);
     res.json({ success: true });
+});
+
+router.post('/users/:id/reset', requireAdmin, async (req, res) => {
+    const uid = parseInt(req.params.id, 10);
+    if (isNaN(uid) || uid <= 0) return res.status(400).json({ error: 'ID joueur invalide.' });
+
+    const cfg = getGameConfig();
+    const argentDepart = parseFloat(cfg.argentDepart) || 15000;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const checkUser = await client.query('SELECT username FROM users WHERE id = $1 FOR UPDATE', [uid]);
+        if (checkUser.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Compte introuvable.' });
+        }
+        const targetUsername = checkUser.rows.at(0).username;
+
+        const nouvellesParcelles = new Array(12).fill(null).map((_, idx) => {
+            const prof = calculerProfondeurSecteur(idx);
+            return {
+                id: idx,
+                nom: `Secteur ${String.fromCharCode(65 + idx)}`,
+                profondeurMetres: prof,
+                reserveReelle: idx === 0 ? 1500 : (Math.floor(Math.random() * 2500) + 900),
+                pureteReelle: idx === 0 ? 5.0 : +(Math.random() * 7.5 + 2.5).toFixed(1),
+                estSondee: idx === 0,
+                enCoursForage: false,
+                forageFinAt: null,
+                forageTotalMs: null,
+                estOuverte: idx === 0,
+                estDecapee: idx === 0,
+                sterilesTotal: 0,
+                sterilesRestants: 0,
+                estimationPurete: idx === 0 ? 5.0 : null,
+                estimationReserve: idx === 0 ? 1500 : null
+            };
+        });
+
+        await client.query('DELETE FROM market_sell_orders WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM player_loans WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM player_savings WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM active_rentals WHERE renter_id = $1 OR owner_id = $1', [uid]);
+        await client.query('DELETE FROM market_auctions WHERE seller_id = $1', [uid]);
+        await client.query('DELETE FROM player_fleet WHERE owner_id = $1', [uid]);
+        await client.query('DELETE FROM consortium_members WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM player_logs WHERE user_id = $1', [uid]);
+
+        await client.query(
+            `UPDATE mines SET jour = 1, niveau = 1, prestige_points = 0, argent = $1, stock_or = 0,
+             mineurs = 5, foreuses = 0, conducteurs = 0, mecaniciens = 0, chefs_equipe = 0,
+             cadres = '[]'::jsonb, moral = 80, usure = 0, cadence = 1, marketing_points = 10,
+             parcelle_active = 0, parcelles = $2, pending_event = NULL, tutorial_step = 1,
+             pieces_detachees = 0, pieces_stock = '{}'::jsonb, frais_semaine_accumules = 0,
+             facture_en_attente = 0, detecteur_niveau = 0, research_levels = '{}'::jsonb, updated_at = NOW()
+             WHERE user_id = $3`,
+            [argentDepart, JSON.stringify(nouvellesParcelles), uid]
+        );
+
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+            [uid, targetUsername, `🔄 Remise à zéro de l'exploitation effectuée par l'administration.`]
+        );
+
+        await client.query('COMMIT');
+        await logAdmin(req.adminUsername, `Remise à zéro complète de la partie du joueur #${uid} (${targetUsername})`);
+        res.json({ success: true });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur reset joueur :', err);
+        res.status(500).json({ error: 'Erreur lors de la remise à zéro : ' + err.message });
+    } finally {
+        client.release();
+    }
 });
 
 router.delete('/users/:id', requireAdmin, async (req, res) => {
