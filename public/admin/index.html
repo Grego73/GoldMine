@@ -24,6 +24,17 @@
 <div class="ui container" style="margin-top: 25px;">
     <div id="admin-notif" class="ui message" style="display:none;"></div>
 
+    <div class="ui segment mine-card" style="border-left: 4px solid #fbbf24;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+                <h3 class="ui header mine-header" style="margin:0;">⚡ Moteur Marché & Clôture 4h</h3>
+                <small style="color:#a8a29e;">Résout immédiatement le carnet d'ordres des clients, actualise les cours (Or, Carburant, Eau, Promoteur) et affiche le rapport d'exécution.</small>
+            </div>
+            <button id="btn-force-market-tick" class="ui orange button" onclick="declencherClotureMarcheAdmin()">⚡ Forcer la Clôture 4h & Ventes</button>
+        </div>
+        <div id="admin-market-trace" style="display:none; margin-top:12px; background:#141210; border:1px solid #44403c; border-radius:6px; padding:10px; font-family:monospace; font-size:0.86em; color:#d6d3d1;"></div>
+    </div>
+
     <div class="ui segment mine-card">
         <h3 class="ui dividing header mine-header">👥 Gestion des PDG & Comptes</h3>
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px;">
@@ -221,6 +232,32 @@ async function supprimerCompte(userId, username) {
         chargerJoueurs();
     } else {
         notifAdmin(data.error || 'Erreur lors de la suppression.', true);
+    }
+}
+
+async function declencherClotureMarcheAdmin() {
+    const btn = document.getElementById('btn-force-market-tick');
+    const traceBox = document.getElementById('admin-market-trace');
+    if (btn) btn.disabled = true;
+    if (traceBox) {
+        traceBox.style.display = 'block';
+        traceBox.innerHTML = '⏳ Exécution de la clôture marché 4h en cours...';
+    }
+
+    try {
+        const res = await fetch('/api/admin/force-market-tick', { method: 'POST' });
+        const data = await res.json();
+        const lignes = Array.isArray(data.trace) ? data.trace : [data.error || 'Aucune trace retournée.'];
+        if (traceBox) {
+            traceBox.innerHTML = lignes.map(l => `<div style="margin-bottom:4px;">${l}</div>`).join('');
+        }
+        notifAdmin(data.success ? 'Clôture marché 4h exécutée avec succès !' : (data.error || 'Erreur clôture marché'), !data.success);
+        if (data.success) chargerJoueurs();
+    } catch (err) {
+        if (traceBox) traceBox.innerHTML = `<div style="color:#f87171;">❌ Erreur réseau : ${err.message}</div>`;
+        notifAdmin('Erreur réseau lors de la clôture.', true);
+    } finally {
+        if (btn) btn.disabled = false;
     }
 }
 

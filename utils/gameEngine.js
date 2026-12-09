@@ -381,15 +381,23 @@ async function executerSynchronisationHorloge() {
 
         const resCountClients = await client.query('SELECT COUNT(*) FROM market_clients');
         const resExpiredClients = await client.query('SELECT COUNT(*) FROM market_clients WHERE expires_at <= NOW()');
+        const resOldOrders = await client.query(`SELECT COUNT(*) FROM market_sell_orders WHERE statut = 'EN_ATTENTE' AND created_at < $1`, [new Date(ancreCycleActuelMs)]);
         const resCountCat = await client.query('SELECT COUNT(*) FROM clients_catalog WHERE actif = TRUE');
         const desyncClients = parseInt(resCountClients.rows.at(0).count) !== parseInt(resCountCat.rows.at(0).count);
         const clientsExpires = parseInt(resExpiredClients.rows.at(0).count) > 0;
+        const oldOrdersPending = parseInt(resOldOrders.rows.at(0).count) > 0;
 
-        if (baseTickMarche < ancreCycleActuelMs || clientsExpires) {
+        if (baseTickMarche < ancreCycleActuelMs || clientsExpires || oldOrdersPending) {
+            console.log(`🔄 Déclenchement clôture 4h : baseTick=${new Date(baseTickMarche).toISOString()}, ancre=${new Date(ancreCycleActuelMs).toISOString()}, clientsExpires=${clientsExpires}, oldOrders=${oldOrdersPending}`);
             // Clôture officielle du cycle 4h : résolution des ventes et mise à jour des 3 cours
             await resoudreCarnetOrdres4h(client, cfg);
 
-            const dyn = await calculerDynamiqueMarche4h(client, coursOr, coursCarburant, cfg);
+            let dyn = { nouveauCours: coursOr, nouveauCoursCarburant: coursCarburant, multDemande: 1.0 };
+            try {
+                dyn = await calculerDynamiqueMarche4h(client, coursOr, coursCarburant, cfg);
+            } catch (eDyn) {
+                console.error('⚠️ Erreur calculerDynamiqueMarche4h :', eDyn.message);
+            }
             coursOr = dyn.nouveauCours;
             coursCarburant = dyn.nouveauCoursCarburant;
 
@@ -905,4 +913,73 @@ async function executerSynchronisationHorloge() {
     }
 }
 
-module.exports = { synchroniserHorlogeServeur };
+async function forcerClotureMarche4h() {
+    const cfg = getGameConfig();
+    const client = await pool.connect();
+    const trace = [];
+    try {
+        await client.query('BEGIN');
+        const resMkt = await client.query('SELECT * FROM market_state WHERE id = 1 FOR UPDATE');
+        const mkt = resMkt.rows.at(0);
+        let coursOr = parseFloat(mkt.cours_or) || 60;
+        let historique = Array.isArray(mkt.historique_cours) ? mkt.historique_cours : [];
+        let coursCarburant = parseFloat(mkt.cours_carburant) || 1.85;
+        let historiqueCarburant = Array.isArray(mkt.historique_carburant) ? mkt.historique_carburant : [];
+        let coursEau = parseFloat(mkt.cours_eau) || 2.40;
+        let historiqueEau = Array.isArray(mkt.historique_eau) ? mkt.historique_eau : [];
+        let historiquePromoteur = Array.isArray(mkt.historique_promoteur) ? mkt.historique_promoteur : [];
+
+        const nbAvantRes = await client.query(`SELECT COUNT(*) AS nb FROM market_sell_orders WHERE statut = 'EN_ATTENTE'`);
+        trace.push(`📋 Offres en attente détectées : ${nbAvantRes.rows.at(0).nb}`);
+
+        await resoudreCarnetOrdres4h(client, cfg);
+
+        const nbApresRes = await client.query(`SELECT COUNT(*) AS nb FROM market_sell_orders WHERE statut = 'EN_ATTENTE'`);
+        trace.push(`✅ Carnet d'ordres résolu (restantes en attente : ${nbApresRes.rows.at(0).nb})`);
+
+        const dyn = await calculerDynamiqueMarche4h(client, coursOr, coursCarburant, cfg);
+        coursOr = dyn.nouveauCours;
+        coursCarburant = dyn.nouveauCoursCarburant;
+
+        const heuresCycle = Math.max(1, parseInt(cfg.cycleMarcheHeures, 10) || 4);
+        const ancreCycleActuelMs = getAncreCycleParisMs(heuresCycle);
+        const heureLabel = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+
+        historique.push({ label: heureLabel, cours: coursOr });
+        if (historique.length > 24) historique.shift();
+        historiqueCarburant.push({ label: heureLabel, cours: coursCarburant });
+        if (historiqueCarburant.length > 24) historiqueCarburant.shift();
+
+        coursEau = calculerNouveauCoursEau(coursEau, 0, cfg);
+        historiqueEau.push({ label: heureLabel, cours: coursEau });
+        if (historiqueEau.length > 24) historiqueEau.shift();
+
+        await genererClientsMarche(client, coursOr, cfg, dyn.multDemande, true);
+        trace.push(`🤝 Acheteurs internationaux renouvelés (Cours Or : ${coursOr} €/g | Carb : ${coursCarburant} €/L | Eau : ${coursEau} €/m³)`);
+
+        const promMin = parseFloat(cfg.promoteurRachatMinPct) || 0.70;
+        const promMax = parseFloat(cfg.promoteurRachatMaxPct) || 0.95;
+        const nouveauTauxPromoteur = +(promMin + Math.random() * Math.max(0, promMax - promMin)).toFixed(3);
+        const prixPromoteurActuel = +(coursOr * nouveauTauxPromoteur).toFixed(2);
+        historiquePromoteur.push({ label: heureLabel, cours: prixPromoteurActuel });
+        if (historiquePromoteur.length > 24) historiquePromoteur.shift();
+        trace.push(`🏛️ Promoteur Express actualisé : ${Math.round(nouveauTauxPromoteur * 100)}% (${prixPromoteurActuel} €/g)`);
+
+        await client.query(
+            `UPDATE market_state SET cours_or = $1, historique_cours = $2, cours_carburant = $3, historique_carburant = $4, cours_eau = $5, historique_eau = $6, taux_promoteur_actuel = $7, historique_promoteur = $8, last_market_tick = $9 WHERE id = 1`,
+            [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), coursEau, JSON.stringify(historiqueEau), nouveauTauxPromoteur, JSON.stringify(historiquePromoteur), new Date(ancreCycleActuelMs)]
+        );
+
+        await client.query('COMMIT');
+        trace.push(`💾 Transaction SQL validée (COMMIT) à ${heureLabel} (Paris).`);
+        return { success: true, trace };
+    } catch (err) {
+        await client.query('ROLLBACK');
+        trace.push(`❌ ERREUR SQL (ROLLBACK) : ${err.message}`);
+        return { success: false, error: err.message, trace };
+    } finally {
+        client.release();
+    }
+}
+
+module.exports = { synchroniserHorlogeServeur, forcerClotureMarche4h };

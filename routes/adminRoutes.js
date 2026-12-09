@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
 const { loadGameConfig, getGameConfig, calculerProfondeurSecteur } = require('../config/gameConfig');
+const { forcerClotureMarche4h } = require('../utils/gameEngine');
 const LINKS = require('../config/links');
 async function requireAdmin(req, res, next) {
     const uid = req.session && (req.session.userId || (req.session.user && req.session.user.id));
@@ -504,6 +505,18 @@ router.get('/version', requireAdmin, async (req, res) => {
         });
     } catch (err) {
         res.status(500).json({ error: 'Erreur lecture version' });
+    }
+});
+
+// 8. FORCER LA CLÔTURE DU MARCHÉ 4H & RÉSOUDRE LES VENTES (AVEC TRACE LOGS)
+router.post('/force-market-tick', requireAdmin, requireStrictAdmin, async (req, res) => {
+    try {
+        const result = await forcerClotureMarche4h();
+        await logAdmin(req.adminUsername, `Déclenchement manuel de la clôture marché 4h (${result.success ? 'Succès' : 'Erreur'})`);
+        res.json(result);
+    } catch (err) {
+        console.error('Erreur admin /force-market-tick :', err);
+        res.status(500).json({ success: false, error: err.message, trace: [`❌ Erreur serveur : ${err.message}`] });
     }
 });
 
