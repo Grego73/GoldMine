@@ -336,16 +336,17 @@ async function synchroniserHorlogeServeur() {
             await genererClientsMarche(client, coursOr, cfg, 1.0);
         }
 
-        // B. EXTRACTION HORAIRE EN DIRECT (TOUTES LES HEURES PILES)
-        const msHeure = 3600 * 1000;
-        const ancreHeureActuelleMs = Math.floor(maintenantMs / msHeure) * msHeure;
+        // B. EXTRACTION EN DIRECT (MISE À JOUR CONTINUE CHAQUE MINUTE)
+        const msPas = 60 * 1000;
+        const ancreMinuteActuelleMs = Math.floor(maintenantMs / msPas) * msPas;
         const baseTickHeure = mkt.last_hourly_tick
             ? new Date(mkt.last_hourly_tick).getTime()
-            : (ancreHeureActuelleMs - msHeure);
-        const tempsEcouleHeure = ancreHeureActuelleMs - baseTickHeure;
+            : (ancreMinuteActuelleMs - msPas);
+        const tempsEcouleMs = ancreMinuteActuelleMs - baseTickHeure;
 
-        if (tempsEcouleHeure >= msHeure) {
-            const heuresEcoulees = Math.min(24, Math.floor(tempsEcouleHeure / msHeure));
+        if (tempsEcouleMs >= msPas) {
+            const heuresEcoulees = Math.min(24, tempsEcouleMs / (3600 * 1000));
+
 
             const resMines = await client.query(`
                 SELECT m.*, u.username FROM mines m
@@ -674,18 +675,16 @@ async function synchroniserHorlogeServeur() {
                     [stockOr, moral, usureMoyenne, nbTotalPossedes, marketingPoints, JSON.stringify(parcelles), pendingEvent ? JSON.stringify(pendingEvent) : null, fraisSemaine, mine.user_id]
                 );
 
-                if (orProduitTotal > 0 || pannesNoms.length > 0) {
-                    let msgLog = `⏱️ Extraction horaire (+${heuresEcoulees}h) : +${orProduitTotal}g d'or (${Math.round(rocheExtraiteTotale)}t) | Frais cumulés semaine : ${Math.round(fraisSemaine).toLocaleString()} €`;
-                    if (pannesNoms.length > 0) msgLog += ` | 🚨 PANNE : ${pannesNoms.join(', ')} !`;
+                if (pannesNoms.length > 0) {
                     await client.query(
                         `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'MINE', $3)`,
-                        [mine.user_id, mine.username, msgLog]
+                        [mine.user_id, mine.username, `🚨 PANNE SUR LE CHANTIER : ${pannesNoms.join(', ')} !`]
                     );
                 }
 
             }
 
-            const nouveauTickHeure = new Date(baseTickHeure + heuresEcoulees * msHeure);
+            const nouveauTickHeure = new Date(ancreMinuteActuelleMs);
             await client.query(`UPDATE market_state SET last_hourly_tick = $1 WHERE id = 1`, [nouveauTickHeure]);
         }
 
@@ -730,6 +729,20 @@ async function synchroniserHorlogeServeur() {
         const joursBanquePasses = Math.floor((Date.now() - baseTickBanque) / msJourBanque);
 
         if (joursBanquePasses >= 1) {
+            // 0. Rapport quotidien d'exploitation dans le journal radio
+            const rapportRes = await client.query(`
+                SELECT m.user_id, m.jour, m.argent, m.stock_or, m.frais_semaine_accumules, u.username
+                FROM mines m JOIN users u ON u.id = m.user_id
+                WHERE u.is_banned = FALSE
+            `);
+            for (const rep of rapportRes.rows) {
+                const msgRapport = `📊 Rapport du Jour ${rep.jour} : Stock coffre ${Math.round(parseFloat(rep.stock_or) || 0).toLocaleString()} g | Trésorerie ${Math.round(parseFloat(rep.argent) || 0).toLocaleString()} € | Frais semaine : ${Math.round(parseFloat(rep.frais_semaine_accumules) || 0).toLocaleString()} €`;
+                await client.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'MINE', $3)`,
+                    [rep.user_id, rep.username, msgRapport]
+                );
+            }
+
             // 1. Prélèvement des échéances d'emprunts en cours
             const loansRes = await client.query(`
                 SELECT l.*, u.username, m.argent
