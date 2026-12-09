@@ -24,11 +24,11 @@
     <div class="ui segment mine-card">
         <h2 class="ui dividing header mine-header">📖 1. Principe Général & Fonctionnement Temps Réel</h2>
         <p style="color:#d6d3d1; line-height:1.6;">
-            <strong>Gold Mine</strong> est une simulation économique et industrielle multijoueur en temps réel. Vous incarnez le PDG d'une compagnie minière à ciel ouvert et gérez votre exploitation face aux fluctuations mondiales de l'or et du carburant.
+            <strong>Gold Mine</strong> est une simulation économique et industrielle multijoueur en temps réel. Vous incarnez le PDG d'une compagnie minière à ciel ouvert et gérez votre exploitation face aux fluctuations mondiales de l'or, du carburant et de l'eau industrielle.
         </p>
         <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
-            <li><strong>Toutes les 1 heure :</strong> Extraction de terre, décapage des terres stériles, avancement des réhabilitations écologiques, production d'or pur, consommation de carburant, usure horaire des engins et cumul des charges d'exploitation.</li>
-            <li><strong>Toutes les 4 heures :</strong> Actualisation du <strong>cours mondial de l'or</strong> et du <strong>cours du carburant</strong>, arrivée des acheteurs internationaux et <strong>résolution au prorata du carnet d'ordres de vente</strong>.</li>
+            <li><strong>En continu (chaque minute) :</strong> Extraction de terre, décapage des terres stériles, avancement des réhabilitations écologiques, production d'or pur, consommation de carburant et d'eau de lavage, usure des engins et cumul des charges d'exploitation.</li>
+            <li><strong>Toutes les 4 heures (00h, 04h, 08h, 12h, 16h, 20h) :</strong> Actualisation du <strong>cours mondial de l'or</strong>, du <strong>carburant</strong> et de l'<strong>eau industrielle (€/m³)</strong>, renouvellement des acheteurs internationaux et <strong>résolution au prorata du carnet d'ordres de vente</strong>.</li>
             <li><strong>Toutes les 24 heures (clôture quotidienne) :</strong> Avancement d'un jour de jeu, prélèvement automatique des échéances d'emprunts, versement des épargnes arrivées à terme, baisse naturelle de la notoriété et tirage d'un <strong>incident de chantier</strong>.</li>
             <li><strong>Tous les 7 jours (clôture hebdomadaire) :</strong> Émission de la <strong>facture hebdomadaire</strong> regroupant vos salaires, carburant et loyers de la semaine.</li>
         </ul>
@@ -83,9 +83,9 @@
     <!-- 5. BOURSE, CARNET D'ORDRES & BANQUES -->
     <div class="ui two column grid">
         <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">📈 6. Bourse, Carburant & Carnet d'Ordres (4h)</h3>
+            <h3 class="ui dividing header mine-header">📈 6. Bourse (Or, Carburant, Eau) & Carnet d'Ordres (4h)</h3>
             <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
-                <li><strong>Cours dynamiques :</strong> L'or (<code>35–110 €/g</code>) et le carburant (<code>1,20–3,20 €/L</code>) évoluent toutes les 4h selon l'activité mondiale.</li>
+                <li><strong>Cours dynamiques :</strong> L'or (<code>35–110 €/g</code>), le carburant (<code>1,20–3,20 €/L</code>) et l'eau industrielle (<code>1,20–5,50 €/m³</code>, consommée au Lavage) évoluent toutes les 4h.</li>
                 <li><strong>Étude de marché :</strong> À partir de <strong>25 points de marketing</strong>, vous voyez la marge maximale acceptée par chaque client.</li>
                 <li><strong>Carnet d'ordres au prorata :</strong> Déposez vos offres de vente (<code>-15 %</code> à <code>+15 %</code>). Toutes les 4h, les offres acceptables sont réparties <strong>au prorata</strong> de la demande des acheteurs et le surplus non vendu est restitué dans votre coffre (redevance minière : 8 %, ou 6 % avec le DAF).</li>
             </ul>
@@ -101,16 +101,18 @@
         </div>
     </div>
 
-    <!-- 6. EXPANSION MONDIALE & PRESTIGE -->
+    <!-- 6. EXPANSION GÉOLOGIQUE, R&D, CONSORTIUMS & SAISONS MONDIALES -->
     <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">🏆 8. Expansion Mondiale, Prestige & Changement de Niveau</h2>
+        <h2 class="ui dividing header mine-header">🏆 8. Expansion Géologique (1 000 m), R&D, Consortiums & Saisons</h2>
         <p style="color:#d6d3d1; line-height:1.6;">
-            Lorsque votre compagnie atteint la trésorerie requise (<strong>10 000 000 €</strong> au Niveau 1), vous pouvez déclencher un <strong>Changement de Niveau (Prestige)</strong> depuis votre QG :
+            Lorsque votre compagnie atteint la trésorerie requise (<strong>10 000 000 €</strong> au Niveau 1, puis <code>×2,5</code> par palier), vous pouvez passer au <strong>Niveau Supérieur</strong> depuis votre QG :
         </p>
         <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
-            <li><strong>Points de Prestige & Bonus Permanent :</strong> Vous gagnez au moins <strong>+100 Points de Prestige</strong> (plus un bonus selon votre excédent de trésorerie). Chaque point confère un <strong>bonus permanent de +0,2 %</strong> sur toute votre production d'or.</li>
-            <li><strong>Nouvelle Échelle Économique (×1 000) :</strong> Vous repartez sur un nouveau continent vierge où tous les prix, coûts, salaires et ventes sont multipliés par <strong>1 000 (+3 zéros)</strong> à chaque niveau.</li>
-            <li><strong>Notoriété Recalibrée :</strong> Vous conservez <strong>25 % de votre notoriété</strong> acquise au-dessus de 10 points pour démarrer sur ce nouveau marché international.</li>
+            <li><strong>Conservation Intégrale & Fosses jusqu'à 1 000 m :</strong> Vous gardez <strong>100 % de votre flotte, votre équipe, vos cadres et votre trésorerie</strong>. Chaque niveau géologique (Niv. 1 à 10) approfondit vos concessions (+100 m par niveau jusqu'à <strong>1 000 m</strong>) et augmente la portée de vos foreuses, avant d'accéder aux <strong>Rangs d'Entreprise</strong>.</li>
+            <li><strong>Points de Prestige :</strong> Vous gagnez au moins <strong>+100 Points de Prestige</strong> (plus un bonus selon votre surplus), conférant <strong>+0,2 % d'or permanent par point</strong>.</li>
+            <li><strong>Laboratoire R&D (5 Technologies, Niv. 1 à 5) :</strong> Investissez dans l'<em>Hydrométallurgie</em> (+or), la <em>Motorisation</em> (-carburant), le <em>Recyclage d'Eau</em> (-eau), les <em>Alliages</em> (-usure) et la <em>Géophysique</em> (-coût/durée forage).</li>
+            <li><strong>Consortiums & Mégaprojets Coopératifs :</strong> Créez ou rejoignez une alliance (<code>[TAG]</code>) pour financer ensemble des chantiers géants (800 m à 1 200 m) et partager les dividendes au prorata.</li>
+            <li><strong>Saisons Mondiales & Panthéon :</strong> Lorsque <strong>70 % des PDG actifs</strong> atteignent les fosses de 1 000 m (Niveau 10), le Top 10 entre au <strong>Panthéon</strong> et un <strong>Nouveau Monde</strong> démarre collectivement pour tous les joueurs.</li>
         </ul>
     </div>
 

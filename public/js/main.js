@@ -925,16 +925,16 @@ function dessinerCarte() {
             `;
         }
 
-        div.onclick = () => {
-            if (!p.estSondee && p.enAttenteNouveauFilon && p.nouveauFilonAt && Date.now() < Number(p.nouveauFilonAt)) {
-                afficherToast(`⏳ Nouveau filon en préparation sur ${p.nom}, patientez jusqu'à la fin du compte à rebours !`, false);
-                return;
-            }
-            if (!p.estSondee && p.enCoursForage && p.forageFinAt && Date.now() < Number(p.forageFinAt)) {
-                afficherToast(`🛢️ Carottage déjà en cours sur ${p.nom} !`, false);
-                return;
-            }
-            if (!p.estSondee) {
+        if (!p.estSondee) {
+            div.onclick = () => {
+                if (p.enAttenteNouveauFilon && p.nouveauFilonAt && Date.now() < Number(p.nouveauFilonAt)) {
+                    afficherToast(`⏳ Nouveau filon en préparation sur ${p.nom}, patientez jusqu'à la fin du compte à rebours !`, false);
+                    return;
+                }
+                if (p.enCoursForage && p.forageFinAt && Date.now() < Number(p.forageFinAt)) {
+                    afficherToast(`🛢️ Carottage déjà en cours sur ${p.nom} !`, false);
+                    return;
+                }
                 const fleetAll = [
                     ...(Array.isArray(etat.fleetAll) ? etat.fleetAll : []),
                     ...(Array.isArray(etat.rentalsAll) ? etat.rentalsAll : [])
@@ -952,9 +952,13 @@ function dessinerCarte() {
                     afficherToast(`⛔ Impossible de sonder ${p.nom} (${prof} m) : il vous faut une ${badgeForeuse} en service dans l'onglet Matériel !`, true);
                     return;
                 }
-            }
-            actionMine('parcelle', p.id);
-        };
+                actionMine('parcelle', p.id);
+            };
+        } else {
+            div.onclick = () => {
+                ouvrirChantierSecteur(i);
+            };
+        }
         grid.appendChild(div);
     });
 }
