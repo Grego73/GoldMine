@@ -281,25 +281,29 @@
     </div>
 
     <div id="tab-marche" class="tab-section" style="display:none;">
-        <div class="ui three column grid">
-            <div class="ui segment mine-card">
-                <h3 class="ui dividing header mine-header">📈 Cours Mondial de l'Or</h3>
-                <canvas id="chartCoursOr" height="140" style="width:100%; background:#141210; border-radius:8px; border:1px solid #44403c;"></canvas>
-                <div style="margin-top:12px;">
-                    <span id="countdown-marche" style="color:#fbbf24; font-weight:bold;">Renouvellement dans --h--</span>
+        <div style="display:flex; flex-direction:column; gap:16px;">
+            <div class="ui segment mine-card" style="margin:0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; border-bottom:1px solid #44403c; padding-bottom:8px;">
+                    <h3 class="ui header mine-header" style="margin:0;">📈 Cours Mondial de l'Or (€/g)</h3>
+                    <span id="countdown-marche" class="ui yellow label" style="margin:0;">Renouvellement dans --h--</span>
                 </div>
+                <canvas id="chartCoursOr" height="185" style="width:100%; background:#141210; border-radius:8px; border:1px solid #44403c;"></canvas>
             </div>
 
-            <div class="ui segment mine-card">
-                <h3 class="ui dividing header mine-header">⛽ Cours du Carburant (<span id="bourse-carburant-val" style="color:#38bdf8;">1.85 €/L</span>)</h3>
-                <canvas id="chartCoursCarburant" height="140" style="width:100%; background:#141210; border-radius:8px; border:1px solid #44403c;"></canvas>
-                <p id="bourse-carburant-impact" style="margin-top:12px; font-size:0.88em; color:#d6d3d1;">Impact sur vos dépenses de carburant en temps réel.</p>
+            <div class="ui segment mine-card" style="margin:0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; border-bottom:1px solid #44403c; padding-bottom:8px;">
+                    <h3 class="ui header mine-header" style="margin:0;">⛽ Cours du Carburant (<span id="bourse-carburant-val" style="color:#38bdf8;">1.85 €/L</span>)</h3>
+                    <span id="bourse-carburant-impact" style="font-size:0.9em; color:#d6d3d1;">Impact sur vos dépenses de carburant en temps réel.</span>
+                </div>
+                <canvas id="chartCoursCarburant" height="185" style="width:100%; background:#141210; border-radius:8px; border:1px solid #44403c;"></canvas>
             </div>
 
-            <div class="ui segment mine-card">
-                <h3 class="ui dividing header mine-header">💧 Cours de l'Eau (<span id="bourse-eau-val" style="color:#22d3ee;">2.40 €/m³</span>)</h3>
-                <canvas id="chartCoursEau" height="140" style="width:100%; background:#141210; border-radius:8px; border:1px solid #44403c;"></canvas>
-                <p id="bourse-eau-impact" style="margin-top:12px; font-size:0.88em; color:#d6d3d1;">Consommation des installations de lavage en temps réel.</p>
+            <div class="ui segment mine-card" style="margin:0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; border-bottom:1px solid #44403c; padding-bottom:8px;">
+                    <h3 class="ui header mine-header" style="margin:0;">💧 Cours de l'Eau Industrielle (<span id="bourse-eau-val" style="color:#22d3ee;">2.40 €/m³</span>)</h3>
+                    <span id="bourse-eau-impact" style="font-size:0.9em; color:#d6d3d1;">Consommation des installations de lavage en temps réel.</span>
+                </div>
+                <canvas id="chartCoursEau" height="185" style="width:100%; background:#141210; border-radius:8px; border:1px solid #44403c;"></canvas>
             </div>
         </div>
     </div>

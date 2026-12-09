@@ -3,55 +3,91 @@ let etat = {};
 let market = {};
 let parcelles = [];
 
-// 1. GRAPHIQUE MAISON 100 % NATIF (OR & CARBURANT)
+// 1. GRAPHIQUE MAISON 100 % NATIF (OR, CARBURANT & EAU)
 function dessinerGraphiqueCours(historique, canvasId = 'chartCoursOr', couleur = '#fbbf24') {
     const canvas = document.getElementById(canvasId);
     if (!canvas || !historique || historique.length === 0) return;
 
     const ctx = canvas.getContext('2d');
-    const w = canvas.width = canvas.parentElement.clientWidth - 32;
-    const h = canvas.height = 140;
+    const w = canvas.width = Math.max(300, canvas.parentElement.clientWidth - 28);
+    const h = canvas.height = 185;
     ctx.clearRect(0, 0, w, h);
 
     const vals = historique.map(p => parseFloat(p.cours));
-    const pad = 34;
-    const min = Math.min(...vals) * 0.97;
-    const max = Math.max(...vals) * 1.03 || 1;
+    const padL = 52;
+    const padR = 56;
+    const padT = 18;
+    const padB = 24;
+    const plotW = w - padL - padR;
+    const plotH = h - padT - padB;
+
+    const min = Math.min(...vals) * 0.98;
+    const max = Math.max(...vals) * 1.02 || 1;
     const range = max - min || 1;
 
-    ctx.strokeStyle = '#44403c';
-    ctx.fillStyle = '#a8a29e';
-    ctx.font = '10px sans-serif';
-    for (let i = 0; i <= 2; i++) {
-        const y = pad / 2 + (i / 2) * (h - pad - 10);
-        const val = max - (i / 2) * range;
+    ctx.font = '11px sans-serif';
+    for (let i = 0; i <= 4; i++) {
+        const y = padT + (i / 4) * plotH;
+        const val = max - (i / 4) * range;
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(120, 113, 108, 0.35)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(pad, y);
-        ctx.lineTo(w - 10, y);
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
         ctx.stroke();
-        ctx.fillText(val.toFixed(1) + '€', 2, y + 3);
+        ctx.restore();
+
+        ctx.fillStyle = '#a8a29e';
+        ctx.fillText(val.toFixed(2) + ' €', 6, y + 4);
     }
 
-    const stepX = vals.length > 1 ? (w - pad - 15) / (vals.length - 1) : 0;
+    const stepX = vals.length > 1 ? plotW / (vals.length - 1) : plotW / 2;
     const pts = vals.map((v, i) => ({
-        x: pad + i * stepX,
-        y: (pad / 2) + (1 - (v - min) / range) * (h - pad - 10)
+        x: padL + (vals.length > 1 ? i * stepX : plotW / 2),
+        y: padT + (1 - (v - min) / range) * plotH
     }));
+
+    if (pts.length > 1) {
+        const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+        grad.addColorStop(0, couleur + '44');
+        grad.addColorStop(1, couleur + '03');
+        ctx.beginPath();
+        ctx.moveTo(pts.at(0).x, padT + plotH);
+        pts.forEach(p => ctx.lineTo(p.x, p.y));
+        ctx.lineTo(pts.at(-1).x, padT + plotH);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+    }
 
     ctx.beginPath();
     pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
     ctx.strokeStyle = couleur;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
     ctx.stroke();
 
+    const pasLabel = Math.max(1, Math.ceil(pts.length / 8));
     pts.forEach((p, i) => {
+        const isLast = i === pts.length - 1;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
-        ctx.fillStyle = couleur;
+        ctx.arc(p.x, p.y, isLast ? 4.5 : 3, 0, Math.PI * 2);
+        ctx.fillStyle = isLast ? '#ffffff' : couleur;
         ctx.fill();
-        if (i === 0 || i === pts.length - 1 || pts.length <= 8) {
+        if (isLast) {
+            ctx.strokeStyle = couleur;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = couleur;
+            ctx.font = 'bold 11px sans-serif';
+            ctx.fillText(vals.at(i).toFixed(2) + '€', p.x + 8, p.y + 4);
+            ctx.font = '11px sans-serif';
+        }
+        if (i === 0 || isLast || i % pasLabel === 0) {
             ctx.fillStyle = '#a8a29e';
-            ctx.fillText(historique.at(i).label, p.x - 10, h - 4);
+            ctx.fillText(historique.at(i).label, p.x - 14, h - 6);
         }
     });
 }
