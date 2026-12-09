@@ -1,0 +1,38 @@
+const express = require('express');
+const router = express.Router();
+const { initDB } = require('../config/db');
+const { loadGameConfig } = require('../config/gameConfig');
+const { executerCronHoraire, forcerClotureMarche4h } = require('../utils/gameEngine');
+
+function verifierCleCron(req) {
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return true;
+    return req.query.key === secret || req.headers['x-cron-key'] === secret;
+}
+
+// Endpoint unique avec paramètre ?mode=hourly | market-4h | all
+router.get('/', async (req, res) => {
+    if (!verifierCleCron(req)) return res.status(403).json({ error: 'Clé Cron invalide' });
+
+    const mode = (req.query.mode || 'all').toLowerCase();
+    const rapports = {};
+
+    try {
+        await initDB();
+        await loadGameConfig();
+
+        if (mode === 'hourly' || mode === 'all') {
+            rapports.hourly = await executerCronHoraire();
+        }
+        if (mode === 'market-4h' || mode === 'all') {
+            rapports.market4h = await forcerClotureMarche4h();
+        }
+
+        const ok = Object.values(rapports).every(r => r && r.success);
+        res.status(ok ? 200 : 500).json({ success: ok, mode, rapports });
+    } catch (err) {
+        res.status(500).json({ success: false, mode, error: err.message });
+    }
+});
+
+module.exports = router;

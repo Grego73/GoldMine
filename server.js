@@ -7,7 +7,7 @@ const { initDB } = require('./config/db');
 const { loadGameConfig } = require('./config/gameConfig');
 const LINKS = require('./config/links');
 const { APP_VERSION } = require('./config/version');
-const { synchroniserHorlogeServeur } = require('./utils/gameEngine');
+const { synchroniserHorlogeServeur, forcerClotureMarche4h, executerCronHoraire } = require('./utils/gameEngine');
 
 const authRoutes = require('./routes/authRoutes');
 const gameRoutes = require('./routes/gameRoutes');
@@ -17,6 +17,7 @@ const { router: hrRoutes } = require('./routes/hrRoutes');
 const bankRoutes = require('./routes/bankRoutes');
 const consortiumRoutes = require('./routes/consortiumRoutes');
 const researchRoutes = require('./routes/researchRoutes');
+const cronRoutes = require('./routes/cronRoutes');
 const app = express();
 const PORT = process.env.PORT || 3000;
 let isMaintenance = true;
@@ -93,6 +94,7 @@ app.use('/api/hr', hrRoutes);
 app.use('/api/bank', bankRoutes);
 app.use('/api/consortium', consortiumRoutes);
 app.use('/api/research', researchRoutes);
+app.use('/api/cron', cronRoutes);
 
 app.get('/api/health', async (req, res) => {
     try {
