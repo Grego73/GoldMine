@@ -1,0 +1,384 @@
+const express = require('express');
+const router = express.Router();
+const { pool } = require('../config/db');
+const { getGameConfig } = require('../config/gameConfig');
+
+function requireAuth(req, res, next) {
+    const uid = req.session && (req.session.userId || (req.session.user && req.session.user.id));
+    if (!uid) return res.status(401).json({ error: 'Non connecté' });
+    req.session.userId = uid;
+    next();
+}
+
+const CATALOGUE_MEGAPROJETS = [
+    { titre: 'Fosse Géante — Extension Nord (800 m)', profondeur: 800, objectif: 2500000, prestige: 200 },
+    { titre: 'Super Pit Abyssal — Veine Profonde (1 000 m)', profondeur: 1000, objectif: 10000000, prestige: 500 },
+    { titre: 'Complexe Métallurgique Continental (1 200 m)', profondeur: 1200, objectif: 35000000, prestige: 1200 }
+];
+
+// =========================================================================
+// 1. ÉTAT DU CONSORTIUM DU JOUEUR + LISTE DES ALLIANCES DU SERVEUR
+// =========================================================================
+router.get('/', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const cfg = getGameConfig();
+    try {
+        const myMemRes = await pool.query(`
+            SELECT cm.*, c.nom, c.tag, c.description, c.leader_id, c.tresorerie, c.prestige_alliance, u.username AS leader_name
+            FROM consortium_members cm
+            JOIN consortiums c ON c.id = cm.consortium_id
+            LEFT JOIN users u ON u.id = c.leader_id
+            WHERE cm.user_id = $1
+        `, [userId]);
+
+        let myConsortium = null;
+        let members = [];
+        let projects = [];
+
+        if (myMemRes.rows.length > 0) {
+            myConsortium = myMemRes.rows.at(0);
+            const cid = myConsortium.consortium_id;
+
+            const memsRes = await pool.query(`
+                SELECT cm.user_id, cm.role, cm.contribution_euros, cm.joined_at,
+                       u.username, COALESCE(m.niveau, 1) AS niveau, COALESCE(m.prestige_points, 0) AS prestige_points
+                FROM consortium_members cm
+                JOIN users u ON u.id = cm.user_id
+                LEFT JOIN mines m ON m.user_id = cm.user_id
+                WHERE cm.consortium_id = $1
+                ORDER BY cm.contribution_euros DESC, cm.joined_at ASC
+            `, [cid]);
+            members = memsRes.rows;
+
+            const projRes = await pool.query(`
+                SELECT * FROM consortium_projects
+                WHERE consortium_id = $1
+                ORDER BY CASE WHEN statut = 'EN_COURS' THEN 0 ELSE 1 END, id DESC
+                LIMIT 15
+            `, [cid]);
+            projects = projRes.rows;
+        }
+
+        const allRes = await pool.query(`
+            SELECT c.id, c.nom, c.tag, c.description, c.tresorerie, c.prestige_alliance,
+                   u.username AS leader_name,
+                   (SELECT COUNT(*) FROM consortium_members cm WHERE cm.consortium_id = c.id) AS nb_membres
+            FROM consortiums c
+            LEFT JOIN users u ON u.id = c.leader_id
+            ORDER BY c.prestige_alliance DESC, c.tresorerie DESC
+            LIMIT 30
+        `);
+
+        res.json({
+            coutCreation: parseFloat(cfg.coutCreationConsortium) || 50000,
+            maxMembres: parseInt(cfg.maxMembresConsortium, 10) || 10,
+            bonusRoiPct: parseFloat(cfg.bonusRoiMegaprojetPct) || 0.35,
+            catalogueMegaprojets: CATALOGUE_MEGAPROJETS,
+            myConsortium,
+            members,
+            projects,
+            allConsortiums: allRes.rows
+        });
+    } catch (err) {
+        console.error('Erreur GET /api/consortium :', err);
+        res.status(500).json({ error: 'Erreur chargement module Consortium' });
+    }
+});
+
+// =========================================================================
+// 2. CRÉER UN CONSORTIUM / ALLIANCE
+// =========================================================================
+router.post('/create', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const cfg = getGameConfig();
+    const nom = (req.body.nom || '').trim();
+    const tag = (req.body.tag || '').trim().toUpperCase();
+    const description = (req.body.description || '').trim();
+
+    if (nom.length < 3 || nom.length > 60) return res.status(400).json({ error: 'Le nom du Consortium doit faire entre 3 et 60 caractères.' });
+    if (tag.length < 2 || tag.length > 6 || !/^[A-Z0-9]+$/.test(tag)) return res.status(400).json({ error: 'Le Tag doit contenir 2 à 6 lettres/chiffres majuscules.' });
+
+    const cout = parseFloat(cfg.coutCreationConsortium) || 50000;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+
+        const dejaRes = await client.query('SELECT consortium_id FROM consortium_members WHERE user_id = $1', [userId]);
+        if (dejaRes.rows.length > 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Vous appartenez déjà à un Consortium.' });
+        }
+
+        const mineRes = await client.query('SELECT argent FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        if (parseFloat(mineRes.rows.at(0).argent) < cout) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Trésorerie insuffisante (${cout.toLocaleString()} € requis pour fonder un Consortium).` });
+        }
+
+        await client.query('UPDATE mines SET argent = argent - $1 WHERE user_id = $2', [cout, userId]);
+        const insCon = await client.query(
+            `INSERT INTO consortiums (nom, tag, description, leader_id, tresorerie, prestige_alliance)
+             VALUES ($1, $2, $3, $4, 0, 10) RETURNING id`,
+            [nom, tag, description, userId]
+        );
+        const consortiumId = insCon.rows.at(0).id;
+
+        await client.query(
+            `INSERT INTO consortium_members (user_id, consortium_id, role, contribution_euros)
+             VALUES ($1, $2, 'FONDATEUR', $3)`,
+            [userId, consortiumId, cout]
+        );
+
+        const msg = `🤝 Consortium [${tag}] ${nom} fondé (-${cout.toLocaleString()} €) !`;
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+            [userId, userRes.rows.at(0).username, msg]
+        );
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: msg });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        if (err.code === '23505') return res.status(400).json({ error: 'Ce nom ou ce Tag de Consortium est déjà pris.' });
+        console.error('Erreur POST /consortium/create :', err);
+        res.status(500).json({ error: 'Erreur création Consortium' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 3. REJOINDRE UN CONSORTIUM EXISTANT
+// =========================================================================
+router.post('/join', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const consortiumId = parseInt(req.body.consortiumId, 10);
+    const cfg = getGameConfig();
+    const maxMembres = parseInt(cfg.maxMembresConsortium, 10) || 10;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const dejaRes = await client.query('SELECT consortium_id FROM consortium_members WHERE user_id = $1', [userId]);
+        if (dejaRes.rows.length > 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Quittez d’abord votre Consortium actuel.' });
+        }
+
+        const conRes = await client.query('SELECT id, nom, tag FROM consortiums WHERE id = $1 FOR UPDATE', [consortiumId]);
+        if (conRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Consortium introuvable.' });
+        }
+
+        const cntRes = await client.query('SELECT COUNT(*) AS nb FROM consortium_members WHERE consortium_id = $1', [consortiumId]);
+        if (parseInt(cntRes.rows.at(0).nb, 10) >= maxMembres) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Ce Consortium a atteint sa capacité maximale (${maxMembres} PDG).` });
+        }
+
+        await client.query(
+            `INSERT INTO consortium_members (user_id, consortium_id, role) VALUES ($1, $2, 'MEMBRE')`,
+            [userId, consortiumId]
+        );
+
+        await client.query('COMMIT');
+        const c = conRes.rows.at(0);
+        res.json({ success: true, message: `🤝 Vous avez rejoint le Consortium [${c.tag}] ${c.nom} !` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: 'Erreur adhésion Consortium' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 4. LANCER UN MÉGAPROJET COOPÉRATIF (FONDATEUR / OFFICIER)
+// =========================================================================
+router.post('/start-project', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const idx = parseInt(req.body.projetIndex, 10);
+    const modele = CATALOGUE_MEGAPROJETS.at(idx);
+    if (!modele) return res.status(400).json({ error: 'Mégaprojet invalide.' });
+
+    const cfg = getGameConfig();
+    const roi = parseFloat(cfg.bonusRoiMegaprojetPct) || 0.35;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const memRes = await client.query('SELECT consortium_id, role FROM consortium_members WHERE user_id = $1', [userId]);
+        if (memRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'Vous n’êtes membre d’aucun Consortium.' });
+        }
+        const cid = memRes.rows.at(0).consortium_id;
+        const enCoursRes = await client.query(
+            `SELECT id FROM consortium_projects WHERE consortium_id = $1 AND statut = 'EN_COURS'`,
+            [cid]
+        );
+        if (enCoursRes.rows.length > 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Un mégaprojet coopératif est déjà en cours dans votre Consortium.' });
+        }
+
+        const recompense = Math.round(modele.objectif * (1 + roi));
+        await client.query(
+            `INSERT INTO consortium_projects (consortium_id, titre, profondeur_metres, objectif_euros, actuel_euros, recompense_totale, gain_prestige_alliance, statut)
+             VALUES ($1, $2, $3, $4, 0, $5, $6, 'EN_COURS')`,
+            [cid, modele.titre, modele.profondeur, modele.objectif, recompense, modele.prestige]
+        );
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: `🏗️ Mégaprojet lancé : ${modele.titre} (Objectif : ${modele.objectif.toLocaleString()} €) !` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: 'Erreur lancement mégaprojet' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 5. INVESTIR DANS LE MÉGAPROJET EN COURS (PARTAGE DES GAINS AU PRORATA)
+// =========================================================================
+router.post('/contribute', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const montant = Math.round(parseFloat(req.body.montant) || 0);
+    if (montant < 1000) return res.status(400).json({ error: 'Contribution minimale : 1 000 €.' });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const memRes = await client.query('SELECT * FROM consortium_members WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (memRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'Vous n’êtes membre d’aucun Consortium.' });
+        }
+        const cid = memRes.rows.at(0).consortium_id;
+
+        const projRes = await client.query(
+            `SELECT * FROM consortium_projects WHERE consortium_id = $1 AND statut = 'EN_COURS' FOR UPDATE`,
+            [cid]
+        );
+        if (projRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Aucun mégaprojet en cours.' });
+        }
+        const proj = projRes.rows.at(0);
+
+        const mineRes = await client.query('SELECT argent FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const argent = parseFloat(mineRes.rows.at(0).argent) || 0;
+
+        const resteObj = Math.max(0, parseFloat(proj.objectif_euros) - parseFloat(proj.actuel_euros));
+        const versement = Math.min(montant, resteObj);
+
+        if (versement <= 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Ce mégaprojet est déjà financé à 100%.' });
+        }
+        if (argent < versement) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Trésorerie insuffisante.' });
+        }
+
+        await client.query('UPDATE mines SET argent = argent - $1 WHERE user_id = $2', [versement, userId]);
+        await client.query(
+            'UPDATE consortium_members SET contribution_euros = contribution_euros + $1 WHERE user_id = $2',
+            [versement, userId]
+        );
+
+        const nouveauActuel = parseFloat(proj.actuel_euros) + versement;
+        const estTermine = nouveauActuel >= parseFloat(proj.objectif_euros);
+
+        if (!estTermine) {
+            await client.query('UPDATE consortium_projects SET actuel_euros = $1 WHERE id = $2', [nouveauActuel, proj.id]);
+            await client.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                [userId, userRes.rows.at(0).username, `🏗️ Contribution de ${versement.toLocaleString()} € au mégaprojet "${proj.titre}".`]
+            );
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `✅ +${versement.toLocaleString()} € investis dans le mégaprojet !` });
+        }
+
+        // Mégaprojet terminé : redistribution de la récompense aux membres au prorata de leurs contributions
+        await client.query(
+            `UPDATE consortium_projects SET actuel_euros = $1, statut = 'TERMINE', completed_at = NOW() WHERE id = $2`,
+            [proj.objectif_euros, proj.id]
+        );
+        await client.query(
+            'UPDATE consortiums SET prestige_alliance = prestige_alliance + $1 WHERE id = $2',
+            [proj.gain_prestige_alliance, cid]
+        );
+
+        const allMems = await client.query(
+            `SELECT cm.user_id, cm.contribution_euros, u.username
+             FROM consortium_members cm JOIN users u ON u.id = cm.user_id
+             WHERE cm.consortium_id = $1`,
+            [cid]
+        );
+        const totalContrib = allMems.rows.reduce((s, m) => s + (parseFloat(m.contribution_euros) || 0), 0) || 1;
+        const recompenseTotale = parseFloat(proj.recompense_totale) || 0;
+
+        for (const m of allMems.rows) {
+            const cEuros = parseFloat(m.contribution_euros) || 0;
+            if (cEuros <= 0) continue;
+            const partGain = Math.round((cEuros / totalContrib) * recompenseTotale);
+            await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [partGain, m.user_id]);
+            await client.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                [m.user_id, m.username, `🏆 Mégaprojet "${proj.titre}" achevé ! Dividende perçu : +${partGain.toLocaleString()} € !`]
+            );
+        }
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: `🏆 Mégaprojet achevé ! ${recompenseTotale.toLocaleString()} € redistribués entre les membres du Consortium !` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /consortium/contribute :', err);
+        res.status(500).json({ error: 'Erreur contribution mégaprojet' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 6. QUITTER UN CONSORTIUM
+// =========================================================================
+router.post('/leave', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const memRes = await client.query('SELECT consortium_id, role FROM consortium_members WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (memRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Vous n’êtes dans aucun Consortium.' });
+        }
+        const cid = memRes.rows.at(0).consortium_id;
+        await client.query('DELETE FROM consortium_members WHERE user_id = $1', [userId]);
+
+        const restRes = await client.query('SELECT user_id FROM consortium_members WHERE consortium_id = $1 ORDER BY joined_at ASC LIMIT 1', [cid]);
+        if (restRes.rows.length === 0) {
+            await client.query('DELETE FROM consortiums WHERE id = $1', [cid]);
+        } else if (memRes.rows.at(0).role === 'FONDATEUR') {
+            const nouveauLeader = restRes.rows.at(0).user_id;
+            await client.query('UPDATE consortiums SET leader_id = $1 WHERE id = $2', [nouveauLeader, cid]);
+            await client.query(`UPDATE consortium_members SET role = 'FONDATEUR' WHERE user_id = $1`, [nouveauLeader]);
+        }
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: 'Vous avez quitté le Consortium.' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: 'Erreur départ Consortium' });
+    } finally {
+        client.release();
+    }
+});
+
+module.exports = router;
+

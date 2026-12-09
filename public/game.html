@@ -17,6 +17,8 @@
         <a class="item" onclick="changerOnglet('prospection', this)">🗺️ Prospection</a>
         <a class="item" onclick="changerOnglet('marche', this)">📈 Bourse & Clients</a>
         <a class="item" id="nav-banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques</a>
+        <a class="item" id="nav-research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 R&D</a>
+        <a class="item" id="nav-consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
         <a class="item" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement</a>
     </div>
 
@@ -44,8 +46,8 @@
             <div id="stat-stock" class="gold-text" style="font-size:0.95em; font-weight:800; margin-top:2px;">0 g</div>
         </div>
         <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
-            <div style="font-size:0.75em; color:#a8a29e;">📈 Cours Or & ⛽ Carburant</div>
-            <div style="font-size:0.92em; font-weight:800; margin-top:2px;"><span id="stat-cours" class="gold-text">60.00 €/g</span> • <span id="stat-carburant" style="color:#38bdf8;">1.85 €/L</span></div>
+            <div style="font-size:0.75em; color:#a8a29e;">📈 Or • ⛽ Carb. • 💧 Eau</div>
+            <div style="font-size:0.88em; font-weight:800; margin-top:2px;"><span id="stat-cours" class="gold-text">60.00 €/g</span> • <span id="stat-carburant" style="color:#38bdf8;">1.85 €/L</span> • <span id="stat-eau" style="color:#22d3ee;">2.40 €/m³</span></div>
         </div>
         <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
             <div style="font-size:0.75em; color:#a8a29e;">📣 Notoriété Mondiale</div>
@@ -293,6 +295,12 @@
             </div>
 
             <div class="ui segment mine-card">
+                <h3 class="ui dividing header mine-header">💧 Cours de l'Eau (<span id="bourse-eau-val" style="color:#22d3ee;">2.40 €/m³</span>)</h3>
+                <canvas id="chartCoursEau" height="140" style="width:100%; background:#141210; border-radius:8px; border:1px solid #44403c;"></canvas>
+                <p id="bourse-eau-impact" style="margin-top:12px; font-size:0.88em; color:#d6d3d1;">Consommation des installations de lavage en temps réel.</p>
+            </div>
+
+            <div class="ui segment mine-card">
                 <h3 class="ui dividing header mine-header">📣 Concurrence & Étude de Marché</h3>
                 <p>Ma notoriété : <strong id="mkt-my" style="color:#fbbf24;">10 pts</strong> | Moyenne secteur : <strong id="mkt-avg">10 pts</strong> | Leader : <strong id="mkt-max">10 pts</strong></p>
                 <p>Coefficient de volume : <strong id="mkt-ratio">1.0x</strong> | Étude de marché : <span id="mkt-etude-statut"></span></p>
@@ -391,8 +399,27 @@
             </div>
         </div>
     </div>
-    <!-- ONGLET CLASSEMENT -->
+    <!-- ONGLET LABORATOIRE R&D -->
+    <div id="tab-research" class="tab-section" style="display:none;">
+        <div class="ui segment mine-card">
+            <h3 class="ui dividing header mine-header">🔬 Laboratoire de Recherche & Innovations Minières</h3>
+            <p style="color:#d6d3d1; margin-bottom:16px;">Investissez dans la recherche industrielle pour améliorer durablement le rendement de vos installations, réduire vos consommations d'eau et de carburant, et accélérer les forages profonds jusqu'à <strong>1 000 m</strong>.</p>
+            <div id="research-techs-grid" class="ui three column grid"></div>
+        </div>
+    </div>
+
+    <!-- ONGLET CONSORTIUM & ALLIANCES -->
+    <div id="tab-consortium" class="tab-section" style="display:none;">
+        <div id="consortium-main-container"></div>
+    </div>
+
+    <!-- ONGLET CLASSEMENT, SAISON MONDIALE & PANTHÉON -->
     <div id="tab-classement" class="tab-section" style="display:none;">
+        <div class="ui segment mine-card" style="border-left: 4px solid #38bdf8;">
+            <h3 class="ui dividing header mine-header">🌍 Saison Mondiale & Saturation du Monde</h3>
+            <div id="world-season-status" style="color:#d6d3d1;">Chargement de l'état mondial...</div>
+        </div>
+
         <div class="ui segment mine-card">
             <h3 class="ui dividing header mine-header">🏆 Classement des Compagnies Minières</h3>
             <table class="ui table">
@@ -400,6 +427,16 @@
                     <tr><th>Rang</th><th>PDG</th><th>Niveau & Prestige</th><th>Jour</th><th>Trésorerie</th><th>Stock Or</th><th>Engins</th><th>Notoriété</th></tr>
                 </thead>
                 <tbody id="ranking-list"></tbody>
+            </table>
+        </div>
+
+        <div class="ui segment mine-card">
+            <h3 class="ui dividing header mine-header">🏛️ Panthéon des Saisons Précédentes (Hall of Fame)</h3>
+            <table class="ui table">
+                <thead>
+                    <tr><th>Saison & Région</th><th>Rang</th><th>PDG</th><th>Niveau Atteint</th><th>Prestige</th><th>Patrimoine Final</th></tr>
+                </thead>
+                <tbody id="hall-of-fame-list"></tbody>
             </table>
         </div>
     </div>
@@ -418,5 +455,7 @@
 <script src="/js/main.js"></script>
 <script src="/js/equipment.js"></script>
 <script src="/js/bank.js"></script>
+<script src="/js/consortium.js"></script>
+<script src="/js/research.js"></script>
 </body>
 </html>

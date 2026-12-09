@@ -1,6 +1,9 @@
 const { pool } = require('../config/db');
 const { getGameConfig } = require('../config/gameConfig');
 const { EVENTS_CATALOG } = require('../config/eventsCatalog');
+const { calculerNouveauCoursEau, calculerCoutEauLavage } = require('./waterMarket');
+const { verifierEtBasculerSaisonAuto } = require('./worldSeasonEngine');
+const { calculerBonusRecherche } = require('./researchEngine');
 
 function tirerClientPondere(catalogue) {
     const totalPoids = catalogue.reduce((acc, c) => acc + (parseInt(c.poids_apparition) || 10), 0);
@@ -92,9 +95,7 @@ async function resoudreCarnetOrdres4h(clientDb, cfg) {
 
             let net = 0;
             if (qteVendue > 0) {
-                const nivOrd = Math.max(1, parseInt(v.niveau) || 1);
-                const multOrd = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nivOrd - 1);
-                const prixU = (parseFloat(v.prix_unitaire) || 60) * multOrd;
+                const prixU = parseFloat(v.prix_unitaire) || 60;
                 const brut = qteVendue * prixU;
                 const hasDAF = Array.isArray(v.cadres) && v.cadres.includes('DAF');
                 const taxe = brut * (hasDAF ? Math.max(0, taxeBase - 0.02) : taxeBase);
@@ -285,8 +286,11 @@ async function synchroniserHorlogeServeur() {
         let historique = Array.isArray(mkt.historique_cours) ? mkt.historique_cours : [];
         let coursCarburant = parseFloat(mkt.cours_carburant) || parseFloat(cfg.coursCarburantInitial) || 1.85;
         let historiqueCarburant = Array.isArray(mkt.historique_carburant) ? mkt.historique_carburant : [];
+        let coursEau = parseFloat(mkt.cours_eau) || parseFloat(cfg.coursEauInitial) || 2.40;
+        let historiqueEau = Array.isArray(mkt.historique_eau) ? mkt.historique_eau : [];
 
         // A. CYCLE MARCHÉ & PRIX CLIENTS DYNAMIQUES (TOUTES LES 4 HEURES)
+
         const heuresCycle = parseInt(cfg.cycleMarcheHeures, 10);
         if (!Number.isFinite(heuresCycle) || heuresCycle <= 0) {
             throw new Error('Variable BDD manquante ou invalide : cycleMarcheHeures');
@@ -316,6 +320,10 @@ async function synchroniserHorlogeServeur() {
             historiqueCarburant.push({ label: heureLabel, cours: coursCarburant });
             if (historiqueCarburant.length > 24) historiqueCarburant.shift();
 
+            coursEau = calculerNouveauCoursEau(coursEau, 0, cfg);
+            historiqueEau.push({ label: heureLabel, cours: coursEau });
+            if (historiqueEau.length > 24) historiqueEau.shift();
+
             await genererClientsMarche(client, coursOr, cfg, dyn.multDemande);
 
             const cyclesPasses = Math.max(1, Math.floor(tempsEcouleMarche / msCycle));
@@ -324,9 +332,10 @@ async function synchroniserHorlogeServeur() {
                 : new Date();
 
             await client.query(
-                `UPDATE market_state SET cours_or = $1, historique_cours = $2, cours_carburant = $3, historique_carburant = $4, last_market_tick = $5 WHERE id = 1`,
-                [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), nouveauTickMarche]
+                `UPDATE market_state SET cours_or = $1, historique_cours = $2, cours_carburant = $3, historique_carburant = $4, cours_eau = $5, historique_eau = $6, last_market_tick = $7 WHERE id = 1`,
+                [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), coursEau, JSON.stringify(historiqueEau), nouveauTickMarche]
             );
+
         }
 
         // B. EXTRACTION HORAIRE EN DIRECT (TOUTES LES HEURES PILES)
@@ -392,8 +401,9 @@ async function synchroniserHorlogeServeur() {
                 const mecaAtelierRequis = nbEnginsRoulants > 0 ? Math.ceil(nbEnginsRoulants / (cfg.enginsParMecano || 3)) : 0;
                 const mecaRequis = mecaFixesRequis + mecaAtelierRequis;
 
+                const bonusRd = calculerBonusRecherche(mine.research_levels, cfg);
                 const multUsureMecano = mecaniciens < mecaRequis ? (cfg.usureSansMecanoMult || 1.5) : 1.0;
-                const multUsureCadre = hasMaintenance ? 0.75 : 1.0;
+                const multUsureCadre = (hasMaintenance ? 0.75 : 1.0) * bonusRd.multUsure;
 
                 const totalOuvriers = conducteurs + mecaniciens;
                 const chefsRequis = totalOuvriers > 0 ? Math.ceil(totalOuvriers / (cfg.ouvriersParChef || 8)) : 0;
@@ -526,16 +536,19 @@ async function synchroniserHorlogeServeur() {
                     }
                 }
 
-                // 3. Chaîne en 6 étapes dans l'ordre minier : Excavation -> Transport -> Chargement -> Convoyage -> Traitement -> Lavage
+                // 3. Chaîne en 7 étapes dans l'ordre minier : Excavation -> Transport -> Chargement -> Trémie -> Convoyeur -> Traitement -> Lavage
                 let orProduitTotal = 0;
                 let rocheExtraiteTotale = 0;
+                let rocheLaveeIndustrielle = 0;
+
 
                 const nivJoueur = Math.max(1, parseInt(mine.niveau) || 1);
-                const multNiv = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nivJoueur - 1);
+                const multNiv = 1;
+                const multResNiv = 1 + (nivJoueur - 1) * 0.6;
                 const prestigePts = parseInt(mine.prestige_points) || 0;
                 const bonusPrestigeOr = prestigePts * (parseFloat(cfg.bonusOrParPointPrestigePct) || 0.002);
 
-                let multOr = 1.0 + bonusPrestigeOr;
+                let multOr = (1.0 + bonusPrestigeOr) * bonusRd.multOr;
                 if (hasMetallurgiste) multOr += 0.10;
                 if (trombinoscopeComplet) multOr += (cfg.bonusTrombinoscopeCompletPct || 0.15);
 
@@ -561,13 +574,11 @@ async function synchroniserHorlogeServeur() {
                                 moral = Math.min(100, moral + gainMoral);
                                 bonusMarketingRehabTotal += gainMkt;
 
-
                                 parcelles[idx] = {
-
                                     id: idx,
                                     nom: p.nom,
                                     profondeurMetres: prof,
-                                    reserveReelle: Math.floor(Math.random() * 2500) + 900,
+                                    reserveReelle: Math.round((Math.floor(Math.random() * 2500) + 900) * multResNiv),
                                     pureteReelle: +(Math.random() * 7.5 + 2.5).toFixed(1),
                                     estSondee: false,
                                     enCoursForage: false,
@@ -621,6 +632,8 @@ async function synchroniserHorlogeServeur() {
                     const extractionSecteur = (debitChaine + prodManuelle) * multProdChef;
                     if (extractionSecteur > 0) {
                         const roche = Math.min(p.reserveReelle, extractionSecteur);
+                        const partIndustrielle = extractionSecteur > 0 ? (debitChaine / (debitChaine + prodManuelle)) : 0;
+                        rocheLaveeIndustrielle += roche * partIndustrielle;
                         p.reserveReelle = Math.max(0, +(p.reserveReelle - roche).toFixed(1));
                         rocheExtraiteTotale += roche;
                         orProduitTotal += roche * p.pureteReelle * multOr;
@@ -636,8 +649,10 @@ async function synchroniserHorlogeServeur() {
                     + (chefsEquipe * cfg.salaireChefJour)
                     + (cadres.length * cfg.salaireCadreJour)) / 24) * heuresEcoulees;
 
-                const coutCarburantIndexe = coutCarburantHoraire * ratioPrixCarburant;
-                const fraisHeure = +((salairesHoraires + coutCarburantIndexe + coutLoyersHoraire) * multNiv).toFixed(2);
+                const coutCarburantIndexe = coutCarburantHoraire * ratioPrixCarburant * bonusRd.multCarburant;
+                const { coutEuros: coutEauBase } = calculerCoutEauLavage(rocheLaveeIndustrielle, coursEau, cfg);
+                const coutEauHoraire = coutEauBase * bonusRd.multEau;
+                const fraisHeure = +((salairesHoraires + coutCarburantIndexe + coutEauHoraire + coutLoyersHoraire) * multNiv).toFixed(2);
                 const fraisSemaine = +(parseFloat(mine.frais_semaine_accumules || 0) + fraisHeure).toFixed(2);
 
                 const usureMoyenne = fleetRes.rows.length > 0 ? +(sommeUsure / fleetRes.rows.length).toFixed(1) : 0;
@@ -770,6 +785,9 @@ async function synchroniserHorlogeServeur() {
 
             await client.query(`UPDATE market_state SET last_daily_tick = CURRENT_DATE WHERE id = 1`);
         }
+
+        // E. VÉRIFICATION SATURATION MONDIALE & BASCULEMENT COLLECTIF NOUVEAU MONDE
+        await verifierEtBasculerSaisonAuto(client, cfg);
 
         await client.query('COMMIT');
     } catch (err) {

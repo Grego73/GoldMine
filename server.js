@@ -15,6 +15,8 @@ const adminRoutes = require('./routes/adminRoutes');
 const equipmentRoutes = require('./routes/equipmentRoutes');
 const { router: hrRoutes } = require('./routes/hrRoutes');
 const bankRoutes = require('./routes/bankRoutes');
+const consortiumRoutes = require('./routes/consortiumRoutes');
+const researchRoutes = require('./routes/researchRoutes');
 const app = express();
 const PORT = process.env.PORT || 3000;
 let isMaintenance = true;
@@ -89,6 +91,8 @@ app.use('/api/game', gameRoutes);
 app.use('/api/equipment', equipmentRoutes);
 app.use('/api/hr', hrRoutes);
 app.use('/api/bank', bankRoutes);
+app.use('/api/consortium', consortiumRoutes);
+app.use('/api/research', researchRoutes);
 
 async function startServer() {
     try {

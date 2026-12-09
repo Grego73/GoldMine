@@ -41,9 +41,7 @@ function niveauGabarit(gabarit) {
 }
 
 async function getMultNiveau(db, userId, cfg) {
-    const res = await db.query('SELECT COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
-    const niv = res.rows.length > 0 ? Math.max(1, parseInt(res.rows.at(0).niveau) || 1) : 1;
-    return Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, niv - 1);
+    return 1;
 }
 
 async function verifierGrueMaintenance(clientDb, userId, engin) {
@@ -80,9 +78,7 @@ router.get('/', requireAuth, async (req, res) => {
             [userId]
         );
 
-        const mineNivRes = await pool.query('SELECT COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
-        const nivJoueur = mineNivRes.rows.length > 0 ? Math.max(1, parseInt(mineNivRes.rows.at(0).niveau) || 1) : 1;
-        const multNiv = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nivJoueur - 1);
+        const multNiv = 1;
         const myFleetRes = await pool.query(`
             SELECT f.*, COALESCE(c.prix_neuf, 5000) AS prix_neuf
             FROM player_fleet f
@@ -316,7 +312,16 @@ router.post('/bid', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Vous ne pouvez pas acheter votre propre engin.' });
         }
 
-        const mineRes = await client.query('SELECT argent FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const mineRes = await client.query('SELECT argent, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const sellerRes = await client.query('SELECT COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [auc.seller_id]);
+        const nivAcheteur = parseInt(mineRes.rows.at(0).niveau) || 1;
+        const nivVendeur = sellerRes.rows.length > 0 ? (parseInt(sellerRes.rows.at(0).niveau) || 1) : 1;
+        const ecartMax = parseInt(cfg.ecartMaxNiveauOccasion) || 3;
+        if (Math.abs(nivAcheteur - nivVendeur) > ecartMax) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Écart de niveau trop important pour ce matériel d'occasion (Niv. ${nivVendeur} vs votre Niv. ${nivAcheteur}, écart max autorisé : ${ecartMax} niveaux).` });
+        }
+
         const argent = parseFloat(mineRes.rows.at(0).argent);
         const prixActuel = parseFloat(auc.prix_actuel);
 
@@ -521,6 +526,15 @@ router.post('/rent', requireAuth, async (req, res) => {
         if (offre.owner_id === userId) {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Vous ne pouvez pas louer votre propre engin.' });
+        }
+        const nivLocRes = await client.query('SELECT COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
+        const nivPropRes = await client.query('SELECT COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [offre.owner_id]);
+        const nivLoc = nivLocRes.rows.length > 0 ? (parseInt(nivLocRes.rows.at(0).niveau) || 1) : 1;
+        const nivProp = nivPropRes.rows.length > 0 ? (parseInt(nivPropRes.rows.at(0).niveau) || 1) : 1;
+        const ecartMaxLoc = parseInt(cfg.ecartMaxNiveauOccasion) || 3;
+        if (Math.abs(nivLoc - nivProp) > ecartMaxLoc) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Écart de niveau trop important pour louer cet engin (Niv. ${nivProp} vs votre Niv. ${nivLoc}, max ${ecartMaxLoc} niveaux d'écart).` });
         }
         if (argent < (loyersEngages + parseFloat(offre.loyer_jour))) {
             await client.query('ROLLBACK');

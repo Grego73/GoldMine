@@ -75,7 +75,10 @@ async function initDB() {
             );
             ALTER TABLE market_state ADD COLUMN IF NOT EXISTS cours_carburant NUMERIC DEFAULT 1.85;
             ALTER TABLE market_state ADD COLUMN IF NOT EXISTS historique_carburant JSONB DEFAULT '[]';
+            ALTER TABLE market_state ADD COLUMN IF NOT EXISTS cours_eau NUMERIC DEFAULT 2.40;
+            ALTER TABLE market_state ADD COLUMN IF NOT EXISTS historique_eau JSONB DEFAULT '[]';
         `);
+
 
         // 4. Catalogue d'acheteurs (géré en Admin)
         await client.query(`
@@ -297,11 +300,17 @@ async function initDB() {
                 ('multiplicateurNiveauPrix', 1000, 'Multiplicateur des prix et gains par niveau (1000 = +3 zéros)'),
                 ('bonusOrParPointPrestigePct', 0.002, 'Bonus rendement or par point de prestige (0.002 = +0.2%)'),
                 ('tauxConservationNotorietePrestige', 0.25, 'Part de notoriété conservée au changement de niveau (0.25 = 25%)'),
-                ('tonnesRemblaiParMetre', 15, 'Tonnes de remblai à déplacer par mètre de profondeur lors d’une réhabilitation')
+                ('tonnesRemblaiParMetre', 15, 'Tonnes de remblai à déplacer par mètre de profondeur lors d’une réhabilitation'),
+                ('coursEauInitial', 2.40, 'Cours initial de l’eau industrielle (€/m³)'),
+                ('coursEauMin', 1.20, 'Plancher mondial du cours de l’eau (€/m³)'),
+                ('coursEauMax', 5.50, 'Plafond mondial du cours de l’eau (€/m³)'),
+                ('consoEauParTonneLavage', 2.5, 'Consommation d’eau au lavage (m³ par tonne lavée)'),
+                ('multiplicateurSeuilNiveau', 2.5, 'Multiplicateur de trésorerie requise par niveau géologique'),
+                ('profondeurParNiveauMetres', 100, 'Gain de profondeur par niveau géologique jusqu’à 1 000 m (m)'),
+                ('coeffSterilesPar100m', 0.25, 'Surcroît de mort-terrain par tranche de 100 m de profondeur'),
+                ('ecartMaxNiveauOccasion', 3, 'Écart maximal de niveaux autorisé pour revendre/louer entre PDG')
             ON CONFLICT (key) DO NOTHING;
         `);
-
-
 
         // 15. Carnet d'Ordres de Vente d'Or (résolu toutes les 4h au prorata)
         await client.query(`
@@ -322,6 +331,98 @@ async function initDB() {
             ALTER TABLE market_sell_orders ADD COLUMN IF NOT EXISTS quantite_vendue NUMERIC DEFAULT 0;
             ALTER TABLE market_sell_orders ADD COLUMN IF NOT EXISTS montant_net NUMERIC DEFAULT 0;
             ALTER TABLE market_sell_orders ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP DEFAULT NULL;
+        `);
+
+        // 16. Saisons Mondiales & Panthéon (Nouveau Monde à saturation serveur)
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS world_seasons (
+                id SERIAL PRIMARY KEY,
+                season_number INTEGER UNIQUE NOT NULL,
+                region_name VARCHAR(120) NOT NULL,
+                started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                ended_at TIMESTAMP DEFAULT NULL,
+                is_active BOOLEAN DEFAULT TRUE
+            );
+            INSERT INTO world_seasons (season_number, region_name, is_active)
+            VALUES (1, 'Bassin Alluvionnaire & Fosses Primaires', TRUE)
+            ON CONFLICT (season_number) DO NOTHING;
+
+            CREATE TABLE IF NOT EXISTS world_hall_of_fame (
+                id SERIAL PRIMARY KEY,
+                season_number INTEGER NOT NULL,
+                region_name VARCHAR(120) NOT NULL,
+                rank_position INTEGER NOT NULL,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                username VARCHAR(50) NOT NULL,
+                niveau_atteint INTEGER NOT NULL,
+                prestige_points INTEGER NOT NULL,
+                patrimoine_final NUMERIC NOT NULL,
+                recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('niveauSaturationMonde', 10, 'Niveau géologique cible pour considérer un PDG saturé (10 = 1 000 m)'),
+                ('seuilSaturationMondePct', 0.70, 'Part des PDG actifs saturés déclenchant un Nouveau Monde (0.70 = 70%)'),
+                ('minJoueursActifsSaturation', 3, 'Nombre minimum de PDG actifs requis pour déclencher la saturation auto')
+            ON CONFLICT (key) DO NOTHING;
+        `);
+
+        // 17. Consortiums / Alliances entre PDG & Mégaprojets Coopératifs
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS consortiums (
+                id SERIAL PRIMARY KEY,
+                nom VARCHAR(80) UNIQUE NOT NULL,
+                tag VARCHAR(8) UNIQUE NOT NULL,
+                description TEXT DEFAULT '',
+                leader_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                tresorerie NUMERIC DEFAULT 0,
+                prestige_alliance INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS consortium_members (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                consortium_id INTEGER REFERENCES consortiums(id) ON DELETE CASCADE,
+                role VARCHAR(20) DEFAULT 'MEMBRE',
+                contribution_euros NUMERIC DEFAULT 0,
+                contribution_tonnes NUMERIC DEFAULT 0,
+                joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS consortium_projects (
+                id SERIAL PRIMARY KEY,
+                consortium_id INTEGER REFERENCES consortiums(id) ON DELETE CASCADE,
+                titre VARCHAR(120) NOT NULL,
+                profondeur_metres INTEGER DEFAULT 900,
+                objectif_euros NUMERIC NOT NULL,
+                actuel_euros NUMERIC DEFAULT 0,
+                recompense_totale NUMERIC NOT NULL,
+                gain_prestige_alliance INTEGER DEFAULT 250,
+                statut VARCHAR(20) DEFAULT 'EN_COURS',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                completed_at TIMESTAMP DEFAULT NULL
+            );
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('coutCreationConsortium', 50000, 'Coût de création d’un Consortium / Alliance (€)'),
+                ('maxMembresConsortium', 10, 'Nombre maximum de PDG dans un Consortium'),
+                ('bonusRoiMegaprojetPct', 0.35, 'Rendement net d’un mégaprojet de Consortium (0.35 = +35%)')
+            ON CONFLICT (key) DO NOTHING;
+        `);
+
+        // 18. Laboratoire R&D / Technologies Minières
+        await client.query(`
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS research_levels JSONB DEFAULT '{}'::jsonb;
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('coutBaseRecherche', 25000, 'Coût de base Niveau 1 d’une technologie R&D (€)'),
+                ('multCoutRecherche', 2.2, 'Multiplicateur de coût par niveau R&D (Niv. 1 à 5)'),
+                ('bonusRdLavagePct', 0.04, 'Bonus récupération or par niveau R&D Hydrométallurgie (0.04 = +4%)'),
+                ('bonusRdCarburantPct', 0.05, 'Réduction carburant par niveau R&D Motorisation (0.05 = -5%)'),
+                ('bonusRdEauPct', 0.08, 'Réduction consommation eau par niveau R&D Circuit Fermé (0.08 = -8%)'),
+                ('bonusRdUsurePct', 0.06, 'Réduction usure engins par niveau R&D Alliages (0.06 = -6%)'),
+                ('bonusRdForagePct', 0.07, 'Gain vitesse/coût forage par niveau R&D Géophysique (0.07 = -7%)')
+            ON CONFLICT (key) DO NOTHING;
         `);
 
         await client.query('COMMIT');

@@ -3,6 +3,8 @@ const router = express.Router();
 const { pool } = require('../config/db');
 const { getGameConfig, calculerProfondeurSecteur } = require('../config/gameConfig');
 const { synchroniserHorlogeServeur } = require('../utils/gameEngine');
+const { getEtatSaisonMondiale } = require('../utils/worldSeasonEngine');
+const { calculerBonusRecherche } = require('../utils/researchEngine');
 
 function getSessionUserId(req) {
     if (!req.session) return null;
@@ -192,6 +194,7 @@ router.get('/state', requireAuth, async (req, res) => {
                 fraisSemaine: parseFloat(mine.frais_semaine_accumules) || 0,
                 factureEnAttente: parseFloat(mine.facture_en_attente) || 0,
                 detecteurNiveau: parseInt(mine.detecteur_niveau) || 0,
+                researchLevels: (mine.research_levels && typeof mine.research_levels === 'object') ? mine.research_levels : {},
                 niveau: nivActuel,
                 prestigePoints: prestigePts,
                 multNiveau: multNiv,
@@ -202,6 +205,8 @@ router.get('/state', requireAuth, async (req, res) => {
                 historique: mkt.historique_cours,
                 coursCarburant: parseFloat(mkt.cours_carburant) || parseFloat(cfg.coursCarburantInitial) || 1.85,
                 historiqueCarburant: Array.isArray(mkt.historique_carburant) ? mkt.historique_carburant : [],
+                coursEau: parseFloat(mkt.cours_eau) || parseFloat(cfg.coursEauInitial) || 2.40,
+                historiqueEau: Array.isArray(mkt.historique_eau) ? mkt.historique_eau : [],
                 lastMarketTick: mkt.last_market_tick,
                 moyenneMarketingSecteur: +moyMkt.toFixed(1),
                 leaderMarketingSecteur: +maxMkt.toFixed(1),
@@ -209,6 +214,7 @@ router.get('/state', requireAuth, async (req, res) => {
                 etudeDebloquee,
                 clients
             },
+            season: await getEtatSaisonMondiale(pool, cfg),
             logs: logsRes.rows
         });
     } catch (err) {
@@ -351,9 +357,10 @@ router.post('/action', requireAuth, async (req, res) => {
                 }
 
                 const profondeur = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(id);
-                const maxPetit = parseFloat(cfg.profondeurMaxForagePetit) || 20;
-                const maxMoyen = parseFloat(cfg.profondeurMaxForageMoyen) || 40;
-                const maxGeant = parseFloat(cfg.profondeurMaxForageGeant) || 60;
+                const palierProf = (Math.min(10, nivJoueur) - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
+                const maxPetit = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palierProf;
+                const maxMoyen = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palierProf;
+                const maxGeant = Math.min(1000, (parseFloat(cfg.profondeurMaxForageGeant) || 60) + palierProf);
 
                 const foreusesRes = await client.query(
                     `SELECT gabarit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND LOWER(categorie) LIKE '%forage%'
@@ -415,16 +422,17 @@ router.post('/action', requireAuth, async (req, res) => {
                     return res.status(400).json({ error: `Forage déjà en cours sur ${p.nom} (fin dans ${hR}h${String(mR).padStart(2, '0')}).` });
                 }
 
+                const bonusRdForage = calculerBonusRecherche(mine.research_levels, cfg);
                 const hasGeologue = Array.isArray(mine.cadres) && mine.cadres.includes('GEOLOGUE');
                 const coutCarottageBase = hasGeologue ? Math.round(cfg.coutCarottage * 0.7) : cfg.coutCarottage;
-                const coutCarottageReel = Math.round(coutCarottageBase * multNiv);
+                const coutCarottageReel = Math.round(coutCarottageBase * bonusRdForage.multForage * multNiv);
                 if (argent < coutCarottageReel) {
                     await client.query('ROLLBACK');
                     return res.status(400).json({ error: 'Trésorerie insuffisante' });
                 }
 
                 const vitesseForage = Math.max(0.5, parseFloat(cfg.vitesseForageMetresHeure) || 5);
-                let dureeHeures = Math.max(1, Math.ceil(profondeur / vitesseForage));
+                let dureeHeures = Math.max(1, Math.ceil((profondeur / vitesseForage) * bonusRdForage.multForage));
                 if (hasGeologue) dureeHeures = Math.max(1, Math.ceil(dureeHeures * 0.7));
                 const dureeMs = dureeHeures * 3600 * 1000;
 
@@ -465,8 +473,11 @@ router.post('/action', requireAuth, async (req, res) => {
                 argent -= coutOuverture;
                 p.estOuverte = true;
                 p.estDecapee = false;
-                const ratioSteriles = parseFloat(cfg.ratioSterilesDecapage) || 0.15;
-                p.sterilesTotal = Math.max(50, Math.round((parseFloat(p.reserveReelle) || 1000) * ratioSteriles));
+                const profFosse = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(id);
+                const ratioBase = parseFloat(cfg.ratioSterilesDecapage) || 0.15;
+                const coeffProf = parseFloat(cfg.coeffSterilesPar100m) || 0.25;
+                const ratioSterilesReel = ratioBase + (profFosse / 100) * coeffProf;
+                p.sterilesTotal = Math.max(50, Math.round((parseFloat(p.reserveReelle) || 1000) * ratioSterilesReel));
                 p.sterilesRestants = p.sterilesTotal;
 
                 message = `⛏️ Fosse ouverte sur ${p.nom} (-${coutOuverture.toLocaleString()} €) ! Décapage requis : ${p.sterilesTotal} t de terres stériles (Bulldozer + Excavatrice + Camion benne).`;
@@ -950,6 +961,24 @@ router.get('/sales-logs', requireAuth, async (req, res) => {
     } catch (err) {
         console.error('Erreur GET /sales-logs :', err);
         res.status(500).json({ error: 'Erreur chargement historique des ventes' });
+    }
+});
+
+// 8. PANTHÉON DES SAISONS MONDIALES (HALL OF FAME)
+router.get('/hall-of-fame', requireAuth, async (req, res) => {
+    try {
+        const cfg = getGameConfig();
+        const season = await getEtatSaisonMondiale(pool, cfg);
+        const hofRes = await pool.query(`
+            SELECT season_number, region_name, rank_position, username, niveau_atteint, prestige_points, patrimoine_final, recorded_at
+            FROM world_hall_of_fame
+            ORDER BY season_number DESC, rank_position ASC
+            LIMIT 50
+        `);
+        res.json({ season, hallOfFame: hofRes.rows });
+    } catch (err) {
+        console.error('Erreur GET /hall-of-fame :', err);
+        res.status(500).json({ error: 'Erreur chargement Panthéon' });
     }
 });
 

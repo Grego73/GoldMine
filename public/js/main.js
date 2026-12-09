@@ -142,7 +142,13 @@ async function chargerEtatJeu() {
             : [{ label: 'Actuel', cours: parseFloat(market.coursCarburant) || 1.85 }];
         dessinerGraphiqueCours(histCarb, 'chartCoursCarburant', '#38bdf8');
 
+        const histEau = (Array.isArray(market.historiqueEau) && market.historiqueEau.length > 0)
+            ? market.historiqueEau
+            : [{ label: 'Actuel', cours: parseFloat(market.coursEau) || 2.40 }];
+        dessinerGraphiqueCours(histEau, 'chartCoursEau', '#22d3ee');
+
         if (etat.pendingEvent) {
+
             afficherModaleEvenement(etat.pendingEvent);
         }
     } catch (err) {
@@ -155,11 +161,16 @@ function majAffichage(logs = null) {
     const pActive = parcelles.at(etat.parcelleActive) || parcelles.at(0);
     document.getElementById('stat-jour').innerText = etat.jour;
     const nivActuel = Math.max(1, parseInt(etat.niveau) || 1);
+    const rangEnt = nivActuel > 10 ? (nivActuel - 10) : 0;
     const prestigePts = parseInt(etat.prestigePoints) || 0;
-    const multNiv = parseFloat(etat.multNiveau) || 1;
+    const multNiv = 1;
     const bonusPrestigePct = +(prestigePts * (parseFloat(CONFIG.bonusOrParPointPrestigePct) || 0.002) * 100).toFixed(1);
     const elStatNiv = document.getElementById('stat-niveau');
-    if (elStatNiv) elStatNiv.innerText = `Niv. ${nivActuel} • ${prestigePts} pts`;
+    if (elStatNiv) {
+        elStatNiv.innerText = rangEnt > 0
+            ? `Niv. 10 • Ent. ${rangEnt} • ${prestigePts} pts`
+            : `Niv. ${nivActuel}/10 • ${prestigePts} pts`;
+    }
     document.getElementById('stat-argent').innerText = Math.round(etat.argent).toLocaleString() + ' €';
 
     document.getElementById('stat-stock').innerText = Math.round(etat.stockOr).toLocaleString() + ' g';
@@ -176,6 +187,21 @@ function majAffichage(logs = null) {
         const signe = diffCarbPct > 0 ? '+' : '';
         const col = diffCarbPct > 0 ? '#f87171' : (diffCarbPct < 0 ? '#34d399' : '#38bdf8');
         elImpactCarb.innerHTML = `Variation vs base (${carbRef.toFixed(2)} €/L) : <strong style="color:${col};">${signe}${diffCarbPct}%</strong> sur la facture carburant.`;
+    }
+
+    const coursEau = parseFloat(market.coursEau) || parseFloat(CONFIG.coursEauInitial) || 2.40;
+    const eauRef = parseFloat(CONFIG.coursEauInitial) || 2.40;
+    const diffEauPct = Math.round(((coursEau - eauRef) / eauRef) * 100);
+    const elStatEau = document.getElementById('stat-eau');
+    if (elStatEau) elStatEau.innerText = `${coursEau.toFixed(2)} €/m³`;
+    const elBourseEau = document.getElementById('bourse-eau-val');
+    if (elBourseEau) elBourseEau.innerText = `${coursEau.toFixed(2)} €/m³`;
+    const elImpactEau = document.getElementById('bourse-eau-impact');
+    if (elImpactEau) {
+        const signeE = diffEauPct > 0 ? '+' : '';
+        const colE = diffEauPct > 0 ? '#f87171' : (diffEauPct < 0 ? '#34d399' : '#22d3ee');
+        const consoT = parseFloat(CONFIG.consoEauParTonneLavage) || 2.5;
+        elImpactEau.innerHTML = `Variation vs base (${eauRef.toFixed(2)} €/m³) : <strong style="color:${colE};">${signeE}${diffEauPct}%</strong> (${consoT} m³/t lavée).`;
     }
     document.getElementById('stat-mkt').innerText = Math.round(etat.marketingPoints) + ' pts';
 
@@ -349,24 +375,28 @@ function majAffichage(logs = null) {
     if (elFacture) elFacture.innerText = `${Math.round(etat.factureEnAttente || 0).toLocaleString()} €`;
     if (btnFacture) btnFacture.style.display = (etat.factureEnAttente || 0) > 0 ? 'inline-block' : 'none';
 
+    const profMaxActuelle = Math.min(1000, nivActuel * 100);
     const elPresNiv = document.getElementById('prestige-niv-label');
-    if (elPresNiv) elPresNiv.innerText = `Niveau ${nivActuel} (Échelle x${multNiv.toLocaleString()})`;
+    if (elPresNiv) {
+        elPresNiv.innerText = rangEnt > 0
+            ? `Niveau 10 (1 000 m) • Rang Entreprise ${rangEnt}`
+            : `Niveau ${nivActuel}/10 (Fosses jusqu'à ${profMaxActuelle} m)`;
+    }
     const elPresBadge = document.getElementById('prestige-bonus-badge');
     if (elPresBadge) elPresBadge.innerText = `${prestigePts} pt(s) (+${bonusPrestigePct}% Or)`;
 
-    const seuilPrestige = parseFloat(CONFIG.seuilPrestigeActuel) || (10000000 * multNiv);
-    const tauxConsMkt = parseFloat(CONFIG.tauxConservationNotorietePrestige) || 0.25;
-    const mktApres = +(10 + Math.max(0, (parseFloat(etat.marketingPoints) || 10) - 10) * tauxConsMkt).toFixed(1);
+    const seuilPrestige = parseFloat(CONFIG.seuilPrestigeActuel) || 10000000;
+    const prochainLibelle = (nivActuel + 1) > 10 ? `Rang Entreprise ${(nivActuel + 1) - 10}` : `Niveau ${nivActuel + 1}/10 (${Math.min(1000, (nivActuel + 1) * 100)} m)`;
     const elPresDesc = document.getElementById('prestige-desc');
     if (elPresDesc) {
-        elPresDesc.innerHTML = `Objectif pour <strong>Niveau ${nivActuel + 1}</strong> : <strong>${Math.round(seuilPrestige).toLocaleString()} €</strong> en trésorerie.<br>Gain : <strong>+100 pts Prestige</strong> (+bonus surplus), échelle financière <strong>x${(parseFloat(CONFIG.multiplicateurNiveauPrix) || 1000).toLocaleString()}</strong> et notoriété ajustée à <strong>${mktApres} pts</strong>.`;
+        elPresDesc.innerHTML = `Objectif pour <strong>${prochainLibelle}</strong> : <strong>${Math.round(seuilPrestige).toLocaleString()} €</strong> en trésorerie.<br>Vous conservez <strong>100% de votre flotte, votre équipe et votre capital</strong>, débloquez des gisements plus profonds et gagnez <strong>+100 pts Prestige</strong>.`;
     }
     const btnPres = document.getElementById('btn-changer-niveau');
     if (btnPres) {
         const peutChanger = (parseFloat(etat.argent) || 0) >= seuilPrestige;
         btnPres.disabled = !peutChanger;
         btnPres.innerText = peutChanger
-            ? `🚀 Passer au Niveau ${nivActuel + 1} (+100 pts Prestige)`
+            ? `🚀 Passer au ${prochainLibelle} (+100 pts Prestige)`
             : `🔒 Requis : ${Math.round(seuilPrestige).toLocaleString()} €`;
     }
 
@@ -445,7 +475,21 @@ function rendreDetailFrais() {
         }
     }
 
-    const totalJour = totalSalairesJ + carburantJ + loyersJ;
+    let debitLavageTotalTh = 0;
+    if (Array.isArray(parcelles)) {
+        parcelles.forEach((sec, sIdx) => {
+            const estOuv = sec.estSondee && !sec.enCoursRehab && (sec.estOuverte !== undefined ? sec.estOuverte : (sIdx === 0 || sec.id === etat.parcelleActive)) && (parseFloat(sec.reserveReelle) || 0) > 0;
+            if (estOuv) {
+                const stS = calculerStatsSecteur(sIdx);
+                if (!stS.estEnDecapage) debitLavageTotalTh += stS.debitChaine;
+            }
+        });
+    }
+    const consoEauT = parseFloat(CONFIG.consoEauParTonneLavage) || 2.5;
+    const coursEauAct = parseFloat(market.coursEau) || parseFloat(CONFIG.coursEauInitial) || 2.40;
+    const eauJ = debitLavageTotalTh * 24 * consoEauT * coursEauAct;
+
+    const totalJour = totalSalairesJ + carburantJ + eauJ + loyersJ;
     const totalHeure = totalJour / 24;
 
     box.innerHTML = `
@@ -457,6 +501,7 @@ function rendreDetailFrais() {
             <span>👷 Chefs d'équipe (${chefsEquipe}) :</span><strong>${Math.round(salChefsJ).toLocaleString()} €/j (${(salChefsJ / 24).toFixed(2)} €/h)</strong>
             <span>🏛️ Directeurs / Cadres (${cadres.length}) :</span><strong>${Math.round(salCadresJ).toLocaleString()} €/j (${(salCadresJ / 24).toFixed(2)} €/h)</strong>
             <span>⛽ Carburant engins actifs :</span><strong>${Math.round(carburantJ).toLocaleString()} €/j (${(carburantJ / 24).toFixed(2)} €/h)</strong>
+            <span>💧 Eau industrielle (Lavage) :</span><strong>${Math.round(eauJ).toLocaleString()} €/j (${(eauJ / 24).toFixed(2)} €/h)</strong>
             <span>🤝 Loyers locations :</span><strong>${Math.round(loyersJ).toLocaleString()} €/j (${(loyersJ / 24).toFixed(2)} €/h)</strong>
         </div>
         <div style="margin-top:8px; padding-top:6px; border-top:1px solid #44403c; display:flex; justify-content:space-between; color:#fbbf24;">
@@ -644,8 +689,9 @@ function dessinerCarte() {
         div.className = 'pit-tile' + (p.id === etat.parcelleActive ? ' active' : '');
 
         const prof = parseInt(p.profondeurMetres) || Math.min(60, 10 + Math.round((i * 50) / 11));
-        const maxP = parseFloat(CONFIG.profondeurMaxForagePetit) || 20;
-        const maxM = parseFloat(CONFIG.profondeurMaxForageMoyen) || 40;
+        const palierProfCard = (Math.min(10, Math.max(1, parseInt(etat.niveau) || 1)) - 1) * (parseFloat(CONFIG.profondeurParNiveauMetres) || 100);
+        const maxP = (parseFloat(CONFIG.profondeurMaxForagePetit) || 20) + palierProfCard;
+        const maxM = (parseFloat(CONFIG.profondeurMaxForageMoyen) || 40) + palierProfCard;
         const badgeForeuse = prof <= maxP ? 'Foreuse Petit' : prof <= maxM ? 'Foreuse Moyen' : 'Foreuse Géant';
 
         if (p.estSondee) {
@@ -888,7 +934,7 @@ function dessinerCarte() {
                 for (const f of fleetAll) {
                     if ((f.categorie || '').toLowerCase().includes('forag')) {
                         const g = (f.gabarit || 'Petit').toLowerCase();
-                        if (g.includes('g')) capMax = Math.max(capMax, parseFloat(CONFIG.profondeurMaxForageGeant) || 60);
+                        if (g.includes('g')) capMax = Math.max(capMax, Math.min(1000, (parseFloat(CONFIG.profondeurMaxForageGeant) || 60) + palierProfCard));
                         else if (g === 'moyen') capMax = Math.max(capMax, maxM);
                         else capMax = Math.max(capMax, maxP);
                     }
@@ -1101,30 +1147,69 @@ function changerOnglet(nomOnglet, elMenu) {
     if (nomOnglet === 'marche') chargerHistoriqueVentes();
 }
 
-
 function confirmerChangementNiveau() {
     const nivActuel = Math.max(1, parseInt(etat.niveau) || 1);
-    const multStep = parseFloat(CONFIG.multiplicateurNiveauPrix) || 1000;
-    if (!confirm(`🏆 EXPANSION MONDIALE — PASSAGE AU NIVEAU ${nivActuel + 1}\n\n• Vous gagnez au moins +100 Points de Prestige (bonus permanent sur toute votre production d'or).\n• Vous repartez sur un nouveau continent vierge avec une échelle financière multipliée par ${multStep.toLocaleString()} (+3 zéros).\n• Votre notoriété actuelle est recalibrée pour ce nouveau marché.\n\nConfirmer le passage au Niveau ${nivActuel + 1} ?`)) return;
+    const prochain = nivActuel + 1;
+    const lib = prochain > 10 ? `Rang Entreprise ${prochain - 10}` : `Niveau Géologique ${prochain}/10 (fosses jusqu'à ${Math.min(1000, prochain * 100)} m)`;
+    if (!confirm(`🏆 EXPANSION — PASSAGE AU ${lib.toUpperCase()}\n\n• Vous conservez 100% de votre flotte d'engins, votre personnel, vos cadres et votre capital.\n• Vous débloquez des gisements plus profonds et plus vastes (jusqu'à 1 000 m).\n• Vous gagnez au moins +100 Points de Prestige (bonus permanent sur votre production d'or).\n\nConfirmer le passage au ${lib} ?`)) return;
     actionMine('changer_niveau');
 }
 
 async function chargerClassement() {
     const res = await fetch('/api/game/ranking');
-    if (!res.ok) return;
-    const joueurs = await res.json();
-    document.getElementById('ranking-list').innerHTML = joueurs.map((j, idx) => `
-        <tr>
-            <td><strong>#${idx + 1}</strong></td>
-            <td>${j.username}</td>
-            <td><span class="ui purple mini label">Niv. ${j.niveau || 1}</span> <strong>${j.prestige_points || 0} pts</strong></td>
-            <td>J${j.jour}</td>
-            <td class="money-text">${Math.round(j.argent).toLocaleString()} €</td>
-            <td class="gold-text">${Math.round(j.stock_or).toLocaleString()} g</td>
-            <td>${j.foreuses}</td>
-            <td>${Math.round(j.marketing_points || 10)} pts</td>
-        </tr>
-    `).join('');
+    if (res.ok) {
+        const joueurs = await res.json();
+        document.getElementById('ranking-list').innerHTML = joueurs.map((j, idx) => `
+            <tr>
+                <td><strong>#${idx + 1}</strong></td>
+                <td>${j.username}</td>
+                <td><span class="ui purple mini label">${(j.niveau || 1) > 10 ? `Niv. 10 • Ent. ${(j.niveau || 1) - 10}` : `Niv. ${j.niveau || 1}/10`}</span> <strong>${j.prestige_points || 0} pts</strong></td>
+                <td>J${j.jour}</td>
+                <td class="money-text">${Math.round(j.argent).toLocaleString()} €</td>
+                <td class="gold-text">${Math.round(j.stock_or).toLocaleString()} g</td>
+                <td>${j.foreuses}</td>
+                <td>${Math.round(j.marketing_points || 10)} pts</td>
+            </tr>
+        `).join('');
+    }
+
+    const resHof = await fetch('/api/game/hall-of-fame');
+    if (resHof.ok) {
+        const dataHof = await resHof.json();
+        const s = dataHof.season;
+        const elSeason = document.getElementById('world-season-status');
+        if (elSeason && s) {
+            const pctActuel = Math.round((s.ratioSature || 0) * 100);
+            const pctSeuil = Math.round((s.seuilPct || 0.7) * 100);
+            elSeason.innerHTML = `
+                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                    <span><strong>Saison ${s.seasonNumber}</strong> — <span style="color:#fbbf24;">${s.regionName}</span></span>
+                    <span>Saturation mondiale : <strong style="color:#38bdf8;">${s.totalSatures} / ${s.totalActifs} PDG</strong> au Niv. ${s.niveauCible}+ (<strong>${pctActuel}%</strong> / seuil ${pctSeuil}%)</span>
+                </div>
+                <div style="background:#292524; height:8px; border-radius:4px; overflow:hidden;">
+                    <div style="background:#38bdf8; width:${Math.min(100, pctActuel)}%; height:100%;"></div>
+                </div>
+                <small style="color:#a8a29e; display:block; margin-top:6px;">Lorsque ${pctSeuil}% des PDG actifs (min. ${s.minActifs}) atteignent les fosses de 1 000 m (Niv. ${s.niveauCible}), les champions entrent au Panthéon et un Nouveau Monde démarre pour tous.</small>
+            `;
+        }
+
+        const tbodyHof = document.getElementById('hall-of-fame-list');
+        if (tbodyHof) {
+            const rows = dataHof.hallOfFame || [];
+            tbodyHof.innerHTML = rows.length === 0
+                ? '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">La Saison 1 est toujours en cours — aucun champion archivé pour le moment.</td></tr>'
+                : rows.map(r => `
+                    <tr>
+                        <td><strong>Saison ${r.season_number}</strong><br><small style="color:#a8a29e;">${r.region_name}</small></td>
+                        <td><strong>#${r.rank_position}</strong></td>
+                        <td><strong>${r.username}</strong></td>
+                        <td><span class="ui purple mini label">Niv. ${r.niveau_atteint}</span></td>
+                        <td>${r.prestige_points} pts</td>
+                        <td class="money-text">${Math.round(r.patrimoine_final).toLocaleString()} €</td>
+                    </tr>
+                `).join('');
+        }
+    }
 }
 
 
