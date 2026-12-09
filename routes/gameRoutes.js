@@ -154,28 +154,16 @@ router.get('/state', requireAuth, async (req, res) => {
             [req.session.userId]
         );
 
-        const nivActuel = Math.max(1, parseInt(mine.niveau) || 1);
-        const multNiv = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nivActuel - 1);
+                const nivActuel = Math.max(1, parseInt(mine.niveau) || 1);
+        const multNiv = 1; // Économie réaliste stable : la difficulté évolue par la profondeur (10m -> 1000m) et le mort-terrain
         const prestigePts = parseInt(mine.prestige_points) || 0;
+        const coeffPalierSeuil = Math.pow(parseFloat(cfg.multiplicateurSeuilNiveau) || 2.5, nivActuel - 1);
 
         const cfgNiveau = {
             ...cfg,
-            coutMineur: Math.round((parseFloat(cfg.coutMineur) || 800) * multNiv),
-            salaireMineurJour: Math.round((parseFloat(cfg.salaireMineurJour) || 120) * multNiv),
-            salaireConducteurJour: Math.round((parseFloat(cfg.salaireConducteurJour) || 160) * multNiv),
-            salaireMecanoJour: Math.round((parseFloat(cfg.salaireMecanoJour) || 210) * multNiv),
-            salaireChefJour: Math.round((parseFloat(cfg.salaireChefJour) || 320) * multNiv),
-            salaireCadreJour: Math.round((parseFloat(cfg.salaireCadreJour) || 550) * multNiv),
-            coutCarottage: Math.round((parseFloat(cfg.coutCarottage) || 400) * multNiv),
-            coutPrime: Math.round((parseFloat(cfg.coutPrime) || 500) * multNiv),
-            coutUniteMarketing: Math.round((parseFloat(cfg.coutUniteMarketing) || 2000) * multNiv),
-            coutDetecteur1: Math.round((parseFloat(cfg.coutDetecteur1) || 1500) * multNiv),
-            coutDetecteur2: Math.round((parseFloat(cfg.coutDetecteur2) || 4500) * multNiv),
-            coutDetecteur3: Math.round((parseFloat(cfg.coutDetecteur3) || 12000) * multNiv),
-            coutRehabilitationBase: Math.round((parseFloat(cfg.coutRehabilitationBase) || 3500) * multNiv),
-            coutRehabilitationParMetre: Math.round((parseFloat(cfg.coutRehabilitationParMetre) || 150) * multNiv),
-            seuilPrestigeActuel: (parseFloat(cfg.seuilPrestigePatrimoine) || 10000000) * multNiv
+            seuilPrestigeActuel: Math.round((parseFloat(cfg.seuilPrestigePatrimoine) || 10000000) * coeffPalierSeuil)
         };
+
 
         res.json({
             user: userRes.rows.at(0),
@@ -250,7 +238,7 @@ router.post('/action', requireAuth, async (req, res) => {
         let cadence = parseFloat(mine.cadence);
         let marketingPoints = parseFloat(mine.marketing_points);
         const nivJoueur = Math.max(1, parseInt(mine.niveau) || 1);
-        const multNiv = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nivJoueur - 1);
+        const multNiv = 1;
         const prestigePtsActuels = parseInt(mine.prestige_points) || 0;
         let parcelleActive = mine.parcelle_active;
         let parcelles = mine.parcelles;
@@ -605,65 +593,52 @@ router.post('/action', requireAuth, async (req, res) => {
             message = `🧾 Facture hebdomadaire réglée (-${Math.round(factureAttente).toLocaleString()} €).`;
             factureAttente = 0;
         } else if (type === 'changer_niveau') {
-            const seuilRequis = (parseFloat(cfg.seuilPrestigePatrimoine) || 10000000) * multNiv;
+            const coeffPalier = Math.pow(parseFloat(cfg.multiplicateurSeuilNiveau) || 2.5, nivJoueur - 1);
+            const seuilRequis = Math.round((parseFloat(cfg.seuilPrestigePatrimoine) || 10000000) * coeffPalier);
             if (argent < seuilRequis) {
                 await client.query('ROLLBACK');
-                return res.status(400).json({ error: `Trésorerie insuffisante pour passer au Niveau ${nivJoueur + 1} (${Math.round(seuilRequis).toLocaleString()} € requis).` });
+                return res.status(400).json({ error: `Trésorerie insuffisante pour passer au Niveau ${nivJoueur + 1} (${seuilRequis.toLocaleString()} € requis).` });
             }
 
             const ratioSurplus = Math.max(0, (argent - seuilRequis) / seuilRequis);
             const gainPrestige = 100 + Math.floor(ratioSurplus * 50);
             const nouveauxPrestigePts = prestigePtsActuels + gainPrestige;
             const nouveauNiv = nivJoueur + 1;
-            const nouveauMult = Math.pow(parseFloat(cfg.multiplicateurNiveauPrix) || 1000, nouveauNiv - 1);
+            const nivGeo = Math.min(10, nouveauNiv);
+            const rangEntreprise = nouveauNiv > 10 ? (nouveauNiv - 10) : 0;
 
-            const tauxConsMkt = parseFloat(cfg.tauxConservationNotorietePrestige) || 0.25;
-            const nouvelleNotoriete = +(10 + Math.max(0, marketingPoints - 10) * tauxConsMkt).toFixed(1);
-            const nouvelleTresorerie = Math.round((parseFloat(cfg.argentDepart) || 10000) * nouveauMult);
-
-            const nouvellesParcelles = new Array(12).fill(null).map((_, idx) => {
-                const prof = calculerProfondeurSecteur(idx);
-                return {
-                    id: idx,
-                    nom: `Secteur ${String.fromCharCode(65 + idx)}`,
-                    profondeurMetres: prof,
-                    reserveReelle: idx === 0 ? 1500 : (Math.floor(Math.random() * 2500) + 900),
-                    pureteReelle: idx === 0 ? 5.0 : +(Math.random() * 7.5 + 2.5).toFixed(1),
-                    estSondee: idx === 0,
-                    enCoursForage: false,
-                    forageFinAt: null,
-                    forageTotalMs: null,
-                    estOuverte: idx === 0,
-                    estDecapee: idx === 0,
-                    sterilesTotal: 0,
-                    sterilesRestants: 0,
-                    estimationPurete: idx === 0 ? 5.0 : null,
-                    estimationReserve: idx === 0 ? 1500 : null
-                };
+            // Approfondissement géologique réaliste jusqu'à 1 000 m (Niv. 1 à 10), sans effacer la flotte ni l'équipe
+            const parcellesApprofondies = (parcelles || []).map((p, idx) => {
+                const profActuelle = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(idx);
+                const profCible = Math.min(1000, profActuelle + (nivGeo <= 10 ? 100 : 0));
+                if (!p.estSondee && !p.enCoursForage) {
+                    const multRes = 1 + (nouveauNiv - 1) * 0.6;
+                    return {
+                        ...p,
+                        profondeurMetres: profCible,
+                        reserveReelle: Math.round((Math.floor(Math.random() * 2500) + 900) * multRes)
+                    };
+                }
+                return { ...p, profondeurMetres: profCible };
             });
 
-            await client.query('DELETE FROM market_sell_orders WHERE user_id = $1', [userId]);
-            await client.query('DELETE FROM active_rentals WHERE renter_id = $1', [userId]);
-            await client.query('DELETE FROM player_fleet WHERE owner_id = $1', [userId]);
-
             await client.query(
-                `UPDATE mines SET niveau = $1, prestige_points = $2, argent = $3, stock_or = 0,
-                 mineurs = 5, foreuses = 0, conducteurs = 0, mecaniciens = 0, chefs_equipe = 0,
-                 cadres = '[]'::jsonb, moral = 80, usure = 0, cadence = 1, marketing_points = $4,
-                 parcelle_active = 0, parcelles = $5, pending_event = NULL, pieces_detachees = 0,
-                 pieces_stock = '{}'::jsonb, frais_semaine_accumules = 0, facture_en_attente = 0,
-                 detecteur_niveau = 0, updated_at = NOW()
-                 WHERE user_id = $6`,
-                [nouveauNiv, nouveauxPrestigePts, nouvelleTresorerie, nouvelleNotoriete, JSON.stringify(nouvellesParcelles), userId]
+                `UPDATE mines SET niveau = $1, prestige_points = $2, parcelles = $3, updated_at = NOW()
+                 WHERE user_id = $4`,
+                [nouveauNiv, nouveauxPrestigePts, JSON.stringify(parcellesApprofondies), userId]
             );
+
+            const libellePalier = rangEntreprise > 0
+                ? `Niveau 10 (1 000 m) — Rang Entreprise ${rangEntreprise}`
+                : `Niveau Géologique ${nouveauNiv}/10 (fosses jusqu'à ${Math.min(1000, nouveauNiv * 100)} m)`;
 
             await client.query(
                 `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
-                [userId, username, `🏆 PRESTIGE NIVEAU ${nouveauNiv} ! +${gainPrestige} pts de Prestige (Total : ${nouveauxPrestigePts} pts) | Notoriété recalibrée à ${nouvelleNotoriete} pts | Échelle financière x${nouveauMult.toLocaleString()}.`]
+                [userId, username, `🏆 EXPANSION : ${libellePalier} ! +${gainPrestige} pts Prestige (Total : ${nouveauxPrestigePts} pts) — Flotte et personnel conservés.`]
             );
 
             await client.query('COMMIT');
-            return res.json({ success: true, message: `🏆 Félicitations ! Passage au Niveau ${nouveauNiv} (+${gainPrestige} pts Prestige) !` });
+            return res.json({ success: true, message: `🏆 Félicitations ! Passage au ${libellePalier} (+${gainPrestige} pts Prestige) !` });
         } else {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Action inconnue' });
