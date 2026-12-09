@@ -1241,6 +1241,16 @@ function changerOnglet(nomOnglet, elMenu) {
     }
 }
 
+function afficherSousOngletClients(subId, btnEl) {
+    document.querySelectorAll('.clients-subtab').forEach(el => el.style.display = 'none');
+    const cible = document.getElementById(subId);
+    if (cible) cible.style.display = 'block';
+    document.querySelectorAll('.clients-subnav-btn').forEach(b => b.classList.remove('yellow'));
+    if (btnEl) btnEl.classList.add('yellow');
+    if (subId === 'sub-clients-encours') dessinerOffresEnAttente();
+    if (subId === 'sub-clients-historique') chargerHistoriqueVentes('CLIENTS', window._salesHistPage.CLIENTS || 1);
+}
+
 function afficherSousOngletVentes(subId, btnEl) {
     document.querySelectorAll('.sales-subtab').forEach(el => el.style.display = 'none');
     const cible = document.getElementById(subId);

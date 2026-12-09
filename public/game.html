@@ -327,22 +327,35 @@
             <button class="ui small button sales-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletVentes('sub-vente-promoteur', this)">🏛️ Promoteur Express</button>
         </div>
 
-        <!-- SOUS-ONGLET 1 : CLIENTS INTERNATIONAUX -->
+        <!-- SOUS-ONGLET 1 : CLIENTS INTERNATIONAUX (3 SOUS-PAGES) -->
         <div id="sub-vente-clients" class="sales-subtab">
-            <div class="ui segment mine-card">
-                <h3 class="ui dividing header mine-header">🤝 Acheteurs Internationaux (Clôture toutes les 4h)</h3>
-                <div style="margin-bottom:14px;">
-                    <label>Marge de négociation demandée : <strong id="negoc-marge-label" style="color:#fbbf24;">0%</strong></label>
-                    <input type="range" id="negoc-marge" min="-15" max="15" value="0" oninput="majSliderMarge()" style="width:100%;">
+            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:14px; background:#141210; padding:6px; border-radius:6px; border:1px solid #44403c;">
+                <button class="ui mini yellow button clients-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClients('sub-clients-liste', this)">🤝 Les Clients</button>
+                <button class="ui mini button clients-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClients('sub-clients-encours', this)">⏳ Offres en cours</button>
+                <button class="ui mini button clients-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClients('sub-clients-historique', this)">📜 Historique</button>
+            </div>
+
+            <!-- PAGE 1 : LES CLIENTS -->
+            <div id="sub-clients-liste" class="clients-subtab">
+                <div class="ui segment mine-card">
+                    <h3 class="ui dividing header mine-header">🤝 Acheteurs Internationaux (Clôture toutes les 4h)</h3>
+                    <div style="margin-bottom:14px;">
+                        <label>Marge de négociation demandée : <strong id="negoc-marge-label" style="color:#fbbf24;">0%</strong></label>
+                        <input type="range" id="negoc-marge" min="-15" max="15" value="0" oninput="majSliderMarge()" style="width:100%;">
+                    </div>
+                    <table class="ui table">
+                        <thead>
+                            <tr><th>Client</th><th>Type</th><th>Secteur</th><th>Demande</th><th>Base</th><th>Votre Offre</th><th>Étude Marché</th><th>Vente</th></tr>
+                        </thead>
+                        <tbody id="clients-list"></tbody>
+                    </table>
                 </div>
-                <table class="ui table">
-                    <thead>
-                        <tr><th>Client</th><th>Type</th><th>Secteur</th><th>Demande</th><th>Base</th><th>Votre Offre</th><th>Étude Marché</th><th>Vente</th></tr>
-                    </thead>
-                    <tbody id="clients-list"></tbody>
-                </table>
-                <div style="margin-top:16px; padding-top:12px; border-top:1px solid #44403c;">
-                    <h4 style="color:#fbbf24; margin-bottom:8px;">📋 Mes Offres de Vente en Attente (Clôture & Répartition au prorata toutes les 4h)</h4>
+            </div>
+
+            <!-- PAGE 2 : OFFRES EN COURS -->
+            <div id="sub-clients-encours" class="clients-subtab" style="display:none;">
+                <div class="ui segment mine-card">
+                    <h3 class="ui dividing header mine-header">⏳ Mes Offres de Vente en Cours (Clôture & Prorata 4h)</h3>
                     <table class="ui table">
                         <thead>
                             <tr>
@@ -356,9 +369,13 @@
                         <tbody id="pending-orders-list"></tbody>
                     </table>
                 </div>
-                <div style="margin-top:18px; padding-top:12px; border-top:1px solid #44403c;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-                        <h4 style="color:#fbbf24; margin:0;">📜 Historique Clients Internationaux (30 par page)</h4>
+            </div>
+
+            <!-- PAGE 3 : HISTORIQUE -->
+            <div id="sub-clients-historique" class="clients-subtab" style="display:none;">
+                <div class="ui segment mine-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; border-bottom:1px solid #44403c; padding-bottom:8px;">
+                        <h3 class="ui header mine-header" style="margin:0;">📜 Historique Clients Internationaux (30 par page)</h3>
                         <div style="display:flex; align-items:center; gap:6px;">
                             <button id="btn-hist-prev-CLIENTS" class="ui mini button" onclick="chargerHistoriqueVentes('CLIENTS', (window._salesHistPage.CLIENTS || 1) - 1)">◀ Précédent</button>
                             <span id="sales-hist-page-info-CLIENTS" style="font-size:0.88em; color:#d6d3d1;">Page 1 / 1</span>
