@@ -94,6 +94,15 @@ app.use('/api/bank', bankRoutes);
 app.use('/api/consortium', consortiumRoutes);
 app.use('/api/research', researchRoutes);
 
+app.get('/api/health', async (req, res) => {
+    try {
+        await synchroniserHorlogeServeur();
+        res.json({ status: 'ok', timestamp: new Date().toISOString() });
+    } catch (err) {
+        res.status(500).json({ status: 'error', error: err.message });
+    }
+});
+
 async function startServer() {
     try {
         await initDB();

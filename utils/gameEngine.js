@@ -377,7 +377,8 @@ async function executerSynchronisationHorloge() {
         const heuresCycle = parseInt(cfg.cycleMarcheHeures, 10) || 4;
         const maintenantMs = Date.now();
         const ancreCycleActuelMs = getAncreCycleParisMs(heuresCycle);
-        const baseTickMarche = new Date(mkt.last_market_tick || 0).getTime();
+        const rawBaseTick = new Date(mkt.last_market_tick || 0).getTime();
+        const baseTickMarche = rawBaseTick > (maintenantMs + 60000) ? 0 : rawBaseTick;
 
         const resCountClients = await client.query('SELECT COUNT(*) FROM market_clients');
         const resExpiredClients = await client.query('SELECT COUNT(*) FROM market_clients WHERE expires_at <= NOW()');
