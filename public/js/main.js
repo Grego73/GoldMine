@@ -1241,8 +1241,30 @@ function afficherSousOngletVentes(subId, btnEl) {
     document.querySelectorAll('.sales-subnav-btn').forEach(b => b.classList.remove('yellow'));
     if (btnEl) btnEl.classList.add('yellow');
     if (subId === 'sub-vente-clients') chargerHistoriqueVentes(window._salesHistPage || 1);
-    if (subId === 'sub-vente-pdg') chargerMarcheOrPdg();
-    if (subId === 'sub-vente-promoteur') majApercuPromoteur();
+    if (subId === 'sub-vente-pdg') {
+        const elPrix = document.getElementById('gold-market-prix');
+        if (elPrix && !elPrix.dataset.edited) {
+            elPrix.value = (parseFloat(market.coursOr) || parseFloat(CONFIG.coursOrInitial) || 60).toFixed(2);
+        }
+        majApercuLotOrPdg();
+        chargerMarcheOrPdg();
+    }
+    if (subId === 'sub-vente-promoteur') {
+        majApercuPromoteur();
+        const coursPromActuel = +((parseFloat(market.coursOr) || 60) * (parseFloat(market.tauxPromoteur) || 0.82)).toFixed(2);
+        const histProm = (Array.isArray(market.historiquePromoteur) && market.historiquePromoteur.length > 0)
+            ? market.historiquePromoteur
+            : [{ label: 'Actuel', cours: coursPromActuel }];
+        dessinerGraphiqueCours(histProm, 'chartCoursPromoteur', '#34d399');
+    }
+}
+
+function majApercuLotOrPdg() {
+    const qte = Math.max(0, Math.floor(parseFloat(document.getElementById('gold-market-qte')?.value) || 0));
+    const prixGr = Math.max(0, parseFloat(document.getElementById('gold-market-prix')?.value) || 0);
+    const total = Math.round(qte * prixGr);
+    const elApercu = document.getElementById('gold-market-total-apercu');
+    if (elApercu) elApercu.innerText = `${total.toLocaleString()} €`;
 }
 
 function majApercuPromoteur() {
@@ -1768,13 +1790,13 @@ async function chargerMarcheOrPdg() {
 async function publierLotOrPdg() {
     const modeVente = document.getElementById('gold-market-mode').value;
     const quantiteGrammes = parseFloat(document.getElementById('gold-market-qte').value);
-    const prixTotal = parseFloat(document.getElementById('gold-market-prix').value);
+    const prixParGramme = parseFloat(document.getElementById('gold-market-prix').value);
     const dureeHeures = parseInt(document.getElementById('gold-market-duree').value);
 
     const res = await fetch('/api/game/gold-market/list', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ modeVente, quantiteGrammes, prixTotal, dureeHeures })
+        body: JSON.stringify({ modeVente, quantiteGrammes, prixParGramme, dureeHeures })
     });
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);

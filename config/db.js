@@ -440,6 +440,7 @@ async function initDB() {
             );
 
             ALTER TABLE market_state ADD COLUMN IF NOT EXISTS taux_promoteur_actuel NUMERIC DEFAULT 0.82;
+            ALTER TABLE market_state ADD COLUMN IF NOT EXISTS historique_promoteur JSONB DEFAULT '[]';
 
             INSERT INTO game_settings (key, value, label) VALUES
                 ('promoteurRachatMinPct', 0.70, 'Taux minimum de rachat immédiat du Promoteur (0.70 = 70% du cours)'),

@@ -214,6 +214,7 @@ router.get('/state', requireAuth, async (req, res) => {
                 coursEau: parseFloat(mkt.cours_eau) || parseFloat(cfg.coursEauInitial) || 2.40,
                 historiqueEau: Array.isArray(mkt.historique_eau) ? mkt.historique_eau : [],
                 tauxPromoteur: parseFloat(mkt.taux_promoteur_actuel) || 0.82,
+                historiquePromoteur: Array.isArray(mkt.historique_promoteur) ? mkt.historique_promoteur : [],
                 lastMarketTick: mkt.last_market_tick,
                 moyenneMarketingSecteur: +moyMkt.toFixed(1),
                 leaderMarketingSecteur: +maxMkt.toFixed(1),
@@ -1084,19 +1085,20 @@ router.get('/gold-market', requireAuth, async (req, res) => {
 });
 
 router.post('/gold-market/list', requireAuth, async (req, res) => {
-    const { modeVente, quantiteGrammes, prixTotal, dureeHeures } = req.body;
+    const { modeVente, quantiteGrammes, prixParGramme, prixTotal, dureeHeures } = req.body;
     const cfg = getGameConfig();
     const userId = req.session.userId;
 
     const mode = modeVente === 'ENCHERE' ? 'ENCHERE' : 'VENTE_DIRECTE';
     const qte = Math.floor(parseFloat(quantiteGrammes) || 0);
-    const prix = +(parseFloat(prixTotal) || 0).toFixed(2);
+    const prixGr = +(parseFloat(prixParGramme) || 0).toFixed(2);
+    const prix = prixGr > 0 ? +(qte * prixGr).toFixed(2) : +(parseFloat(prixTotal) || 0).toFixed(2);
     const dureeMax = parseInt(cfg.dureeMaxEnchereHeures) || 168;
     const dureeDef = parseInt(cfg.dureeEnchereDefautHeures) || 4;
     const dureeH = Math.max(1, Math.min(dureeMax, parseInt(dureeHeures) || dureeDef));
 
     if (qte < 1) return res.status(400).json({ error: 'Quantité minimale : 1 g d’or.' });
-    if (prix < 1) return res.status(400).json({ error: 'Prix du lot invalide.' });
+    if (prix < 1) return res.status(400).json({ error: 'Prix au gramme invalide.' });
 
     const client = await pool.connect();
     try {
