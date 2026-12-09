@@ -94,8 +94,8 @@ router.delete('/users/:id', requireAdmin, async (req, res) => {
         }
 
         await client.query('DELETE FROM market_sell_orders WHERE user_id = $1', [uid]);
-        await client.query('DELETE FROM bank_loans WHERE user_id = $1', [uid]);
-        await client.query('DELETE FROM bank_savings WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM player_loans WHERE user_id = $1', [uid]);
+        await client.query('DELETE FROM player_savings WHERE user_id = $1', [uid]);
         await client.query('DELETE FROM active_rentals WHERE renter_id = $1 OR owner_id = $1', [uid]);
         await client.query('DELETE FROM market_auctions WHERE seller_id = $1', [uid]);
         await client.query('DELETE FROM player_fleet WHERE owner_id = $1', [uid]);

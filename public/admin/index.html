@@ -77,7 +77,7 @@ async function chargerJoueurs() {
             <td>
                 <button class="ui mini green button" onclick="donnerArgent(${u.id})">+/- €</button>
                 <button class="ui mini yellow button" onclick="donnerOr(${u.id})">+/- Or</button>
-                <button class="ui mini red button" onclick="basculerBan(${u.id})">${u.is_banned ? 'Débannir' : 'Bannir'}</button>s
+                <button class="ui mini red button" onclick="basculerBan(${u.id})">${u.is_banned ? 'Débannir' : 'Bannir'}</button>
                 ${u.role !== 'admin' ? `<button class="ui mini red button" onclick="supprimerCompte(${u.id}, '${u.username.replace(/'/g, "\\'")}')">🗑️ Supprimer</button>` : ''}
             </td>
         </tr>
