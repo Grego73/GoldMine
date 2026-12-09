@@ -255,6 +255,47 @@ async function resoudreEncheresExpirees(clientDb, cfg) {
         }
         await client.query('DELETE FROM market_auctions WHERE id = $1', [auc.id]);
     }
+
+    const expiredGoldRes = await client.query(`
+        SELECT g.*, us.username AS seller_name, ub.username AS buyer_name
+        FROM gold_market_listings g
+        LEFT JOIN users us ON us.id = g.seller_id
+        LEFT JOIN users ub ON ub.id = g.highest_bidder_id
+        WHERE g.expires_at <= NOW()
+        FOR UPDATE OF g
+    `);
+
+    const commPct = parseFloat(cfg.commissionBrocantePct) || 0.05;
+    for (const lot of expiredGoldRes.rows) {
+        const qte = parseFloat(lot.quantite_grammes) || 0;
+        if (lot.mode_vente === 'ENCHERE' && lot.highest_bidder_id) {
+            const prixFinal = parseFloat(lot.prix_actuel) || 0;
+            const netVendeur = +(prixFinal * (1 - commPct)).toFixed(2);
+            await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [netVendeur, lot.seller_id]);
+            await client.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [qte, lot.highest_bidder_id]);
+            if (lot.seller_name) {
+                await client.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                    [lot.seller_id, lot.seller_name, `🔨 Enchère d'or remportée par ${lot.buyer_name || 'un PDG'} (${qte} g) : +${Math.round(netVendeur).toLocaleString()} € net !`]
+                );
+            }
+            if (lot.buyer_name) {
+                await client.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                    [lot.highest_bidder_id, lot.buyer_name, `🪙 Lot d'or remporté aux enchères : +${qte} g ajoutés à votre coffre (${Math.round(prixFinal).toLocaleString()} €) !`]
+                );
+            }
+        } else {
+            await client.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [qte, lot.seller_id]);
+            if (lot.seller_name) {
+                await client.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                    [lot.seller_id, lot.seller_name, `↩️ Annonce d'or expirée sans preneur : ${qte} g restitués dans votre coffre.`]
+                );
+            }
+        }
+        await client.query('DELETE FROM gold_market_listings WHERE id = $1', [lot.id]);
+    }
 }
 let _syncPromiseEnCours = null;
 

@@ -425,6 +425,21 @@ async function initDB() {
             ON CONFLICT (key) DO NOTHING;
         `);
 
+        // 19. Marché de l'Or entre PDG (Vente Directe & Enchères)
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS gold_market_listings (
+                id SERIAL PRIMARY KEY,
+                seller_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                mode_vente VARCHAR(20) NOT NULL,
+                quantite_grammes NUMERIC NOT NULL,
+                prix_depart NUMERIC NOT NULL,
+                prix_actuel NUMERIC NOT NULL,
+                highest_bidder_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                expires_at TIMESTAMP NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
+
         await client.query('COMMIT');
         console.log('✅ Structure PostgreSQL propre initialisée avec succès.');
     } catch (err) {

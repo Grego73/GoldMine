@@ -990,6 +990,187 @@ router.get('/hall-of-fame', requireAuth, async (req, res) => {
     }
 });
 
+// 9. MARCHÉ DE L'OR ENTRE PDG (VENTE DIRECTE & ENCHÈRES)
+router.get('/gold-market', requireAuth, async (req, res) => {
+    try {
+        await synchroniserHorlogeServeur();
+        const listRes = await pool.query(`
+            SELECT g.*, us.username AS seller_name, ub.username AS bidder_name
+            FROM gold_market_listings g
+            JOIN users us ON us.id = g.seller_id
+            LEFT JOIN users ub ON ub.id = g.highest_bidder_id
+            WHERE g.expires_at > NOW()
+            ORDER BY g.expires_at ASC
+        `);
+        res.json(listRes.rows);
+    } catch (err) {
+        console.error('Erreur GET /gold-market :', err);
+        res.status(500).json({ error: 'Erreur chargement marché de l’or entre PDG' });
+    }
+});
+
+router.post('/gold-market/list', requireAuth, async (req, res) => {
+    const { modeVente, quantiteGrammes, prixTotal, dureeHeures } = req.body;
+    const cfg = getGameConfig();
+    const userId = req.session.userId;
+
+    const mode = modeVente === 'ENCHERE' ? 'ENCHERE' : 'VENTE_DIRECTE';
+    const qte = Math.floor(parseFloat(quantiteGrammes) || 0);
+    const prix = +(parseFloat(prixTotal) || 0).toFixed(2);
+    const dureeMax = parseInt(cfg.dureeMaxEnchereHeures) || 168;
+    const dureeDef = parseInt(cfg.dureeEnchereDefautHeures) || 4;
+    const dureeH = Math.max(1, Math.min(dureeMax, parseInt(dureeHeures) || dureeDef));
+
+    if (qte < 1) return res.status(400).json({ error: 'Quantité minimale : 1 g d’or.' });
+    if (prix < 1) return res.status(400).json({ error: 'Prix du lot invalide.' });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const mineRes = await client.query('SELECT stock_or FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const stockOr = parseFloat(mineRes.rows.at(0).stock_or) || 0;
+
+        if (qte > stockOr) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Stock d’or insuffisant dans votre coffre.' });
+        }
+
+        const expiresAt = new Date(Date.now() + dureeH * 3600 * 1000);
+        await client.query('UPDATE mines SET stock_or = stock_or - $1 WHERE user_id = $2', [qte, userId]);
+        await client.query(
+            `INSERT INTO gold_market_listings (seller_id, mode_vente, quantite_grammes, prix_depart, prix_actuel, expires_at)
+             VALUES ($1, $2, $3, $4, $4, $5)`,
+            [userId, mode, qte, prix, expiresAt]
+        );
+
+        const libMode = mode === 'ENCHERE' ? `aux enchères (${dureeH}h)` : `en vente directe (${dureeH}h)`;
+        const msg = `🪙 Lot de ${qte} g d'or mis ${libMode} à ${prix.toLocaleString()} € (${(prix / qte).toFixed(2)} €/g).`;
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+            [userId, userRes.rows.at(0).username, msg]
+        );
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: msg });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /gold-market/list :', err);
+        res.status(500).json({ error: 'Erreur lors de la publication du lot d’or' });
+    } finally {
+        client.release();
+    }
+});
+
+router.post('/gold-market/buy-or-bid', requireAuth, async (req, res) => {
+    const { listingId, action, montantEnchere } = req.body;
+    const cfg = getGameConfig();
+    const userId = req.session.userId;
+    const commPct = parseFloat(cfg.commissionBrocantePct) || 0.05;
+    const pasMinPct = parseFloat(cfg.pasEnchereMinPct) || 0.05;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const lotRes = await client.query(`
+            SELECT g.*, us.username AS seller_name
+            FROM gold_market_listings g
+            JOIN users us ON us.id = g.seller_id
+            WHERE g.id = $1 FOR UPDATE OF g
+        `, [listingId]);
+
+        if (lotRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Ce lot d’or n’est plus disponible.' });
+        }
+
+        const lot = lotRes.rows.at(0);
+        const qte = parseFloat(lot.quantite_grammes) || 0;
+        const buyerMineRes = await client.query('SELECT argent FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const buyerUserRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const buyerArgent = parseFloat(buyerMineRes.rows.at(0).argent) || 0;
+        const buyerName = buyerUserRes.rows.at(0).username;
+
+        if (action === 'CANCEL') {
+            if (lot.seller_id !== userId) {
+                await client.query('ROLLBACK');
+                return res.status(403).json({ error: 'Action non autorisée.' });
+            }
+            if (lot.mode_vente === 'ENCHERE' && lot.highest_bidder_id) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Impossible d’annuler une enchère ayant déjà reçu une offre.' });
+            }
+            await client.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [qte, userId]);
+            await client.query('DELETE FROM gold_market_listings WHERE id = $1', [listingId]);
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `↩️ Lot de ${qte} g retiré et restitué dans votre coffre.` });
+        }
+
+        if (lot.seller_id === userId) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Vous ne pouvez pas acheter ou enchérir sur votre propre lot d’or.' });
+        }
+        if (new Date(lot.expires_at).getTime() <= Date.now()) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Cette annonce vient d’expirer.' });
+        }
+
+        if (lot.mode_vente === 'VENTE_DIRECTE') {
+            const prix = parseFloat(lot.prix_actuel) || 0;
+            if (buyerArgent < prix) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Trésorerie insuffisante pour acheter ce lot.' });
+            }
+            const netVendeur = +(prix * (1 - commPct)).toFixed(2);
+            await client.query('UPDATE mines SET argent = argent - $1, stock_or = stock_or + $2 WHERE user_id = $3', [prix, qte, userId]);
+            await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [netVendeur, lot.seller_id]);
+            await client.query('DELETE FROM gold_market_listings WHERE id = $1', [listingId]);
+
+            const msgBuy = `🪙 Achat direct de ${qte} g d'or à ${lot.seller_name} pour ${prix.toLocaleString()} € !`;
+            const msgSell = `💰 Vente directe de ${qte} g d'or à ${buyerName} : +${Math.round(netVendeur).toLocaleString()} € net !`;
+            await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`, [userId, buyerName, msgBuy]);
+            await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`, [lot.seller_id, lot.seller_name, msgSell]);
+
+            await client.query('COMMIT');
+            return res.json({ success: true, message: msgBuy });
+        }
+
+        // MODE ENCHERE
+        const prixActuel = parseFloat(lot.prix_actuel) || 0;
+        const minEnchere = lot.highest_bidder_id ? Math.ceil(prixActuel * (1 + pasMinPct)) : prixActuel;
+        const offre = Math.round(parseFloat(montantEnchere) || minEnchere);
+
+        if (offre < minEnchere) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Enchère minimale requise : ${minEnchere.toLocaleString()} €.` });
+        }
+        if (buyerArgent < offre) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Trésorerie insuffisante pour couvrir cette enchère.' });
+        }
+
+        if (lot.highest_bidder_id) {
+            await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [prixActuel, lot.highest_bidder_id]);
+        }
+        await client.query('UPDATE mines SET argent = argent - $1 WHERE user_id = $2', [offre, userId]);
+        await client.query(
+            `UPDATE gold_market_listings SET prix_actuel = $1, highest_bidder_id = $2 WHERE id = $3`,
+            [offre, userId, listingId]
+        );
+
+        const msgBid = `🔨 Enchère placée sur ${qte} g d'or (${lot.seller_name}) : ${offre.toLocaleString()} € !`;
+        await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`, [userId, buyerName, msgBid]);
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: msgBid });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /gold-market/buy-or-bid :', err);
+        res.status(500).json({ error: 'Erreur lors de la transaction sur le marché de l’or' });
+    } finally {
+        client.release();
+    }
+});
 
 module.exports = router;
 

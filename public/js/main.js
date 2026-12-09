@@ -258,12 +258,14 @@ function majAffichage(logs = null) {
     const maxFosses = parseInt(CONFIG.maxConcessionsActives) || 5;
     if (Array.isArray(parcelles)) {
         parcelles.forEach((sec, idx) => {
-            const estOuv = sec.estSondee && !sec.enCoursRehab && (sec.estOuverte !== undefined ? sec.estOuverte : (idx === 0 || sec.id === etat.parcelleActive)) && (parseFloat(sec.reserveReelle) || 0) > 0;
+            const estOuv = !sec.enCoursRehab && (sec.estOuverte !== undefined ? sec.estOuverte : (idx === 0 || sec.id === etat.parcelleActive)) && (parseFloat(sec.reserveReelle) || 0) > 0;
             if (estOuv) {
                 nbFossesOuvertes += 1;
-                const stSec = calculerStatsSecteur(idx);
-                if (!stSec.estEnDecapage) {
-                    prodTotaleGh += (stSec.totalTerreTh * multChefKpi) * (parseFloat(sec.pureteReelle) || 0) * multOrKpi;
+                if (sec.estSondee) {
+                    const stSec = calculerStatsSecteur(idx);
+                    if (!stSec.estEnDecapage) {
+                        prodTotaleGh += (stSec.totalTerreTh * multChefKpi) * (parseFloat(sec.pureteReelle) || 0) * multOrKpi;
+                    }
                 }
             }
         });
@@ -646,23 +648,6 @@ function calculerStatsSecteur(idx) {
     const debits = { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
     const counts = { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
 
-    for (const e of affectes) {
-        const v = parseFloat(e.vitesse_reglee_th) || 0;
-        const cat = (e.categorie || '').toLowerCase();
-        if (cat.includes('forag') || cat.includes('levag') || cat.includes('grue')) continue;
-        if (cat.includes('décap') || cat.includes('decap')) { debits.Decapage += v; counts.Decapage += 1; }
-        else if (cat.includes('transport')) { debits.Transport += v; counts.Transport += 1; }
-        else if (cat.includes('charg')) { debits.Chargement += v; counts.Chargement += 1; }
-        else if (cat.includes('trém') || cat.includes('trem')) { debits.Tremie += v; counts.Tremie += 1; }
-        else if (cat.includes('convoy')) { debits.Convoyeur += v; counts.Convoyeur += 1; }
-        else if (cat.includes('traitement')) { debits.Traitement += v; counts.Traitement += 1; }
-        else if (cat.includes('lavage')) { debits.Lavage += v; counts.Lavage += 1; }
-        else { debits.Excavation += v; counts.Excavation += 1; }
-    }
-
-    const debitDecapage = Math.min(debits.Decapage, debits.Excavation, debits.Transport);
-    const estEnDecapage = p && p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0;
-
     const nbPannesSecteur = affectes.filter(e => e.statut === 'EN_PANNE' || e.statut === 'EN_REPARATION').length;
 
     const estFixeCat = (cat) => {
@@ -677,18 +662,40 @@ function calculerStatsSecteur(idx) {
     let mecaDispo = parseInt(etat.mecaniciens) || 0;
     const reqCond = parseInt(CONFIG.conducteursRequisParEngin) || 2;
     let manqueEmployesSecteur = false;
+    const ratioParEngin = new Map();
 
     for (const item of tousActifsGlobal) {
         const isSec = parseInt(item.parcelle_index) === idx;
+        const key = `${item.targetType}:${item.id}`;
         if (estFixeCat(item.categorie)) {
-            if (mecaDispo >= 1) mecaDispo -= 1;
-            else if (isSec) manqueEmployesSecteur = true;
+            if (mecaDispo >= 1) { mecaDispo -= 1; ratioParEngin.set(key, 1); }
+            else { ratioParEngin.set(key, 0); if (isSec) manqueEmployesSecteur = true; }
         } else {
             const aff = Math.min(reqCond, condDispo);
             condDispo -= aff;
+            ratioParEngin.set(key, aff / reqCond);
             if (isSec && aff < reqCond) manqueEmployesSecteur = true;
         }
     }
+
+    for (const e of affectes) {
+        const estActif = !e.statut || e.statut === 'ACTIF';
+        const ratio = estActif ? (ratioParEngin.get(`${e.targetType}:${e.id}`) || 0) : 0;
+        const v = (parseFloat(e.vitesse_reglee_th) || 0) * ratio;
+        const cat = (e.categorie || '').toLowerCase();
+        if (cat.includes('forag') || cat.includes('levag') || cat.includes('grue')) continue;
+        if (cat.includes('décap') || cat.includes('decap')) { debits.Decapage += v; counts.Decapage += 1; }
+        else if (cat.includes('transport')) { debits.Transport += v; counts.Transport += 1; }
+        else if (cat.includes('charg')) { debits.Chargement += v; counts.Chargement += 1; }
+        else if (cat.includes('trém') || cat.includes('trem')) { debits.Tremie += v; counts.Tremie += 1; }
+        else if (cat.includes('convoy')) { debits.Convoyeur += v; counts.Convoyeur += 1; }
+        else if (cat.includes('traitement')) { debits.Traitement += v; counts.Traitement += 1; }
+        else if (cat.includes('lavage')) { debits.Lavage += v; counts.Lavage += 1; }
+        else { debits.Excavation += v; counts.Excavation += 1; }
+    }
+
+    const debitDecapage = Math.min(debits.Decapage, debits.Excavation, debits.Transport);
+    const estEnDecapage = p && p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0;
     const totalOuv = (parseInt(etat.conducteurs) || 0) + (parseInt(etat.mecaniciens) || 0);
     const chefsReq = totalOuv > 0 ? Math.ceil(totalOuv / (parseInt(CONFIG.ouvriersParChef) || 8)) : 0;
     if ((parseInt(etat.chefsEquipe) || 0) < chefsReq && affectes.length > 0) {
@@ -1204,7 +1211,10 @@ function changerOnglet(nomOnglet, elMenu) {
             : [{ label: 'Actuel', cours: parseFloat(market.coursEau) || 2.40 }];
         dessinerGraphiqueCours(histEau, 'chartCoursEau', '#22d3ee');
     }
-    if (nomOnglet === 'clients') chargerHistoriqueVentes();
+    if (nomOnglet === 'clients') {
+        chargerHistoriqueVentes();
+        chargerMarcheOrPdg();
+    }
 }
 
 function confirmerChangementNiveau() {
@@ -1627,6 +1637,100 @@ async function affecterEnginSecteur(targetType, targetId, parcelleIndex) {
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
     if (data.success) await chargerEtatJeu();
+}
+
+async function chargerMarcheOrPdg() {
+    const tbody = document.getElementById('gold-market-pdg-list');
+    if (!tbody) return;
+    const res = await fetch('/api/game/gold-market');
+    if (!res.ok) return;
+    const lots = await res.json();
+    const myName = document.getElementById('stat-username')?.innerText || '';
+    const pasPct = parseFloat(CONFIG.pasEnchereMinPct) || 0.05;
+
+    if (!Array.isArray(lots) || lots.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucun lot d’or proposé par les PDG actuellement.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = lots.map(l => {
+        const qte = parseFloat(l.quantite_grammes) || 0;
+        const prix = parseFloat(l.prix_actuel) || 0;
+        const prixGr = qte > 0 ? (prix / qte).toFixed(2) : '0.00';
+        const isMine = l.seller_name === myName;
+        const finStr = new Date(l.expires_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+        if (l.mode_vente === 'VENTE_DIRECTE') {
+            const btn = isMine
+                ? `<button class="ui mini red button" onclick="actionLotOrPdg(${l.id}, 'CANCEL')">↩️ Retirer</button>`
+                : `<button class="ui mini green button" onclick="actionLotOrPdg(${l.id}, 'BUY')">💶 Acheter (${Math.round(prix).toLocaleString()} €)</button>`;
+            return `
+                <tr>
+                    <td><strong>${l.seller_name}</strong></td>
+                    <td><span class="ui green label">🏷️ Direct</span></td>
+                    <td class="gold-text"><strong>${qte.toLocaleString()} g</strong></td>
+                    <td>${prixGr} €/g</td>
+                    <td class="money-text"><strong>${Math.round(prix).toLocaleString()} €</strong></td>
+                    <td style="font-size:0.86em; color:#a8a29e;">${finStr}</td>
+                    <td>${btn}</td>
+                </tr>
+            `;
+        }
+
+        const minBid = l.highest_bidder_id ? Math.ceil(prix * (1 + pasPct)) : Math.ceil(prix);
+        const infoBidder = l.bidder_name ? `<br><small style="color:#38bdf8;">Meneur : ${l.bidder_name}</small>` : '<br><small style="color:#a8a29e;">Aucune offre</small>';
+        const btnEnch = isMine
+            ? (l.highest_bidder_id ? '<span style="color:#fbbf24; font-size:0.85em;">Enchère en cours</span>' : `<button class="ui mini red button" onclick="actionLotOrPdg(${l.id}, 'CANCEL')">↩️ Retirer</button>`)
+            : `<div class="ui action input" style="min-width:140px;">
+                 <input type="number" id="bid-gold-${l.id}" min="${minBid}" value="${minBid}" style="width:95px; padding:4px;">
+                 <button class="ui mini orange button" onclick="actionLotOrPdg(${l.id}, 'BID', document.getElementById('bid-gold-${l.id}').value)">🔨 Enchérir</button>
+               </div>`;
+
+        return `
+            <tr>
+                <td><strong>${l.seller_name}</strong></td>
+                <td><span class="ui orange label">🔨 Enchère</span></td>
+                <td class="gold-text"><strong>${qte.toLocaleString()} g</strong></td>
+                <td>${prixGr} €/g</td>
+                <td class="gold-text"><strong>${Math.round(prix).toLocaleString()} €</strong>${infoBidder}</td>
+                <td style="font-size:0.86em; color:#a8a29e;">${finStr}</td>
+                <td>${btnEnch}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
+async function publierLotOrPdg() {
+    const modeVente = document.getElementById('gold-market-mode').value;
+    const quantiteGrammes = parseFloat(document.getElementById('gold-market-qte').value);
+    const prixTotal = parseFloat(document.getElementById('gold-market-prix').value);
+    const dureeHeures = parseInt(document.getElementById('gold-market-duree').value);
+
+    const res = await fetch('/api/game/gold-market/list', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modeVente, quantiteGrammes, prixTotal, dureeHeures })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerMarcheOrPdg();
+    }
+}
+
+async function actionLotOrPdg(listingId, action, montantEnchere = null) {
+    const res = await fetch('/api/game/gold-market/buy-or-bid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ listingId, action, montantEnchere })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerMarcheOrPdg();
+    }
 }
 
 chargerEtatJeu();

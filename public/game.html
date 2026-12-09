@@ -364,9 +364,55 @@
                             <th>Statut</th>
                         </tr>
                     </thead>
-                    <tbody id="sales-history-list"></tbody>
+                     <tbody id="sales-history-list"></tbody>
                 </table>
             </div>
+        </div>
+
+        <div class="ui segment mine-card">
+            <h3 class="ui dividing header mine-header">🪙 Marché de l'Or entre PDG (Vente Directe & Enchères)</h3>
+            <p style="color:#d6d3d1; margin-bottom:12px;">
+                Vendez vos lingots directement à d'autres PDG en <strong>Vente Directe</strong> ou lancez une <strong>Enchère</strong> (1h à 7 jours).
+            </p>
+            <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:12px; margin-bottom:16px;">
+                <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+                    <div>
+                        <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Mode de vente</label>
+                        <select id="gold-market-mode" style="padding:7px; background:#292524; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                            <option value="VENTE_DIRECTE">🏷️ Vente Directe (Achat immédiat)</option>
+                            <option value="ENCHERE">🔨 Enchères entre PDG</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Quantité (g)</label>
+                        <input type="number" id="gold-market-qte" min="1" step="1" value="10" style="width:110px; padding:7px;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Prix total du lot (€)</label>
+                        <input type="number" id="gold-market-prix" min="1" step="1" value="600" style="width:130px; padding:7px;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Durée (heures)</label>
+                        <input type="number" id="gold-market-duree" min="1" max="168" step="1" value="24" style="width:95px; padding:7px;">
+                    </div>
+                    <button class="ui yellow button" onclick="publierLotOrPdg()">📤 Mettre en vente</button>
+                </div>
+            </div>
+
+            <table class="ui table">
+                <thead>
+                    <tr>
+                        <th>Vendeur</th>
+                        <th>Mode</th>
+                        <th>Lot (g)</th>
+                        <th>Prix (€/g)</th>
+                        <th>Prix Actuel / Enchère</th>
+                        <th>Fin</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="gold-market-pdg-list"></tbody>
+            </table>
         </div>
     </div>
     <!-- ONGLET BANQUES, EMPRUNTS & ÉPARGNE -->
