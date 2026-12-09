@@ -285,9 +285,8 @@
             <div class="ui segment mine-card">
                 <h3 class="ui dividing header mine-header">📈 Cours Mondial de l'Or</h3>
                 <canvas id="chartCoursOr" height="140" style="width:100%; background:#141210; border-radius:8px; border:1px solid #44403c;"></canvas>
-                <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+                <div style="margin-top:12px;">
                     <span id="countdown-marche" style="color:#fbbf24; font-weight:bold;">Renouvellement dans --h--</span>
-                    <button id="btn-marketing" class="ui orange button" onclick="actionMine('marketing')">Campagne Marketing</button>
                 </div>
             </div>
 
@@ -302,18 +301,22 @@
                 <canvas id="chartCoursEau" height="140" style="width:100%; background:#141210; border-radius:8px; border:1px solid #44403c;"></canvas>
                 <p id="bourse-eau-impact" style="margin-top:12px; font-size:0.88em; color:#d6d3d1;">Consommation des installations de lavage en temps réel.</p>
             </div>
-
-            <div class="ui segment mine-card">
-                <h3 class="ui dividing header mine-header">📣 Concurrence & Étude de Marché</h3>
-                <p>Ma notoriété : <strong id="mkt-my" style="color:#fbbf24;">10 pts</strong> | Moyenne secteur : <strong id="mkt-avg">10 pts</strong> | Leader : <strong id="mkt-max">10 pts</strong></p>
-                <p>Coefficient de volume : <strong id="mkt-ratio">1.0x</strong> | Étude de marché : <span id="mkt-etude-statut"></span></p>
-                <p id="desc-taxe" style="color:#a8a29e;"></p>
-                <p>Coffre disponible : <strong id="coffre-grammes" class="gold-text">0 g</strong></p>
-            </div>
         </div>
     </div>
 
     <div id="tab-clients" class="tab-section" style="display:none;">
+        <div class="ui segment mine-card">
+            <h3 class="ui dividing header mine-header">📣 Concurrence & Étude de Marché</h3>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div>
+                    <p style="margin-bottom:6px;">Ma notoriété : <strong id="mkt-my" style="color:#fbbf24;">10 pts</strong> | Moyenne secteur : <strong id="mkt-avg">10 pts</strong> | Leader : <strong id="mkt-max">10 pts</strong></p>
+                    <p style="margin-bottom:6px;">Coefficient de volume : <strong id="mkt-ratio">1.0x</strong> | Étude de marché : <span id="mkt-etude-statut"></span></p>
+                    <p style="margin-bottom:0;"><span id="desc-taxe" style="color:#a8a29e;"></span> • Coffre disponible : <strong id="coffre-grammes" class="gold-text">0 g</strong></p>
+                </div>
+                <button id="btn-marketing" class="ui orange button" onclick="actionMine('marketing')">Campagne Marketing</button>
+            </div>
+        </div>
+
         <div class="ui segment mine-card">
             <h3 class="ui dividing header mine-header">🤝 Acheteurs Internationaux</h3>
             <div style="margin-bottom:14px;">
