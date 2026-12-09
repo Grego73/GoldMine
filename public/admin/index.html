@@ -77,8 +77,10 @@ async function chargerJoueurs() {
             <td>
                 <button class="ui mini green button" onclick="donnerArgent(${u.id})">+/- €</button>
                 <button class="ui mini yellow button" onclick="donnerOr(${u.id})">+/- Or</button>
+                <button class="ui mini orange button" onclick="razCompte(${u.id}, '${u.username.replace(/'/g, "\\'")}')">🔄 RAZ</button>
                 <button class="ui mini red button" onclick="basculerBan(${u.id})">${u.is_banned ? 'Débannir' : 'Bannir'}</button>
                 ${u.role !== 'admin' ? `<button class="ui mini red button" onclick="supprimerCompte(${u.id}, '${u.username.replace(/'/g, "\\'")}')">🗑️ Supprimer</button>` : ''}
+
             </td>
         </tr>
     `).join('');
@@ -120,6 +122,18 @@ async function basculerBan(userId) {
     });
     notifAdmin('Statut du compte modifié.');
     chargerJoueurs();
+}
+
+async function razCompte(userId, username) {
+    if (!confirm(`🔄 REMISE À ZÉRO : Voulez-vous réinitialiser complètement la partie de "${username}" (#${userId}) au Jour 1 (flotte, mine, emprunts et R&D remis à zéro, compte conservé) ?`)) return;
+    const res = await fetch(`/api/admin/users/${userId}/reset`, { method: 'POST' });
+    const data = await res.json();
+    if (res.ok && data.success) {
+        notifAdmin(`Partie de "${username}" remise à zéro avec succès.`);
+        chargerJoueurs();
+    } else {
+        notifAdmin(data.error || 'Erreur lors de la remise à zéro.', true);
+    }
 }
 
 async function supprimerCompte(userId, username) {
