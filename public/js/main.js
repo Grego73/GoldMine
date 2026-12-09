@@ -1298,7 +1298,22 @@ setInterval(() => {
         const tonnesActuelles = Math.max(0, tonnesInit - debitTh * heuresPassees);
         el.innerText = Math.round(tonnesActuelles).toLocaleString();
     });
+
+    const heureCourante = Math.floor(Date.now() / 3600000);
+    if (window._derniereHeureSync === undefined) window._derniereHeureSync = heureCourante;
+    if (heureCourante > window._derniereHeureSync && !window._syncEnCours) {
+        window._derniereHeureSync = heureCourante;
+        window._syncEnCours = true;
+        chargerEtatJeu().finally(() => { window._syncEnCours = false; });
+    }
 }, 1000);
+
+setInterval(() => {
+    if (document.visibilityState === 'visible' && !window._syncEnCours) {
+        window._syncEnCours = true;
+        chargerEtatJeu().finally(() => { window._syncEnCours = false; });
+    }
+}, 60 * 1000);
 
 let secteurInspecteIdx = 0;
 let etapeChantierFiltre = 'TOUTES';
