@@ -380,9 +380,13 @@ async function executerSynchronisationHorloge() {
 
             await genererClientsMarche(client, coursOr, cfg, dyn.multDemande);
 
+            const promMin = parseFloat(cfg.promoteurRachatMinPct) || 0.70;
+            const promMax = parseFloat(cfg.promoteurRachatMaxPct) || 0.95;
+            const nouveauTauxPromoteur = +(promMin + Math.random() * Math.max(0, promMax - promMin)).toFixed(3);
+
             await client.query(
-                `UPDATE market_state SET cours_or = $1, historique_cours = $2, cours_carburant = $3, historique_carburant = $4, cours_eau = $5, historique_eau = $6, last_market_tick = $7 WHERE id = 1`,
-                [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), coursEau, JSON.stringify(historiqueEau), new Date(ancreCycleActuelMs)]
+                `UPDATE market_state SET cours_or = $1, historique_cours = $2, cours_carburant = $3, historique_carburant = $4, cours_eau = $5, historique_eau = $6, taux_promoteur_actuel = $7, last_market_tick = $8 WHERE id = 1`,
+                [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), coursEau, JSON.stringify(historiqueEau), nouveauTauxPromoteur, new Date(ancreCycleActuelMs)]
             );
         } else if (desyncClients) {
             // Ajoute uniquement les nouveaux clients manquants sans toucher aux prix ni quantités en cours

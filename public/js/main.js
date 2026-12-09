@@ -1118,18 +1118,34 @@ async function annulerOffreVente(orderId) {
     if (data.success) await chargerEtatJeu();
 }
 
-async function chargerHistoriqueVentes() {
+window._salesHistPage = 1;
+
+async function chargerHistoriqueVentes(page = 1) {
     const tbody = document.getElementById('sales-history-list');
     if (!tbody) return;
+    const targetPage = Math.max(1, parseInt(page, 10) || 1);
     tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Chargement de l’historique...</td></tr>';
 
-    const res = await fetch('/api/game/sales-logs');
+    const res = await fetch(`/api/game/sales-logs?page=${targetPage}`);
     if (!res.ok) {
         tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#f87171;">Erreur de chargement.</td></tr>';
         return;
     }
-    const rows = await res.json();
-    if (!Array.isArray(rows) || rows.length === 0) {
+    const payload = await res.json();
+    const rows = Array.isArray(payload) ? payload : (payload.rows || []);
+    const curPage = payload.page || targetPage;
+    const totPages = payload.totalPages || 1;
+    const totRows = payload.total ?? rows.length;
+    window._salesHistPage = curPage;
+
+    const elPageInfo = document.getElementById('sales-hist-page-info');
+    if (elPageInfo) elPageInfo.innerText = `Page ${curPage} / ${totPages} (${totRows})`;
+    const btnPrev = document.getElementById('btn-hist-prev');
+    if (btnPrev) btnPrev.disabled = curPage <= 1;
+    const btnNext = document.getElementById('btn-hist-next');
+    if (btnNext) btnNext.disabled = curPage >= totPages;
+
+    if (rows.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucune vente ou refus enregistré pour le moment.</td></tr>';
         return;
     }
@@ -1212,8 +1228,57 @@ function changerOnglet(nomOnglet, elMenu) {
         dessinerGraphiqueCours(histEau, 'chartCoursEau', '#22d3ee');
     }
     if (nomOnglet === 'clients') {
-        chargerHistoriqueVentes();
+        chargerHistoriqueVentes(window._salesHistPage || 1);
         chargerMarcheOrPdg();
+        majApercuPromoteur();
+    }
+}
+
+function afficherSousOngletVentes(subId, btnEl) {
+    document.querySelectorAll('.sales-subtab').forEach(el => el.style.display = 'none');
+    const cible = document.getElementById(subId);
+    if (cible) cible.style.display = 'block';
+    document.querySelectorAll('.sales-subnav-btn').forEach(b => b.classList.remove('yellow'));
+    if (btnEl) btnEl.classList.add('yellow');
+    if (subId === 'sub-vente-clients') chargerHistoriqueVentes(window._salesHistPage || 1);
+    if (subId === 'sub-vente-pdg') chargerMarcheOrPdg();
+    if (subId === 'sub-vente-promoteur') majApercuPromoteur();
+}
+
+function majApercuPromoteur() {
+    const coursOr = parseFloat(market.coursOr) || parseFloat(CONFIG.coursOrInitial) || 60;
+    const tauxProm = parseFloat(market.tauxPromoteur) || 0.82;
+    const prixGr = +(coursOr * tauxProm).toFixed(2);
+    const elPct = document.getElementById('prom-taux-pct');
+    const elPrix = document.getElementById('prom-prix-gramme');
+    const elQte = document.getElementById('prom-qte-grammes');
+    const elGain = document.getElementById('prom-gain-estime');
+
+    if (elPct) elPct.innerText = `${Math.round(tauxProm * 100)}%`;
+    if (elPrix) elPrix.innerText = `${prixGr.toFixed(2)} €/g`;
+    if (elQte && elGain) {
+        const qte = Math.max(0, Math.floor(parseFloat(elQte.value) || 0));
+        const taxeBase = parseFloat(CONFIG.taxeMiniere) || 0.08;
+        const hasDAF = Array.isArray(etat.cadres) && etat.cadres.includes('DAF');
+        const taxe = hasDAF ? Math.max(0, taxeBase - 0.02) : taxeBase;
+        const netEstime = Math.round(qte * prixGr * (1 - taxe));
+        elGain.innerText = `${netEstime.toLocaleString()} €`;
+    }
+}
+
+async function vendreAuPromoteur() {
+    const quantiteGrammes = parseFloat(document.getElementById('prom-qte-grammes')?.value || 0);
+    const res = await fetch('/api/game/sell-promoter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quantiteGrammes })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        majApercuPromoteur();
+        await chargerHistoriqueVentes(1);
     }
 }
 

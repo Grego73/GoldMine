@@ -213,6 +213,7 @@ router.get('/state', requireAuth, async (req, res) => {
                 historiqueCarburant: Array.isArray(mkt.historique_carburant) ? mkt.historique_carburant : [],
                 coursEau: parseFloat(mkt.cours_eau) || parseFloat(cfg.coursEauInitial) || 2.40,
                 historiqueEau: Array.isArray(mkt.historique_eau) ? mkt.historique_eau : [],
+                tauxPromoteur: parseFloat(mkt.taux_promoteur_actuel) || 0.82,
                 lastMarketTick: mkt.last_market_tick,
                 moyenneMarketingSecteur: +moyMkt.toFixed(1),
                 leaderMarketingSecteur: +maxMkt.toFixed(1),
@@ -954,21 +955,94 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
         client.release();
     }
 });
-// 7. HISTORIQUE DES OFFRES DE VENTE & REFUS CLIENTS (PDG)
+// 7. HISTORIQUE DES OFFRES DE VENTE & REFUS CLIENTS (PAGINÉ PAR 30)
 router.get('/sales-logs', requireAuth, async (req, res) => {
     try {
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = 30;
+        const offset = (page - 1) * limit;
+
+        const countRes = await pool.query(
+            `SELECT COUNT(*) AS total FROM market_sell_orders WHERE user_id = $1`,
+            [req.session.userId]
+        );
+        const total = parseInt(countRes.rows.at(0).total, 10) || 0;
+        const totalPages = Math.max(1, Math.ceil(total / limit));
+
         const resOrders = await pool.query(`
             SELECT id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire,
                    marge_demandee, montant_net, statut, created_at, resolved_at
             FROM market_sell_orders
             WHERE user_id = $1
             ORDER BY COALESCE(resolved_at, created_at) DESC
-            LIMIT 100
-        `, [req.session.userId]);
-        res.json(resOrders.rows);
+            LIMIT $2 OFFSET $3
+        `, [req.session.userId, limit, offset]);
+
+        res.json({ rows: resOrders.rows, page, totalPages, total });
     } catch (err) {
         console.error('Erreur GET /sales-logs :', err);
         res.status(500).json({ error: 'Erreur chargement historique des ventes' });
+    }
+});
+
+// 7B. VENTE IMMÉDIATE AU PROMOTEUR EXPRESS (70% À 95% DU COURS, RENOUVELÉ TOUTES LES 4H)
+router.post('/sell-promoter', requireAuth, async (req, res) => {
+    const qte = Math.floor(parseFloat(req.body.quantiteGrammes) || 0);
+    if (qte <= 0) return res.status(400).json({ error: 'Quantité invalide (minimum 1 g).' });
+
+    await synchroniserHorlogeServeur();
+    const cfg = getGameConfig();
+    const userId = req.session.userId;
+
+    const clientDb = await pool.connect();
+    try {
+        await clientDb.query('BEGIN');
+        const mineRes = await clientDb.query('SELECT stock_or, cadres FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const userRes = await clientDb.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const mktRes = await clientDb.query('SELECT cours_or, taux_promoteur_actuel FROM market_state WHERE id = 1');
+
+        const mine = mineRes.rows.at(0);
+        const mkt = mktRes.rows.at(0);
+        const username = userRes.rows.at(0).username;
+        const stockOr = parseFloat(mine.stock_or) || 0;
+
+        if (qte > stockOr) {
+            await clientDb.query('ROLLBACK');
+            return res.status(400).json({ error: 'Stock d’or insuffisant dans votre coffre.' });
+        }
+
+        const coursOr = parseFloat(mkt.cours_or) || parseFloat(cfg.coursOrInitial) || 60;
+        const tauxProm = parseFloat(mkt.taux_promoteur_actuel) || 0.82;
+        const prixUnitaire = +(coursOr * tauxProm).toFixed(2);
+        const brut = qte * prixUnitaire;
+
+        const taxeBase = parseFloat(cfg.taxeMiniere) || 0.08;
+        const hasDAF = Array.isArray(mine.cadres) && mine.cadres.includes('DAF');
+        const taxe = brut * (hasDAF ? Math.max(0, taxeBase - 0.02) : taxeBase);
+        const net = +(brut - taxe).toFixed(2);
+        const margeRel = +(tauxProm - 1).toFixed(3);
+
+        await clientDb.query('UPDATE mines SET stock_or = stock_or - $1, argent = argent + $2 WHERE user_id = $3', [qte, net, userId]);
+        await clientDb.query(
+            `INSERT INTO market_sell_orders (user_id, client_id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire, montant_net, marge_demandee, statut, resolved_at)
+             VALUES ($1, NULL, '🏛️ Promoteur Express', $2, $2, $3, $4, $5, 'VENDU', NOW())`,
+            [userId, qte, prixUnitaire, net, margeRel]
+        );
+
+        const msg = `🏛️ Vente immédiate au Promoteur Express (${Math.round(tauxProm * 100)}% du cours) : ${qte}g à ${prixUnitaire} €/g -> +${Math.round(net).toLocaleString()} € net !`;
+        await clientDb.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+            [userId, username, msg]
+        );
+
+        await clientDb.query('COMMIT');
+        res.json({ success: true, message: msg });
+    } catch (err) {
+        await clientDb.query('ROLLBACK');
+        console.error('Erreur POST /sell-promoter :', err);
+        res.status(500).json({ error: 'Erreur lors de la vente au Promoteur' });
+    } finally {
+        clientDb.release();
     }
 });
 

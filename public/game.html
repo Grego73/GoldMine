@@ -321,98 +321,138 @@
             </div>
         </div>
 
-        <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">🤝 Acheteurs Internationaux</h3>
-            <div style="margin-bottom:14px;">
-                <label>Marge de négociation demandée : <strong id="negoc-marge-label" style="color:#fbbf24;">0%</strong></label>
-                <input type="range" id="negoc-marge" min="-15" max="15" value="0" oninput="majSliderMarge()" style="width:100%;">
-            </div>
-            <table class="ui table">
-                <thead>
-                    <tr><th>Client</th><th>Type</th><th>Secteur</th><th>Demande</th><th>Base</th><th>Votre Offre</th><th>Étude Marché</th><th>Vente</th></tr>
-                </thead>
-                <tbody id="clients-list"></tbody>
-            </table>
-            <div style="margin-top:16px; padding-top:12px; border-top:1px solid #44403c;">
-                <h4 style="color:#fbbf24; margin-bottom:8px;">📋 Mes Offres de Vente en Attente (Clôture & Répartition au prorata toutes les 4h)</h4>
-                <table class="ui table">
-                    <thead>
-                        <tr>
-                            <th>Acheteur</th>
-                            <th>Quantité proposée</th>
-                            <th>Prix proposé</th>
-                            <th>Marge</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody id="pending-orders-list"></tbody>
-                </table>
-            </div>
-            <div style="margin-top:18px; padding-top:12px; border-top:1px solid #44403c;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                    <h4 style="color:#fbbf24; margin:0;">📜 Historique des Ventes & Refus Clients</h4>
-                    <button class="ui mini button" onclick="chargerHistoriqueVentes()">🔄 Actualiser</button>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:16px; background:#1c1917; padding:8px; border-radius:8px; border:1px solid #44403c;">
+            <button class="ui small yellow button sales-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletVentes('sub-vente-clients', this)">🤝 Clients Internationaux (4h)</button>
+            <button class="ui small button sales-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletVentes('sub-vente-pdg', this)">🪙 Vente entre PDG</button>
+            <button class="ui small button sales-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletVentes('sub-vente-promoteur', this)">🏛️ Promoteur Express</button>
+        </div>
+
+        <!-- SOUS-ONGLET 1 : CLIENTS INTERNATIONAUX -->
+        <div id="sub-vente-clients" class="sales-subtab">
+            <div class="ui segment mine-card">
+                <h3 class="ui dividing header mine-header">🤝 Acheteurs Internationaux (Clôture toutes les 4h)</h3>
+                <div style="margin-bottom:14px;">
+                    <label>Marge de négociation demandée : <strong id="negoc-marge-label" style="color:#fbbf24;">0%</strong></label>
+                    <input type="range" id="negoc-marge" min="-15" max="15" value="0" oninput="majSliderMarge()" style="width:100%;">
                 </div>
                 <table class="ui table">
                     <thead>
+                        <tr><th>Client</th><th>Type</th><th>Secteur</th><th>Demande</th><th>Base</th><th>Votre Offre</th><th>Étude Marché</th><th>Vente</th></tr>
+                    </thead>
+                    <tbody id="clients-list"></tbody>
+                </table>
+                <div style="margin-top:16px; padding-top:12px; border-top:1px solid #44403c;">
+                    <h4 style="color:#fbbf24; margin-bottom:8px;">📋 Mes Offres de Vente en Attente (Clôture & Répartition au prorata toutes les 4h)</h4>
+                    <table class="ui table">
+                        <thead>
+                            <tr>
+                                <th>Acheteur</th>
+                                <th>Quantité proposée</th>
+                                <th>Prix proposé</th>
+                                <th>Marge</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pending-orders-list"></tbody>
+                    </table>
+                </div>
+                <div style="margin-top:18px; padding-top:12px; border-top:1px solid #44403c;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                        <h4 style="color:#fbbf24; margin:0;">📜 Historique des Ventes & Refus (30 par page)</h4>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <button id="btn-hist-prev" class="ui mini button" onclick="chargerHistoriqueVentes(window._salesHistPage - 1)">◀ Précédent</button>
+                            <span id="sales-hist-page-info" style="font-size:0.88em; color:#d6d3d1;">Page 1 / 1</span>
+                            <button id="btn-hist-next" class="ui mini button" onclick="chargerHistoriqueVentes(window._salesHistPage + 1)">Suivant ▶</button>
+                            <button class="ui mini button" onclick="chargerHistoriqueVentes(window._salesHistPage || 1)">🔄</button>
+                        </div>
+                    </div>
+                    <table class="ui table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Client</th>
+                                <th>Offre (g)</th>
+                                <th>Prix / Marge</th>
+                                <th>Vendu / Net</th>
+                                <th>Statut</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sales-history-list"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- SOUS-ONGLET 2 : MARCHÉ DE L'OR ENTRE PDG -->
+        <div id="sub-vente-pdg" class="sales-subtab" style="display:none;">
+            <div class="ui segment mine-card">
+                <h3 class="ui dividing header mine-header">🪙 Marché de l'Or entre PDG (Vente Directe & Enchères)</h3>
+                <p style="color:#d6d3d1; margin-bottom:12px;">
+                    Vendez vos lingots directement à d'autres PDG en <strong>Vente Directe</strong> ou lancez une <strong>Enchère</strong> (1h à 7 jours).
+                </p>
+                <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:12px; margin-bottom:16px;">
+                    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+                        <div>
+                            <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Mode de vente</label>
+                            <select id="gold-market-mode" style="padding:7px; background:#292524; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                                <option value="VENTE_DIRECTE">🏷️ Vente Directe (Achat immédiat)</option>
+                                <option value="ENCHERE">🔨 Enchères entre PDG</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Quantité (g)</label>
+                            <input type="number" id="gold-market-qte" min="1" step="1" value="10" style="width:110px; padding:7px;">
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Prix total du lot (€)</label>
+                            <input type="number" id="gold-market-prix" min="1" step="1" value="600" style="width:130px; padding:7px;">
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Durée (heures)</label>
+                            <input type="number" id="gold-market-duree" min="1" max="168" step="1" value="24" style="width:95px; padding:7px;">
+                        </div>
+                        <button class="ui yellow button" onclick="publierLotOrPdg()">📤 Mettre en vente</button>
+                    </div>
+                </div>
+
+                <table class="ui table">
+                    <thead>
                         <tr>
-                            <th>Date</th>
-                            <th>Client</th>
-                            <th>Offre (g)</th>
-                            <th>Prix / Marge</th>
-                            <th>Vendu / Net</th>
-                            <th>Statut</th>
+                            <th>Vendeur</th>
+                            <th>Mode</th>
+                            <th>Lot (g)</th>
+                            <th>Prix (€/g)</th>
+                            <th>Prix Actuel / Enchère</th>
+                            <th>Fin</th>
+                            <th>Action</th>
                         </tr>
                     </thead>
-                     <tbody id="sales-history-list"></tbody>
+                    <tbody id="gold-market-pdg-list"></tbody>
                 </table>
             </div>
         </div>
 
-        <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">🪙 Marché de l'Or entre PDG (Vente Directe & Enchères)</h3>
-            <p style="color:#d6d3d1; margin-bottom:12px;">
-                Vendez vos lingots directement à d'autres PDG en <strong>Vente Directe</strong> ou lancez une <strong>Enchère</strong> (1h à 7 jours).
-            </p>
-            <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:12px; margin-bottom:16px;">
-                <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+        <!-- SOUS-ONGLET 3 : PROMOTEUR EXPRESS -->
+        <div id="sub-vente-promoteur" class="sales-subtab" style="display:none;">
+            <div class="ui segment mine-card">
+                <h3 class="ui dividing header mine-header">🏛️ Promoteur Express — Rachat Immédiat Garanti</h3>
+                <p style="color:#d6d3d1; line-height:1.6;">
+                    Besoin de liquidités immédiates sans attendre la clôture de 4h ? Le <strong>Promoteur Express</strong> rachète votre or au comptant entre <strong>70 % et 95 %</strong> du cours mondial actuel (taux actualisé toutes les 4h).
+                </p>
+                <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:14px; margin-bottom:14px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
                     <div>
-                        <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Mode de vente</label>
-                        <select id="gold-market-mode" style="padding:7px; background:#292524; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
-                            <option value="VENTE_DIRECTE">🏷️ Vente Directe (Achat immédiat)</option>
-                            <option value="ENCHERE">🔨 Enchères entre PDG</option>
-                        </select>
+                        <div style="font-size:0.9em; color:#a8a29e;">Offre actuelle du Promoteur (cycle en cours) :</div>
+                        <div style="font-size:1.25em; font-weight:800; color:#fbbf24; margin-top:4px;">
+                            <span id="prom-taux-pct">82%</span> du cours mondial — soit <span id="prom-prix-gramme" class="money-text">49.20 €/g</span>
+                        </div>
                     </div>
-                    <div>
-                        <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Quantité (g)</label>
-                        <input type="number" id="gold-market-qte" min="1" step="1" value="10" style="width:110px; padding:7px;">
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                        <input type="number" id="prom-qte-grammes" min="1" step="1" value="10" oninput="majApercuPromoteur()" style="width:130px; padding:8px;" placeholder="Quantité (g)">
+                        <button class="ui mini button" onclick="document.getElementById('prom-qte-grammes').value = Math.floor(etat.stockOr || 0); majApercuPromoteur();">Max</button>
+                        <button class="ui green button" onclick="vendreAuPromoteur()">💶 Vendre immédiatement (<span id="prom-gain-estime">0 €</span> net)</button>
                     </div>
-                    <div>
-                        <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Prix total du lot (€)</label>
-                        <input type="number" id="gold-market-prix" min="1" step="1" value="600" style="width:130px; padding:7px;">
-                    </div>
-                    <div>
-                        <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Durée (heures)</label>
-                        <input type="number" id="gold-market-duree" min="1" max="168" step="1" value="24" style="width:95px; padding:7px;">
-                    </div>
-                    <button class="ui yellow button" onclick="publierLotOrPdg()">📤 Mettre en vente</button>
                 </div>
             </div>
-
-            <table class="ui table">
-                <thead>
-                    <tr>
-                        <th>Vendeur</th>
-                        <th>Mode</th>
-                        <th>Lot (g)</th>
-                        <th>Prix (€/g)</th>
-                        <th>Prix Actuel / Enchère</th>
-                        <th>Fin</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody id="gold-market-pdg-list"></tbody>
-            </table>
         </div>
     </div>
     <!-- ONGLET BANQUES, EMPRUNTS & ÉPARGNE -->

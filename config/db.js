@@ -425,7 +425,7 @@ async function initDB() {
             ON CONFLICT (key) DO NOTHING;
         `);
 
-        // 19. Marché de l'Or entre PDG (Vente Directe & Enchères)
+        // 19. Marché de l'Or entre PDG (Vente Directe & Enchères) & Promoteur Express
         await client.query(`
             CREATE TABLE IF NOT EXISTS gold_market_listings (
                 id SERIAL PRIMARY KEY,
@@ -438,6 +438,13 @@ async function initDB() {
                 expires_at TIMESTAMP NOT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+
+            ALTER TABLE market_state ADD COLUMN IF NOT EXISTS taux_promoteur_actuel NUMERIC DEFAULT 0.82;
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('promoteurRachatMinPct', 0.70, 'Taux minimum de rachat immédiat du Promoteur (0.70 = 70% du cours)'),
+                ('promoteurRachatMaxPct', 0.95, 'Taux maximum de rachat immédiat du Promoteur (0.95 = 95% du cours)')
+            ON CONFLICT (key) DO NOTHING;
         `);
 
         await client.query('COMMIT');
