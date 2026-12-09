@@ -266,10 +266,10 @@ async function resoudreEncheresExpirees(clientDb, cfg) {
             }
 
         }
-        await client.query('DELETE FROM market_auctions WHERE id = $1', [auc.id]);
+        await clientDb.query('DELETE FROM market_auctions WHERE id = $1', [auc.id]);
     }
 
-    const expiredGoldRes = await client.query(`
+    const expiredGoldRes = await clientDb.query(`
         SELECT g.*, us.username AS seller_name, ub.username AS buyer_name
         FROM gold_market_listings g
         LEFT JOIN users us ON us.id = g.seller_id
@@ -284,41 +284,41 @@ async function resoudreEncheresExpirees(clientDb, cfg) {
         if (lot.mode_vente === 'ENCHERE' && lot.highest_bidder_id) {
             const prixFinal = parseFloat(lot.prix_actuel) || 0;
             const netVendeur = +(prixFinal * (1 - commPct)).toFixed(2);
-            await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [netVendeur, lot.seller_id]);
-            await client.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [qte, lot.highest_bidder_id]);
+            await clientDb.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [netVendeur, lot.seller_id]);
+            await clientDb.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [qte, lot.highest_bidder_id]);
             const prixGrLot = qte > 0 ? +(prixFinal / qte).toFixed(2) : 0;
-            await client.query(
+            await clientDb.query(
                 `INSERT INTO market_sell_orders (user_id, client_id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire, montant_net, marge_demandee, statut, resolved_at)
                  VALUES ($1, NULL, $2, $3, $3, $4, $5, 0, 'VENDU', NOW())`,
                 [lot.seller_id, `🔨 Enchère PDG (${lot.buyer_name || 'PDG'})`, qte, prixGrLot, netVendeur]
             );
-            await client.query(
+            await clientDb.query(
                 `INSERT INTO market_sell_orders (user_id, client_id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire, montant_net, marge_demandee, statut, resolved_at)
                  VALUES ($1, NULL, $2, $3, $3, $4, $5, 0, 'ACHAT_PDG', NOW())`,
                 [lot.highest_bidder_id, `🔨 Achat Enchère (${lot.seller_name || 'PDG'})`, qte, prixGrLot, -prixFinal]
             );
             if (lot.seller_name) {
-                await client.query(
+                await clientDb.query(
                     `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
                     [lot.seller_id, lot.seller_name, `🔨 Enchère d'or remportée par ${lot.buyer_name || 'un PDG'} (${qte} g) : +${Math.round(netVendeur).toLocaleString()} € net !`]
                 );
             }
             if (lot.buyer_name) {
-                await client.query(
+                await clientDb.query(
                     `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
                     [lot.highest_bidder_id, lot.buyer_name, `🪙 Lot d'or remporté aux enchères : +${qte} g ajoutés à votre coffre (${Math.round(prixFinal).toLocaleString()} €) !`]
                 );
             }
         } else {
-            await client.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [qte, lot.seller_id]);
+            await clientDb.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [qte, lot.seller_id]);
             if (lot.seller_name) {
-                await client.query(
+                await clientDb.query(
                     `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
                     [lot.seller_id, lot.seller_name, `↩️ Annonce d'or expirée sans preneur : ${qte} g restitués dans votre coffre.`]
                 );
             }
         }
-        await client.query('DELETE FROM gold_market_listings WHERE id = $1', [lot.id]);
+        await clientDb.query('DELETE FROM gold_market_listings WHERE id = $1', [lot.id]);
     }
 }
 let _syncPromiseEnCours = null;
@@ -983,4 +983,23 @@ async function forcerClotureMarche4h() {
     }
 }
 
-module.exports = { synchroniserHorlogeServeur, forcerClotureMarche4h };
+async function executerCronHoraire() {
+    const trace = [];
+    const heureParis = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+    trace.push(`⏱️ Début Cron Horaire à ${heureParis} (Paris)`);
+    try {
+        await synchroniserHorlogeServeur();
+        const resStats = await pool.query(`
+            SELECT COUNT(*) AS nb_mines, COALESCE(SUM(stock_or), 0) AS total_or
+            FROM mines m JOIN users u ON u.id = m.user_id WHERE u.is_banned = FALSE
+        `);
+        const st = resStats.rows.at(0);
+        trace.push(`✅ Extraction, usure, ateliers et cycles vérifiés (${st.nb_mines} mines actives, ${Math.round(parseFloat(st.total_or) || 0).toLocaleString()} g en coffres).`);
+        return { success: true, trace };
+    } catch (err) {
+        trace.push(`❌ Erreur Cron Horaire : ${err.message}`);
+        return { success: false, error: err.message, trace };
+    }
+}
+
+module.exports = { synchroniserHorlogeServeur, forcerClotureMarche4h, executerCronHoraire };
