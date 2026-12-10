@@ -19,6 +19,17 @@ async function chargerModuleVip() {
         ? `<span class="ui orange label">⚡ TURBO ACTIF (+${b.bonusTurboPct}%)</span> <small style="color:#fbbf24;">Fin le ${new Date(data.turboUntil).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>`
         : `<span style="color:#a8a29e; font-size:0.88em;">Aucun booster actif</span>`;
 
+    const detailsBonusActifs = [];
+    if (data.vipActif) {
+        detailsBonusActifs.push(`+${b.bonusConcessions} concessions`, `+${b.bonusVitesseForagePct}% carottage`, `+${b.bonusOrPct}% Or`, `-${b.reductionUsurePct}% usure`, `-${b.reductionConsoPct}% carburant/eau`);
+    }
+    if (data.turboActif) {
+        detailsBonusActifs.push(`+${b.bonusTurboPct}% Or (Turbo 24h)`);
+    }
+    const resumeBonusHtml = detailsBonusActifs.length > 0
+        ? `<div style="margin-top:6px; font-size:0.85em; color:#34d399; font-weight:700;">✅ Bonus actifs en jeu : ${detailsBonusActifs.join(' • ')}</div>`
+        : '';
+
     const packsHtml = (data.packs || []).map(p => `
         <div class="column">
             <div style="background:#1c1917; border:1px solid #78350f; border-radius:8px; padding:16px; text-align:center; height:100%; display:flex; flex-direction:column; justify-content:space-between;">
@@ -76,6 +87,7 @@ async function chargerModuleVip() {
                 <div>
                     <h3 class="ui header mine-header" style="margin:0 0 6px;">👑 Espace VIP & Boutique Officielle</h3>
                     <div>${statutVipHtml} • ${statutTurboHtml}</div>
+                    ${resumeBonusHtml}
                 </div>
                 <div style="background:#1c1917; border:1px solid #fbbf24; border-radius:8px; padding:10px 18px; text-align:right;">
                     <div style="font-size:0.8em; color:#a8a29e;">Mon Solde VIP</div>
