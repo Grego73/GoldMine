@@ -1024,21 +1024,13 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
             return res.json({ success: true, message: `🅿️ Engin désaffecté et rapatrié au dépôt (à l'arrêt).` });
         }
 
-        const mineRes = await pool.query('SELECT parcelles, parcelle_active FROM mines WHERE user_id = $1', [userId]);
+        const mineRes = await pool.query('SELECT parcelles FROM mines WHERE user_id = $1', [userId]);
         const parcelles = mineRes.rows.at(0)?.parcelles || [];
-        const parcelleActive = parseInt(mineRes.rows.at(0)?.parcelle_active) || 0;
         const pCible = parcelles.at(pIdx);
-
-        if (!pCible || !pCible.estSondee) {
-            return res.status(400).json({ error: 'Vous devez d’abord sonder ce secteur avant d’y envoyer du matériel !' });
-        }
-        const estOuverte = pCible.estOuverte !== undefined ? pCible.estOuverte : (pIdx === 0 || pIdx === parcelleActive);
-        if (!estOuverte) {
-            return res.status(400).json({ error: `La fosse de ${pCible.nom} n'est pas encore ouverte ! Cliquez sur "Ouvrir la fosse" dans le cadastre pour démarrer le décapage.` });
-        }
+        const nomSecteur = pCible?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
 
         await pool.query(`UPDATE ${table} SET parcelle_index = $1 WHERE id = $2 AND ${ownerCol} = $3`, [pIdx, targetId, userId]);
-        res.json({ success: true, message: `🗺️ Engin affecté au chantier ${pCible.nom} !` });
+        res.json({ success: true, message: `🗺️ Engin affecté au chantier ${nomSecteur} !` });
     
     
     } catch (err) {

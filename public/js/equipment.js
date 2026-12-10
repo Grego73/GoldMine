@@ -275,10 +275,7 @@ function rendreMaFlotte() {
     const secActifBulk = (typeof etat !== 'undefined' && etat.parcelleActive !== undefined) ? parseInt(etat.parcelleActive, 10) : 0;
     if (bulkSelFlotte) {
         bulkSelFlotte.innerHTML = `<option value="-1">🅿️ Au dépôt (Arrêt)</option>` +
-            listeParcellesBulk.map((sec, sIdx) => {
-                const ouverte = sec.estSondee && (sec.estOuverte || sIdx === 0 || sIdx === secActifBulk);
-                return ouverte ? `<option value="${sIdx}">🗺️ ${sec.nom}</option>` : '';
-            }).join('');
+            listeParcellesBulk.map((sec, sIdx) => `<option value="${sIdx}">🗺️ ${sec.nom}</option>`).join('');
     }
     if (bulkBarFlotte) bulkBarFlotte.style.display = (estVipFlotte && maFlotteFiltree.length > 0) ? 'flex' : 'none';
 
@@ -301,10 +298,7 @@ function rendreMaFlotte() {
                 : `🗺️ ${listeParcelles.at(pIdx)?.nom || ('Secteur ' + String.fromCharCode(65 + pIdx))}`;
 
             const optionsAffectation = `<option value="-1" ${pIdx < 0 ? 'selected' : ''}>🅿️ Au dépôt (Arrêt)</option>` +
-                listeParcelles.map((sec, sIdx) => {
-                    const ouverte = sec.estSondee && (sec.estOuverte || sIdx === 0 || sIdx === secActifId);
-                    return ouverte ? `<option value="${sIdx}" ${sIdx === pIdx ? 'selected' : ''}>🗺️ ${sec.nom}</option>` : '';
-                }).join('');
+                listeParcelles.map((sec, sIdx) => `<option value="${sIdx}" ${sIdx === pIdx ? 'selected' : ''}>🗺️ ${sec.nom}</option>`).join('');
 
             const eqInfo = (f.statut === 'ACTIF' && pIdx >= 0) ? equipageMap.get(`FLEET:${f.id}`) : null;
             const badgeEquipage = (eqInfo && !eqInfo.ok)
@@ -428,10 +422,7 @@ function rendreMaFlotte() {
                     ? `<span class="ui red label" style="font-size:0.75em;">${eqLoc.msg}</span>`
                     : '';
                 const optsLoc = `<option value="-1" ${rIdx < 0 ? 'selected' : ''}>🅿️ Au dépôt</option>` +
-                    listeParcelles.map((sec, sIdx) => {
-                        const ouverte = sec.estSondee && (sec.estOuverte || sIdx === 0 || sIdx === secActifId);
-                        return ouverte ? `<option value="${sIdx}" ${sIdx === rIdx ? 'selected' : ''}>🗺️ ${sec.nom}</option>` : '';
-                    }).join('');
+                    listeParcelles.map((sec, sIdx) => `<option value="${sIdx}" ${sIdx === rIdx ? 'selected' : ''}>🗺️ ${sec.nom}</option>`).join('');
                 return `
                 <tr>
                     <td><strong>${r.nom}</strong> (${r.source_type === 'OFFICIEL' ? 'Parc Officiel' : 'PDG ' + r.owner_name})</td>

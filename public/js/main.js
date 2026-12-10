@@ -987,6 +987,7 @@ function dessinerCarte() {
                 </div>
                 <div id="forage-timer-${i}" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#38bdf8; font-weight:700;">⏳ Dispo dans ${hR}h ${mR}m ${sR}s</div>
                 <div style="font-size:0.78em; color:#a8a29e; margin-top:2px;">${formaterDateFinPrecise(finMs)}</div>
+                <button class="ui mini yellow basic button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le matériel</button>
             `;
         } else if (p.enCoursForage && p.forageFinAt) {
             const finMs = Number(p.forageFinAt);
@@ -1009,6 +1010,7 @@ function dessinerCarte() {
                 </div>
                 <div id="forage-timer-${i}" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#34d399; font-weight:700;">⏳ Fin dans ${hR}h ${mR}m ${sR}s</div>
                 <div style="font-size:0.78em; color:#a8a29e; margin-top:2px;">${formaterDateFinPrecise(finMs)}</div>
+                <button class="ui mini yellow basic button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le matériel</button>
             `;
         } else {
             const vitForage = Math.max(0.5, parseFloat(CONFIG.vitesseForageMetresHeure) || 5);
@@ -1023,6 +1025,7 @@ function dessinerCarte() {
                 <h4 style="margin:4px 0; color:#a8a29e;">${p.nom}</h4>
                 <div style="font-size:0.82em; color:#fbbf24; margin-bottom:2px;">🛢️ Requis : ${badgeForeuse}</div>
                 <small>Sonder : ${CONFIG.coutCarottage}€ (⏳ ~${dureeH}h${estVipCarte ? ' 👑' : ''})</small>
+                <button class="ui mini yellow basic button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le matériel</button>
             `;
         }
 
@@ -1708,13 +1711,13 @@ function rendreChantierSecteur(idx) {
     if (!panel || !Array.isArray(parcelles)) return;
 
     const p = parcelles.at(idx);
-    if (!p || !p.estSondee) {
+    if (!p) {
         panel.style.display = 'none';
         return;
     }
 
     const st = calculerStatsSecteur(idx);
-    const estEnRehab = p.enCoursRehab === true || (parseFloat(p.reserveReelle) || 0) <= 0;
+    const estEnRehab = p.estSondee && (p.enCoursRehab === true || (parseFloat(p.reserveReelle) || 0) <= 0);
     const etapesAutorisees = (st.estEnDecapage || estEnRehab)
         ? ['Decapage', 'Excavation', 'Transport']
         : ['Excavation', 'Transport', 'Chargement', 'Tremie', 'Convoyeur', 'Traitement', 'Lavage'];
@@ -1936,7 +1939,7 @@ function rendreChantierSecteur(idx) {
 
     const bulkBar = document.getElementById('vip-bulk-sector-bar');
     const bulkSel = document.getElementById('vip-bulk-target-sector');
-    const optionsSecteurs = `<option value="-1">🅿️ Au dépôt (Désaffecter)</option>` + parcelles.map((sec, sIdx) => (sec.estSondee && (sec.estOuverte || sIdx === 0 || sIdx === etat.parcelleActive)) ? `<option value="${sIdx}" ${sIdx === idx ? 'selected' : ''}>${sec.nom}</option>` : '').join('');
+    const optionsSecteurs = `<option value="-1">🅿️ Au dépôt (Désaffecter)</option>` + parcelles.map((sec, sIdx) => `<option value="${sIdx}" ${sIdx === idx ? 'selected' : ''}>${sec.nom}</option>`).join('');
     if (bulkSel) bulkSel.innerHTML = optionsSecteurs;
     if (bulkBar) bulkBar.style.display = (estVipChantier && st.affectes.length > 0) ? 'flex' : 'none';
 
