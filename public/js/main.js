@@ -1408,18 +1408,24 @@ async function chargerClassement() {
     const res = await fetch('/api/game/ranking');
     if (res.ok) {
         const joueurs = await res.json();
-        document.getElementById('ranking-list').innerHTML = joueurs.map((j, idx) => `
-            <tr>
-                <td><strong>#${idx + 1}</strong></td>
-                <td>${j.username}</td>
-                <td><span class="ui purple mini label">${(j.niveau || 1) > 10 ? `Niv. 10 • Ent. ${(j.niveau || 1) - 10}` : `Niv. ${j.niveau || 1}/10`}</span> <strong>${j.prestige_points || 0} pts</strong></td>
-                <td>J${j.jour}</td>
-                <td class="money-text">${Math.round(j.argent).toLocaleString()} €</td>
-                <td class="gold-text">${Math.round(j.stock_or).toLocaleString()} g</td>
-                <td>${j.foreuses}</td>
-                <td>${Math.round(j.marketing_points || 10)} pts</td>
-            </tr>
-        `).join('');
+        document.getElementById('ranking-list').innerHTML = joueurs.map((j, idx) => {
+            const badgeVip = j.vip_actif
+                ? `<span class="ui yellow mini label" style="margin-left:6px; vertical-align:middle;">👑 VIP</span>`
+                : '';
+            return `
+                <tr>
+                    <td><strong>#${idx + 1}</strong></td>
+                    <td><strong style="${j.vip_actif ? 'color:#fbbf24;' : ''}">${j.username}</strong>${badgeVip}</td>
+                    <td><span class="ui purple mini label">${(j.niveau || 1) > 10 ? `Niv. 10 • Ent. ${(j.niveau || 1) - 10}` : `Niv. ${j.niveau || 1}/10`}</span> <strong>${j.prestige_points || 0} pts</strong></td>
+                    <td>J${j.jour}</td>
+                    <td class="money-text">${Math.round(j.argent).toLocaleString()} €</td>
+                    <td class="gold-text">${Math.round(j.stock_or).toLocaleString()} g</td>
+                    <td>${j.foreuses}</td>
+                    <td>${Math.round(j.marketing_points || 10)} pts</td>
+                </tr>
+            `;
+        }).join('');
+
     }
 
     const resHof = await fetch('/api/game/hall-of-fame');
