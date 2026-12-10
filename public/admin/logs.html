@@ -22,8 +22,49 @@
 </div>
 
 <div class="ui container" style="margin-top: 25px;">
-    <div class="ui two column grid">
-        <div class="ui segment mine-card" style="margin-bottom: 20px;">
+    <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:18px; background:#1c1917; padding:8px; border-radius:8px; border:1px solid #44403c;">
+        <button class="ui small yellow button logs-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletLogs('sub-logs-cron', this)">⏱️ Logs Cron-Jobs</button>
+        <button class="ui small button logs-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletLogs('sub-logs-ventes', this)">💰 Ventes & Bourse</button>
+        <button class="ui small button logs-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletLogs('sub-logs-joueurs', this)">📜 Activité Joueurs</button>
+        <button class="ui small button logs-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletLogs('sub-logs-admin', this)">🔒 Actions Admin</button>
+    </div>
+
+    <!-- SOUS-MENU 1 : LOGS CRON-JOBS -->
+    <div id="sub-logs-cron" class="logs-subtab">
+        <div class="ui segment mine-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                <h3 class="ui dividing header mine-header" style="margin:0;">⏱️ Historique d'Exécution des Cron-Jobs</h3>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <select id="filter-cron-mode" onchange="filtrerLogsCron()" style="padding:6px 10px;">
+                        <option value="">Tous les crons</option>
+                        <option value="HOURLY">🕒 HOURLY (Horaire)</option>
+                        <option value="MARKET-4H">📈 MARKET-4H (Clôture 4h)</option>
+                        <option value="DAILY">📅 DAILY (Quotidien)</option>
+                        <option value="WEEKLY">🧾 WEEKLY (Hebdo)</option>
+                        <option value="ALL">🌐 ALL (Complet)</option>
+                    </select>
+                    <button class="ui blue mini button" onclick="chargerLogsAdmin()">🔄 Actualiser</button>
+                </div>
+            </div>
+            <div style="max-height:540px; overflow-y:auto;">
+                <table class="ui table">
+                    <thead>
+                        <tr>
+                            <th>Date & Heure</th>
+                            <th>Type Cron</th>
+                            <th>Statut</th>
+                            <th>Détails & Durée</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-cron-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- SOUS-MENU 2 : VENTES & BOURSE -->
+    <div id="sub-logs-ventes" class="logs-subtab" style="display:none;">
+        <div class="ui segment mine-card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
                 <h3 class="ui dividing header mine-header" style="margin:0;">💰 Récapitulatif Bourse : Ventes & Refus Clients</h3>
                 <div style="display:flex; gap:8px;">
@@ -38,7 +79,7 @@
                     <button class="ui blue mini button" onclick="chargerVentesAdmin()">🔄 Actualiser</button>
                 </div>
             </div>
-            <div style="max-height:360px; overflow-y:auto;">
+            <div style="max-height:520px; overflow-y:auto;">
                 <table class="ui table">
                     <thead>
                         <tr>
@@ -55,18 +96,27 @@
                 </table>
             </div>
         </div>
+    </div>
 
+    <!-- SOUS-MENU 3 : LOGS ACTIVITÉ JOUEURS -->
+    <div id="sub-logs-joueurs" class="logs-subtab" style="display:none;">
         <div class="ui segment mine-card">
             <h3 class="ui dividing header mine-header">📜 Logs d'Activité Joueurs</h3>
             <div class="ui action input" style="margin-bottom:12px;">
                 <input type="text" id="filter-player-logs" placeholder="Filtrer par pseudo PDG...">
                 <button class="ui blue button" onclick="chargerLogsJoueurs()">Filtrer</button>
             </div>
-            <div id="admin-player-logs" style="max-height:480px; overflow-y:auto; font-size:0.9em;"></div>
+            <div id="admin-player-logs" style="max-height:520px; overflow-y:auto; font-size:0.9em;"></div>
         </div>
+    </div>
 
+    <!-- SOUS-MENU 4 : JOURNAL DES ACTIONS ADMIN -->
+    <div id="sub-logs-admin" class="logs-subtab" style="display:none;">
         <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">🔒 Journal des Actions Admin</h3>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 class="ui dividing header mine-header" style="margin:0;">🔒 Journal des Actions Admin</h3>
+                <button class="ui blue mini button" onclick="chargerLogsAdmin()">🔄 Actualiser</button>
+            </div>
             <div id="admin-logs-list" style="max-height:520px; overflow-y:auto; font-size:0.9em;"></div>
         </div>
     </div>
@@ -74,6 +124,16 @@
 
 <script src="/js/version.js"></script>
 <script>
+let allAdminAndCronLogs = [];
+
+function afficherSousOngletLogs(subId, btn) {
+    document.querySelectorAll('.logs-subtab').forEach(el => { el.style.display = 'none'; });
+    document.querySelectorAll('.logs-subnav-btn').forEach(b => b.classList.remove('yellow'));
+    const target = document.getElementById(subId);
+    if (target) target.style.display = 'block';
+    if (btn) btn.classList.add('yellow');
+}
+
 async function chargerLogsJoueurs() {
     const username = document.getElementById('filter-player-logs').value.trim();
     const res = await fetch('/api/admin/player-logs?username=' + encodeURIComponent(username));
@@ -93,12 +153,51 @@ async function chargerLogsJoueurs() {
 async function chargerLogsAdmin() {
     const res = await fetch('/api/admin/logs');
     if (!res.ok) return;
-    const logs = await res.json();
-    document.getElementById('admin-logs-list').innerHTML = logs.map(l => {
+    allAdminAndCronLogs = await res.json();
+    filtrerLogsCron();
+
+    const adminOnly = allAdminAndCronLogs.filter(l => l.admin_username !== 'CRON-JOB');
+    document.getElementById('admin-logs-list').innerHTML = adminOnly.map(l => {
         const d = new Date(l.created_at).toLocaleString('fr-FR');
         return `<div style="padding:6px 0; border-bottom:1px solid #292524;">
-            <span style="color:#a8a29e;">[${d}]</span> <strong style="color:#34d399;">${l.admin_username}</strong> : ${l.action}
+            <span style="color:#a8a29e;">[${d}]</span> <strong style="color:#34d399;">${l.admin_username}</strong> : ${l.action}${l.target_username ? ' → <strong>' + l.target_username + '</strong>' : ''}${l.details ? ' — ' + l.details : ''}
         </div>`;
+    }).join('');
+}
+
+function filtrerLogsCron() {
+    const tbody = document.getElementById('admin-cron-tbody');
+    if (!tbody) return;
+    const modeFiltre = (document.getElementById('filter-cron-mode')?.value || '').toUpperCase();
+    const cronLogs = allAdminAndCronLogs.filter(l => {
+        if (l.admin_username !== 'CRON-JOB') return false;
+        if (modeFiltre && !(l.action || '').toUpperCase().includes(`[${modeFiltre}]`)) return false;
+        return true;
+    });
+
+    if (cronLogs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#a8a29e;">Aucun passage de cron-job enregistré pour le moment.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = cronLogs.map(l => {
+        const d = new Date(l.created_at).toLocaleString('fr-FR');
+        const act = l.action || '';
+        const isOk = act.startsWith('CRON_OK');
+        const matchMode = act.match(/\[([A-Z0-9-]+)\]/);
+        const typeCron = matchMode ? matchMode[1] : 'ALL';
+        const detailTexte = act.replace(/^CRON_(OK|ERR)\s*\[[A-Z0-9-]+\]\s*/, '');
+        const badge = isOk
+            ? '<span class="ui green label">✅ OK</span>'
+            : '<span class="ui red label">❌ ERREUR</span>';
+        return `
+            <tr>
+                <td style="color:#a8a29e; white-space:nowrap;">${d}</td>
+                <td><span class="ui yellow label">${typeCron}</span></td>
+                <td>${badge}</td>
+                <td style="font-size:0.9em; color:#d6d3d1;">${detailTexte}</td>
+            </tr>
+        `;
     }).join('');
 }
 

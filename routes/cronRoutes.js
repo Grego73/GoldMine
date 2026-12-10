@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { initDB } = require('../config/db');
+const { pool, initDB } = require('../config/db');
 const { loadGameConfig, getGameConfig } = require('../config/gameConfig');
 const { executerCronHoraire, forcerClotureMarche4h, forcerCycleQuotidien, forcerFactureHebdomadaire } = require('../utils/gameEngine');
 
@@ -16,6 +16,7 @@ router.get('/', async (req, res) => {
 
     const mode = (req.query.mode || 'all').toLowerCase();
     const rapports = {};
+    const debutMs = Date.now();
 
     try {
         const cfg = getGameConfig();
@@ -38,8 +39,24 @@ router.get('/', async (req, res) => {
         }
 
         const ok = Object.values(rapports).every(r => r && r.success);
-        res.status(ok ? 200 : 500).json({ success: ok, mode, rapports });
+        const dureeMs = Date.now() - debutMs;
+        const resume = Object.entries(rapports)
+            .map(([k, v]) => `${k}: ${v && v.success ? (v.message || 'OK') : (v?.error || 'Erreur')}`)
+            .join(' | ');
+
+        const actionLog = `${ok ? 'CRON_OK' : 'CRON_ERR'} [${mode.toUpperCase()}] (${dureeMs}ms) — ${resume}`;
+        await pool.query(
+            `INSERT INTO admin_logs (admin_username, action) VALUES ($1, $2)`,
+            ['CRON-JOB', actionLog]
+        ).catch(() => {});
+
+        res.status(ok ? 200 : 500).json({ success: ok, mode, dureeMs, rapports });
     } catch (err) {
+        const dureeMs = Date.now() - debutMs;
+        await pool.query(
+            `INSERT INTO admin_logs (admin_username, action) VALUES ($1, $2)`,
+            ['CRON-JOB', `CRON_ERR [${mode.toUpperCase()}] (${dureeMs}ms) — Exception: ${err.message}`]
+        ).catch(() => {});
         res.status(500).json({ success: false, mode, error: err.message });
     }
 });

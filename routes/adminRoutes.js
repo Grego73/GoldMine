@@ -578,7 +578,7 @@ router.get('/player-logs', requireAdmin, async (req, res) => {
 });
 
 router.get('/logs', requireAdmin, async (req, res) => {
-    const result = await pool.query('SELECT * FROM admin_logs ORDER BY created_at DESC LIMIT 50');
+    const result = await pool.query('SELECT * FROM admin_logs ORDER BY created_at DESC LIMIT 200');
     res.json(result.rows);
 });
 
