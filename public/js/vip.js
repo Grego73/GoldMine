@@ -86,56 +86,79 @@ async function chargerModuleVip() {
 
         <div class="ui segment mine-card">
             <h3 class="ui dividing header mine-header">🛒 Boutique d'Avantages & Boosters (en Jetons VIP)</h3>
-            <div class="ui three column grid">
-                <div class="column">
-                    <div style="background:#1c1917; border:1px solid #fbbf24; border-radius:8px; padding:16px; height:100%; display:flex; flex-direction:column; justify-content:space-between;">
-                        <div>
-                            <span class="ui yellow label">👑 30 JOURS</span>
-                            <h4 style="color:#fbbf24; margin:10px 0 6px;">Pass VIP Compagnie (30j)</h4>
-                            <ul style="color:#d6d3d1; padding-left:18px; font-size:0.9em; line-height:1.5;">
-                                <li><strong>+${b.bonusOrPct}%</strong> de rendement d’or extrait</li>
-                                <li><strong>-${b.reductionUsurePct}%</strong> d’usure sur toute la flotte</li>
-                                <li>Badge <strong>👑 VIP</strong> dans le classement</li>
-                            </ul>
-                        </div>
-                        <button class="ui fluid yellow button" onclick="acheterArticleVip('PASS_VIP_30J')">
-                            Activer (${b.coutPass30j} 🪙)
-                        </button>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:14px;">
+                <div style="background:#1c1917; border:1px solid #fbbf24; border-radius:8px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <span class="ui yellow label">👑 30 JOURS</span>
+                        <h4 style="color:#fbbf24; margin:10px 0 6px;">Pass VIP Compagnie (30j)</h4>
+                        <ul style="color:#d6d3d1; padding-left:18px; font-size:0.88em; line-height:1.55;">
+                            <li><strong>+${b.bonusConcessions} concessions</strong> ouvertes simultanément</li>
+                            <li><strong>+${b.bonusVitesseForagePct}%</strong> de vitesse de carottage</li>
+                            <li><strong>+${b.bonusOrPct}%</strong> de rendement d’or extrait</li>
+                            <li><strong>-${b.reductionUsurePct}%</strong> d’usure & <strong>-${b.reductionConsoPct}%</strong> carburant/eau</li>
+                            <li>Badge <strong>👑 VIP</strong> dans le classement</li>
+                        </ul>
                     </div>
+                    <button class="ui fluid yellow button" onclick="acheterArticleVip('PASS_VIP_30J')">
+                        Activer (${b.coutPass30j} 🪙)
+                    </button>
                 </div>
 
-                <div class="column">
-                    <div style="background:#1c1917; border:1px solid #f97316; border-radius:8px; padding:16px; height:100%; display:flex; flex-direction:column; justify-content:space-between;">
-                        <div>
-                            <span class="ui orange label">⚡ 24 HEURES</span>
-                            <h4 style="color:#fb923c; margin:10px 0 6px;">Booster Turbo Extraction</h4>
-                            <ul style="color:#d6d3d1; padding-left:18px; font-size:0.9em; line-height:1.5;">
-                                <li><strong>+${b.bonusTurboPct}%</strong> de production d’or pendant 24h</li>
-                                <li>Cumulable avec le Pass VIP et la R&D</li>
-                                <li>Idéal lors d’un pic du cours de l’or</li>
-                            </ul>
-                        </div>
-                        <button class="ui fluid orange button" onclick="acheterArticleVip('TURBO_24H')">
-                            Activer (${b.coutTurbo24h} 🪙)
-                        </button>
+                <div style="background:#1c1917; border:1px solid #f97316; border-radius:8px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <span class="ui orange label">⚡ 24 HEURES</span>
+                        <h4 style="color:#fb923c; margin:10px 0 6px;">Booster Turbo Extraction</h4>
+                        <ul style="color:#d6d3d1; padding-left:18px; font-size:0.88em; line-height:1.55;">
+                            <li><strong>+${b.bonusTurboPct}%</strong> de production d’or pendant 24h</li>
+                            <li>Cumulable avec le Pass VIP et la R&D</li>
+                            <li>Idéal lors d’un pic du cours de l’or</li>
+                        </ul>
                     </div>
+                    <button class="ui fluid orange button" onclick="acheterArticleVip('TURBO_24H')">
+                        Activer (${b.coutTurbo24h} 🪙)
+                    </button>
                 </div>
 
-                <div class="column">
-                    <div style="background:#1c1917; border:1px solid #38bdf8; border-radius:8px; padding:16px; height:100%; display:flex; flex-direction:column; justify-content:space-between;">
-                        <div>
-                            <span class="ui blue label">🧰 LOGISTIQUE</span>
-                            <h4 style="color:#38bdf8; margin:10px 0 6px;">Pack Pièces Détachées</h4>
-                            <ul style="color:#d6d3d1; padding-left:18px; font-size:0.9em; line-height:1.5;">
-                                <li><strong>+5 pièces</strong> de chaque gabarit (Petit, Moyen, Géant)</li>
-                                <li>Couvre les 10 familles d’engins (150 pièces au total)</li>
-                                <li>Livraison immédiate dans votre atelier</li>
-                            </ul>
-                        </div>
-                        <button class="ui fluid blue button" onclick="acheterArticleVip('PACK_PIECES')">
-                            Commander (${b.coutPackPieces} 🪙)
-                        </button>
+                <div style="background:#1c1917; border:1px solid #34d399; border-radius:8px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <span class="ui green label">🔧 ATELIER</span>
+                        <h4 style="color:#34d399; margin:10px 0 6px;">Révision Express Flotte</h4>
+                        <ul style="color:#d6d3d1; padding-left:18px; font-size:0.88em; line-height:1.55;">
+                            <li>Retire immédiatement <strong>-${b.reductionUsureExpressPct}% d’usure</strong> sur tous vos engins actifs</li>
+                            <li>Évite les pannes imprévues la nuit</li>
+                        </ul>
                     </div>
+                    <button class="ui fluid green button" onclick="acheterArticleVip('REVISION_EXPRESS')">
+                        Réviser (${b.coutRevisionExpress} 🪙)
+                    </button>
+                </div>
+
+                <div style="background:#1c1917; border:1px solid #38bdf8; border-radius:8px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <span class="ui blue label">🧰 LOGISTIQUE</span>
+                        <h4 style="color:#38bdf8; margin:10px 0 6px;">Pack Pièces Détachées</h4>
+                        <ul style="color:#d6d3d1; padding-left:18px; font-size:0.88em; line-height:1.55;">
+                            <li><strong>+5 pièces</strong> de chaque gabarit (Petit, Moyen, Géant)</li>
+                            <li>Couvre les 10 familles d’engins (150 pièces au total)</li>
+                        </ul>
+                    </div>
+                    <button class="ui fluid blue button" onclick="acheterArticleVip('PACK_PIECES')">
+                        Commander (${b.coutPackPieces} 🪙)
+                    </button>
+                </div>
+
+                <div style="background:#1c1917; border:1px solid #c084fc; border-radius:8px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <span class="ui purple label">💶 TRÉSORERIE</span>
+                        <h4 style="color:#c084fc; margin:10px 0 6px;">Caisse d’Urgence PDG</h4>
+                        <ul style="color:#d6d3d1; padding-left:18px; font-size:0.88em; line-height:1.55;">
+                            <li>Apport immédiat de <strong>+${(b.montantCaisseUrgence || 25000).toLocaleString()} €</strong></li>
+                            <li>Indexé sur votre niveau géologique actuel</li>
+                        </ul>
+                    </div>
+                    <button class="ui fluid purple button" onclick="acheterArticleVip('CAISSE_URGENCE')">
+                        Encaisser (${b.coutCaisseUrgence} 🪙)
+                    </button>
                 </div>
             </div>
         </div>
