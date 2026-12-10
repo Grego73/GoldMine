@@ -1904,6 +1904,7 @@ function rendreChantierSecteur(idx) {
                     </div>
                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
                         <button class="ui mini green button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'SYNC')" title="Aligne automatiquement toutes les étapes sur le débit maximal équilibré">⚖️ Auto-Synchro</button>
+                        <button class="ui mini teal button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'BALANCE_SURPLUS')" title="Renvoie automatiquement les engins en excédent au dépôt et synchronise le reste à 100%">🅿️ Équilibrer Surplus</button>
                         <button class="ui mini yellow basic button" style="margin:0;" onclick="definirVariateurRotatifVip(${idx}, 50, true)">50%</button>
                         <button class="ui mini yellow basic button" style="margin:0;" onclick="definirVariateurRotatifVip(${idx}, 75, true)">75%</button>
                         <button class="ui mini yellow basic button" style="margin:0;" onclick="definirVariateurRotatifVip(${idx}, 100, true)">100%</button>

@@ -884,7 +884,7 @@ function detecterEtapeCategorie(categorie) {
 router.post('/set-sector-speed', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     const pIdx = parseInt(req.body.parcelleIndex, 10);
-    const mode = req.body.mode === 'SYNC' ? 'SYNC' : 'PCT';
+    const mode = ['SYNC', 'BALANCE_SURPLUS'].includes(req.body.mode) ? req.body.mode : 'PCT';
     const pct = Math.max(10, Math.min(100, parseFloat(req.body.pct) || 100));
 
     if (isNaN(pIdx) || pIdx < 0 || pIdx > 11) {
@@ -903,11 +903,11 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
         }
 
         const fleetRes = await client.query(
-            `SELECT id, nom, categorie, vitesse_min_th, vitesse_max_th FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2 AND statut = 'ACTIF' FOR UPDATE`,
+            `SELECT id, nom, categorie, vitesse_min_th, vitesse_max_th, usure_actuelle FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2 AND statut = 'ACTIF' FOR UPDATE`,
             [userId, pIdx]
         );
         const rentRes = await client.query(
-            `SELECT id, nom, categorie, vitesse_min_th, vitesse_max_th FROM active_rentals WHERE renter_id = $1 AND parcelle_index = $2 AND statut = 'EN_COURS' FOR UPDATE`,
+            `SELECT id, nom, categorie, vitesse_min_th, vitesse_max_th, 0 AS usure_actuelle FROM active_rentals WHERE renter_id = $1 AND parcelle_index = $2 AND statut = 'EN_COURS' FOR UPDATE`,
             [userId, pIdx]
         );
 
@@ -922,7 +922,7 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
         }
 
         let debitCibleParEtape = null;
-        if (mode === 'SYNC') {
+        if (mode === 'SYNC' || mode === 'BALANCE_SURPLUS') {
             const maxParEtape = {};
             for (const e of engins) {
                 const et = detecterEtapeCategorie(e.categorie);
@@ -940,17 +940,39 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
             parEtape[et].push(e);
         }
 
+        let nbRenvoyesDepot = 0;
+        if (mode === 'BALANCE_SURPLUS') {
+            for (const et of Object.keys(parEtape)) {
+                parEtape[et].sort((a, b) => (parseFloat(b.usure_actuelle) || 0) - (parseFloat(a.usure_actuelle) || 0));
+                let sommeMax = parEtape[et].reduce((acc, item) => acc + (parseFloat(item.vitesse_max_th) || 60), 0);
+                while (parEtape[et].length > 1) {
+                    const candidat = parEtape[et].at(0);
+                    const capCand = parseFloat(candidat.vitesse_max_th) || 60;
+                    if ((sommeMax - capCand) >= debitCibleParEtape) {
+                        parEtape[et].shift();
+                        sommeMax -= capCand;
+                        nbRenvoyesDepot += 1;
+                        await client.query(`UPDATE ${candidat.table} SET parcelle_index = -1 WHERE id = $1`, [candidat.id]);
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+
+        let nbRestants = 0;
         for (const et of Object.keys(parEtape)) {
             const groupe = parEtape[et];
+            nbRestants += groupe.length;
             const sommeMaxGroupe = groupe.reduce((acc, item) => acc + (parseFloat(item.vitesse_max_th) || 60), 0) || 1;
-            const ratioGroupe = mode === 'SYNC'
+            const ratioGroupe = (mode === 'SYNC' || mode === 'BALANCE_SURPLUS')
                 ? Math.min(1, debitCibleParEtape / sommeMaxGroupe)
                 : (pct / 100);
 
             for (const item of groupe) {
                 const vMin = parseFloat(item.vitesse_min_th) || 2;
                 const vMax = parseFloat(item.vitesse_max_th) || 60;
-                const vCible = mode === 'SYNC'
+                const vCible = (mode === 'SYNC' || mode === 'BALANCE_SURPLUS')
                     ? Math.round(vMax * ratioGroupe)
                     : Math.round(vMin + (vMax - vMin) * ratioGroupe);
                 const vClamped = Math.max(vMin, Math.min(vMax, vCible));
@@ -960,9 +982,13 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
 
         await client.query('COMMIT');
         const nomSecteur = mine.parcelles?.at(pIdx)?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
-        const resume = mode === 'SYNC'
-            ? `⚖️ Auto-Synchro VIP appliquée sur ${nomSecteur} (${engins.length} engin(s) alignés sur ~${Math.round(debitCibleParEtape)} t/h) !`
-            : `👑 Variateur VIP : ${engins.length} engin(s) de ${nomSecteur} réglés à ${Math.round(pct)}% de régime !`;
+        const resume = mode === 'BALANCE_SURPLUS'
+            ? (nbRenvoyesDepot > 0
+                ? `⚖️ Surplus équilibré sur ${nomSecteur} : ${nbRenvoyesDepot} engin(s) excédentaire(s) renvoyé(s) au dépôt et ${nbRestants} engin(s) aligné(s) sur ${Math.round(debitCibleParEtape)} t/h !`
+                : `⚖️ Aucun engin en surplus sur ${nomSecteur} — ${nbRestants} engin(s) synchronisé(s) à ${Math.round(debitCibleParEtape)} t/h !`)
+            : mode === 'SYNC'
+            ? `⚖️ Auto-Synchro VIP appliquée sur ${nomSecteur} (${nbRestants} engin(s) alignés sur ~${Math.round(debitCibleParEtape)} t/h) !`
+            : `👑 Variateur VIP : ${nbRestants} engin(s) de ${nomSecteur} réglés à ${Math.round(pct)}% de régime !`;
         res.json({ success: true, message: resume });
     } catch (err) {
         await client.query('ROLLBACK');
