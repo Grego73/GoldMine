@@ -808,6 +808,114 @@ router.post('/set-speed', requireAuth, async (req, res) => {
 });
 
 // =========================================================================
+// 10B. VARIATEUR GLOBAL VIP : RÉGLER OU SYNCHRONISER TOUTE LA CHAÎNE D'UN SECTEUR
+// =========================================================================
+function detecterEtapeCategorie(categorie) {
+    const cat = (categorie || '').toLowerCase();
+    if (cat.includes('forag') || cat.includes('levag') || cat.includes('grue')) return null;
+    if (cat.includes('décap') || cat.includes('decap')) return 'Decapage';
+    if (cat.includes('transport')) return 'Transport';
+    if (cat.includes('charg')) return 'Chargement';
+    if (cat.includes('trém') || cat.includes('trem')) return 'Tremie';
+    if (cat.includes('convoy')) return 'Convoyeur';
+    if (cat.includes('traitement')) return 'Traitement';
+    if (cat.includes('lavage')) return 'Lavage';
+    return 'Excavation';
+}
+
+router.post('/set-sector-speed', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const pIdx = parseInt(req.body.parcelleIndex, 10);
+    const mode = req.body.mode === 'SYNC' ? 'SYNC' : 'PCT';
+    const pct = Math.max(10, Math.min(100, parseFloat(req.body.pct) || 100));
+
+    if (isNaN(pIdx) || pIdx < 0 || pIdx > 11) {
+        return res.status(400).json({ error: 'Secteur invalide.' });
+    }
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const mineRes = await client.query('SELECT vip_until, parcelles FROM mines WHERE user_id = $1', [userId]);
+        const mine = mineRes.rows.at(0);
+        const estVip = Boolean(mine && mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
+        if (!estVip) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: '👑 Fonctionnalité réservée aux membres ayant un Pass VIP actif !' });
+        }
+
+        const fleetRes = await client.query(
+            `SELECT id, nom, categorie, vitesse_min_th, vitesse_max_th FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2 AND statut = 'ACTIF' FOR UPDATE`,
+            [userId, pIdx]
+        );
+        const rentRes = await client.query(
+            `SELECT id, nom, categorie, vitesse_min_th, vitesse_max_th FROM active_rentals WHERE renter_id = $1 AND parcelle_index = $2 AND statut = 'EN_COURS' FOR UPDATE`,
+            [userId, pIdx]
+        );
+
+        const engins = [
+            ...fleetRes.rows.map(f => ({ ...f, table: 'player_fleet' })),
+            ...rentRes.rows.map(r => ({ ...r, table: 'active_rentals' }))
+        ].filter(e => detecterEtapeCategorie(e.categorie) !== null);
+
+        if (engins.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Aucun engin de production affecté à ce secteur.' });
+        }
+
+        let debitCibleParEtape = null;
+        if (mode === 'SYNC') {
+            const maxParEtape = {};
+            for (const e of engins) {
+                const et = detecterEtapeCategorie(e.categorie);
+                const vMax = parseFloat(e.vitesse_max_th) || 60;
+                maxParEtape[et] = (maxParEtape[et] || 0) + vMax;
+            }
+            const valeurs = Object.values(maxParEtape);
+            debitCibleParEtape = valeurs.length > 0 ? Math.min(...valeurs) : 0;
+        }
+
+        const parEtape = {};
+        for (const e of engins) {
+            const et = detecterEtapeCategorie(e.categorie);
+            if (!parEtape[et]) parEtape[et] = [];
+            parEtape[et].push(e);
+        }
+
+        for (const et of Object.keys(parEtape)) {
+            const groupe = parEtape[et];
+            const sommeMaxGroupe = groupe.reduce((acc, item) => acc + (parseFloat(item.vitesse_max_th) || 60), 0) || 1;
+            const ratioGroupe = mode === 'SYNC'
+                ? Math.min(1, debitCibleParEtape / sommeMaxGroupe)
+                : (pct / 100);
+
+            for (const item of groupe) {
+                const vMin = parseFloat(item.vitesse_min_th) || 2;
+                const vMax = parseFloat(item.vitesse_max_th) || 60;
+                const vCible = mode === 'SYNC'
+                    ? Math.round(vMax * ratioGroupe)
+                    : Math.round(vMin + (vMax - vMin) * ratioGroupe);
+                const vClamped = Math.max(vMin, Math.min(vMax, vCible));
+                await client.query(`UPDATE ${item.table} SET vitesse_reglee_th = $1 WHERE id = $2`, [vClamped, item.id]);
+            }
+        }
+
+        await client.query('COMMIT');
+        const nomSecteur = mine.parcelles?.at(pIdx)?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
+        const resume = mode === 'SYNC'
+            ? `⚖️ Auto-Synchro VIP appliquée sur ${nomSecteur} (${engins.length} engin(s) alignés sur ~${Math.round(debitCibleParEtape)} t/h) !`
+            : `👑 Variateur VIP : ${engins.length} engin(s) de ${nomSecteur} réglés à ${Math.round(pct)}% de régime !`;
+        res.json({ success: true, message: resume });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur /set-sector-speed :', err);
+        res.status(500).json({ error: 'Erreur variateur global VIP' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
 // 11. CHANTIERS : AFFECTER UN ENGIN À UN SECTEUR SONDÉ (A À L)
 // =========================================================================
 router.post('/assign-sector', requireAuth, async (req, res) => {
