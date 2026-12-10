@@ -88,7 +88,10 @@ function dessinerGraphiqueCours(historique, canvasId = 'chartCoursOr', couleur =
             ctx.stroke();
             ctx.fillStyle = couleur;
             ctx.font = 'bold 11px sans-serif';
-            ctx.fillText(vals.at(i).toFixed(2) + '€', p.x + 8, p.y + 4);
+            const suffixeTaux = (canvasId === 'chartCoursPromoteur' && market.tauxPromoteur)
+                ? ` (${Math.round(parseFloat(market.tauxPromoteur) * 100)}%)`
+                : '';
+            ctx.fillText(vals.at(i).toFixed(2) + '€' + suffixeTaux, p.x - (suffixeTaux ? 26 : -8), p.y - (suffixeTaux ? 8 : -4));
             ctx.font = '11px sans-serif';
         }
         if (i % pasLabel === 0 || isLast) {
@@ -1241,6 +1244,9 @@ function changerOnglet(nomOnglet, elMenu) {
         dessinerGraphiqueCours(histEau, 'chartCoursEau', '#22d3ee');
     }
     if (nomOnglet === 'clients') {
+        styliserSousOngletsVentes('.clients-subnav-btn', document.querySelector('.clients-subnav-btn.yellow') || document.querySelector('.clients-subnav-btn'));
+        styliserSousOngletsVentes('.pdg-subnav-btn', document.querySelector('.pdg-subnav-btn.yellow') || document.querySelector('.pdg-subnav-btn'));
+        styliserSousOngletsVentes('.prom-subnav-btn', document.querySelector('.prom-subnav-btn.yellow') || document.querySelector('.prom-subnav-btn'));
         chargerHistoriqueVentes('CLIENTS', window._salesHistPage.CLIENTS || 1);
         chargerHistoriqueVentes('PDG', window._salesHistPage.PDG || 1);
         chargerHistoriqueVentes('PROMOTEUR', window._salesHistPage.PROMOTEUR || 1);
@@ -1249,12 +1255,29 @@ function changerOnglet(nomOnglet, elMenu) {
     }
 }
 
+function styliserSousOngletsVentes(selector, btnActif) {
+    document.querySelectorAll(selector).forEach(b => {
+        b.classList.remove('yellow');
+        b.style.background = '#1c1917';
+        b.style.color = '#d6d3d1';
+        b.style.border = '1px solid #44403c';
+        b.style.borderBottom = '2px solid transparent';
+        b.style.fontSize = '0.88em';
+        b.style.padding = '7px 14px';
+    });
+    if (btnActif) {
+        btnActif.style.background = '#292524';
+        btnActif.style.color = '#fbbf24';
+        btnActif.style.border = '1px solid #78350f';
+        btnActif.style.borderBottom = '2px solid #fbbf24';
+    }
+}
+
 function afficherSousOngletClients(subId, btnEl) {
     document.querySelectorAll('.clients-subtab').forEach(el => el.style.display = 'none');
     const cible = document.getElementById(subId);
     if (cible) cible.style.display = 'block';
-    document.querySelectorAll('.clients-subnav-btn').forEach(b => b.classList.remove('yellow'));
-    if (btnEl) btnEl.classList.add('yellow');
+    styliserSousOngletsVentes('.clients-subnav-btn', btnEl);
     if (subId === 'sub-clients-encours') dessinerOffresEnAttente();
     if (subId === 'sub-clients-historique') chargerHistoriqueVentes('CLIENTS', window._salesHistPage.CLIENTS || 1);
 }
@@ -1263,8 +1286,7 @@ function afficherSousOngletPdg(subId, btnEl) {
     document.querySelectorAll('.pdg-subtab').forEach(el => el.style.display = 'none');
     const cible = document.getElementById(subId);
     if (cible) cible.style.display = 'block';
-    document.querySelectorAll('.pdg-subnav-btn').forEach(b => b.classList.remove('yellow'));
-    if (btnEl) btnEl.classList.add('yellow');
+    styliserSousOngletsVentes('.pdg-subnav-btn', btnEl);
     if (subId === 'sub-pdg-mes-ventes' || subId === 'sub-pdg-les-ventes') chargerMarcheOrPdg();
     if (subId === 'sub-pdg-historique') chargerHistoriqueVentes('PDG', window._salesHistPage.PDG || 1);
 }
@@ -1273,8 +1295,7 @@ function afficherSousOngletPromoteur(subId, btnEl) {
     document.querySelectorAll('.prom-subtab').forEach(el => el.style.display = 'none');
     const cible = document.getElementById(subId);
     if (cible) cible.style.display = 'block';
-    document.querySelectorAll('.prom-subnav-btn').forEach(b => b.classList.remove('yellow'));
-    if (btnEl) btnEl.classList.add('yellow');
+    styliserSousOngletsVentes('.prom-subnav-btn', btnEl);
     if (subId === 'sub-prom-vente') majApercuPromoteur();
     if (subId === 'sub-prom-courbe') {
         const coursPromActuel = +((parseFloat(market.coursOr) || 60) * (parseFloat(market.tauxPromoteur) || 0.82)).toFixed(2);
