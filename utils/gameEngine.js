@@ -1002,4 +1002,126 @@ async function executerCronHoraire() {
     }
 }
 
-module.exports = { synchroniserHorlogeServeur, forcerClotureMarche4h, executerCronHoraire };
+async function forcerCycleQuotidien() {
+    const trace = [];
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const rapportRes = await client.query(`
+            SELECT m.user_id, m.jour, m.argent, m.stock_or, m.frais_semaine_accumules, u.username
+            FROM mines m JOIN users u ON u.id = m.user_id
+            WHERE u.is_banned = FALSE
+        `);
+        for (const rep of rapportRes.rows) {
+            const msgRapport = `📊 Rapport du Jour ${rep.jour} : Stock coffre ${Math.round(parseFloat(rep.stock_or) || 0).toLocaleString()} g | Trésorerie ${Math.round(parseFloat(rep.argent) || 0).toLocaleString()} € | Frais semaine : ${Math.round(parseFloat(rep.frais_semaine_accumules) || 0).toLocaleString()} €`;
+            await client.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'MINE', $3)`,
+                [rep.user_id, rep.username, msgRapport]
+            );
+        }
+        trace.push(`📊 Rapports quotidiens publiés pour ${rapportRes.rows.length} PDG.`);
+
+        const loansRes = await client.query(`
+            SELECT l.*, u.username FROM player_loans l
+            JOIN users u ON u.id = l.user_id
+            JOIN mines m ON m.user_id = l.user_id
+            WHERE l.statut = 'EN_COURS' AND u.is_banned = FALSE
+            FOR UPDATE OF l, m
+        `);
+        for (const loan of loansRes.rows) {
+            const echeance = parseFloat(loan.echeance_jour) || 0;
+            const montantPreleve = Math.min(parseFloat(loan.restant_du), +echeance.toFixed(2));
+            const nouveauRestant = Math.max(0, +(parseFloat(loan.restant_du) - montantPreleve).toFixed(2));
+            const nouveauxJours = Math.max(0, (parseInt(loan.jours_restants) || 1) - 1);
+            const estSolde = nouveauRestant <= 0 || nouveauxJours <= 0;
+            await client.query('UPDATE mines SET argent = argent - $1 WHERE user_id = $2', [montantPreleve, loan.user_id]);
+            await client.query(
+                `UPDATE player_loans SET restant_du = $1, jours_restants = $2, statut = $3 WHERE id = $4`,
+                [estSolde ? 0 : nouveauRestant, estSolde ? 0 : nouveauxJours, estSolde ? 'SOLDE' : 'EN_COURS', loan.id]
+            );
+            await client.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                [loan.user_id, loan.username, `🏦 Échéance prêt (${loan.banque_nom}) : -${Math.round(montantPreleve).toLocaleString()} € (${estSolde ? 'Prêt soldé !' : nouveauxJours + 'j restants'}).`]
+            );
+        }
+        trace.push(`🏦 ${loansRes.rows.length} échéance(s) de prêt traitée(s).`);
+
+        const savingsRes = await client.query(`
+            SELECT s.*, u.username FROM player_savings s
+            JOIN users u ON u.id = s.user_id
+            WHERE s.statut = 'BLOQUE' AND u.is_banned = FALSE
+            FOR UPDATE OF s
+        `);
+        for (const sav of savingsRes.rows) {
+            const nouveauxJours = Math.max(0, (parseInt(sav.jours_restants) || 1) - 1);
+            if (nouveauxJours <= 0) {
+                const gain = parseFloat(sav.gain_final) || 0;
+                await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [gain, sav.user_id]);
+                await client.query(`UPDATE player_savings SET jours_restants = 0, statut = 'VERSE' WHERE id = $1`, [sav.id]);
+                await client.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                    [sav.user_id, sav.username, `📈 Placement à terme arrivé à échéance : +${Math.round(gain).toLocaleString()} € crédités !`]
+                );
+            } else {
+                await client.query(`UPDATE player_savings SET jours_restants = $1 WHERE id = $2`, [nouveauxJours, sav.id]);
+            }
+        }
+        trace.push(`📈 ${savingsRes.rows.length} placement(s) d'épargne vérifié(s).`);
+
+        await client.query(`UPDATE market_state SET last_daily_tick = CURRENT_DATE WHERE id = 1`);
+        await client.query('COMMIT');
+        return { success: true, trace };
+    } catch (err) {
+        await client.query('ROLLBACK');
+        trace.push(`❌ Erreur Cycle Quotidien : ${err.message}`);
+        return { success: false, error: err.message, trace };
+    } finally {
+        client.release();
+    }
+}
+
+async function forcerFactureHebdomadaire() {
+    const trace = [];
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const resMinesWeek = await client.query(`
+            SELECT m.user_id, m.jour, m.frais_semaine_accumules, m.facture_en_attente, u.username
+            FROM mines m JOIN users u ON u.id = m.user_id
+            WHERE u.is_banned = FALSE
+            FOR UPDATE OF m
+        `);
+
+        let nbFactures = 0;
+        let totalEdite = 0;
+        for (const mw of resMinesWeek.rows) {
+            const cumul = parseFloat(mw.frais_semaine_accumules) || 0;
+            const nouvelleFacture = +(parseFloat(mw.facture_en_attente || 0) + cumul).toFixed(2);
+            await client.query(
+                `UPDATE mines SET jour = jour + 7, frais_semaine_accumules = 0, facture_en_attente = $1 WHERE user_id = $2`,
+                [nouvelleFacture, mw.user_id]
+            );
+            if (cumul > 0) {
+                nbFactures += 1;
+                totalEdite += cumul;
+                await client.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                    [mw.user_id, mw.username, `🧾 Facture hebdomadaire éditée : ${Math.round(cumul).toLocaleString()} € (Total à régler : ${Math.round(nouvelleFacture).toLocaleString()} €).`]
+                );
+            }
+        }
+
+        await client.query(`UPDATE market_state SET last_weekly_tick = NOW() WHERE id = 1`);
+        await client.query('COMMIT');
+        trace.push(`🧾 Facturation hebdomadaire terminée : ${nbFactures} facture(s) éditée(s) pour un total de ${Math.round(totalEdite).toLocaleString()} €.`);
+        return { success: true, trace };
+    } catch (err) {
+        await client.query('ROLLBACK');
+        trace.push(`❌ Erreur Facture Hebdomadaire : ${err.message}`);
+        return { success: false, error: err.message, trace };
+    } finally {
+        client.release();
+    }
+}
+
+module.exports = { synchroniserHorlogeServeur, forcerClotureMarche4h, executerCronHoraire, forcerCycleQuotidien, forcerFactureHebdomadaire };
