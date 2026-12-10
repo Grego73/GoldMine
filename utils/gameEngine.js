@@ -454,9 +454,14 @@ async function executerSynchronisationHorloge() {
                 const mecaAtelierRequis = nbEnginsRoulants > 0 ? Math.ceil(nbEnginsRoulants / (cfg.enginsParMecano || 3)) : 0;
                 const mecaRequis = mecaFixesRequis + mecaAtelierRequis;
 
+                const estVipActif = Boolean(mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
+                const estTurboActif = Boolean(mine.vip_turbo_until && new Date(mine.vip_turbo_until).getTime() > Date.now());
+                const multUsureVip = estVipActif ? Math.max(0.2, 1 - (parseFloat(cfg.vipReductionUsurePct) || 0.15)) : 1.0;
+                const multConsoVip = estVipActif ? Math.max(0.2, 1 - (parseFloat(cfg.vipReductionConsoPct) || 0.05)) : 1.0;
+
                 const bonusRd = calculerBonusRecherche(mine.research_levels, cfg);
                 const multUsureMecano = mecaniciens < mecaRequis ? (cfg.usureSansMecanoMult || 1.5) : 1.0;
-                const multUsureCadre = (hasMaintenance ? 0.75 : 1.0) * bonusRd.multUsure;
+                const multUsureCadre = (hasMaintenance ? 0.75 : 1.0) * bonusRd.multUsure * multUsureVip;
 
                 const totalOuvriers = conducteurs + mecaniciens;
                 const chefsRequis = totalOuvriers > 0 ? Math.ceil(totalOuvriers / (cfg.ouvriersParChef || 8)) : 0;
@@ -604,6 +609,8 @@ async function executerSynchronisationHorloge() {
                 let multOr = (1.0 + bonusPrestigeOr) * bonusRd.multOr;
                 if (hasMetallurgiste) multOr += 0.10;
                 if (trombinoscopeComplet) multOr += (cfg.bonusTrombinoscopeCompletPct || 0.15);
+                if (estVipActif) multOr += (parseFloat(cfg.vipBonusOrPct) || 0.10);
+                if (estTurboActif) multOr += (parseFloat(cfg.vipBonusTurboPct) || 0.20);
 
                 let bonusMarketingRehabTotal = 0;
 
@@ -702,9 +709,9 @@ async function executerSynchronisationHorloge() {
                     + (chefsEquipe * cfg.salaireChefJour)
                     + (cadres.length * cfg.salaireCadreJour)) / 24) * heuresEcoulees;
 
-                const coutCarburantIndexe = coutCarburantHoraire * ratioPrixCarburant * bonusRd.multCarburant;
+                const coutCarburantIndexe = coutCarburantHoraire * ratioPrixCarburant * bonusRd.multCarburant * multConsoVip;
                 const { coutEuros: coutEauBase } = calculerCoutEauLavage(rocheLaveeIndustrielle, coursEau, cfg);
-                const coutEauHoraire = coutEauBase * bonusRd.multEau;
+                const coutEauHoraire = coutEauBase * bonusRd.multEau * multConsoVip;
                 const fraisHeure = +((salairesHoraires + coutCarburantIndexe + coutEauHoraire + coutLoyersHoraire) * multNiv).toFixed(2);
                 const fraisSemaine = +(parseFloat(mine.frais_semaine_accumules || 0) + fraisHeure).toFixed(2);
 
