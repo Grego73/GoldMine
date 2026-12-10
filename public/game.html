@@ -266,16 +266,30 @@
 
                 <div class="ui four column grid" id="sector-debits-grid" style="margin-bottom:18px;"></div>
 
-                <h4 style="color:#fbbf24; margin-bottom:8px;">🚜 Engins affectés à ce secteur (Variateur t/h)</h4>
-                <table class="ui table" style="margin-bottom:18px;">
-                    <thead>
-                        <tr><th>Engin & Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th></tr>
-                    </thead>
-                    <tbody id="sector-assigned-tbody"></tbody>
-                </table>
+                <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; margin-bottom:12px; overflow:hidden;">
+                    <div onclick="toggleTiroirChantier('assigned')" style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; cursor:pointer; user-select:none; background:#292524;">
+                        <h4 style="color:#fbbf24; margin:0;">🚜 Engins affectés à ce secteur (<span id="sector-assigned-count">0</span>) — Variateur t/h</h4>
+                        <span id="sector-assigned-arrow" style="color:#fbbf24; font-weight:800;">▼ Déplier</span>
+                    </div>
+                    <div id="sector-assigned-body" style="padding:10px 12px;">
+                        <table class="ui table" style="margin:0;">
+                            <thead>
+                                <tr><th>Engin & Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th></tr>
+                            </thead>
+                            <tbody id="sector-assigned-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
 
-                <h4 style="color:#34d399; margin-bottom:8px;">➕ Affecter un autre engin disponible de ma flotte</h4>
-                <div id="sector-available-fleet" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+                <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; overflow:hidden;">
+                    <div onclick="toggleTiroirChantier('available')" style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; cursor:pointer; user-select:none; background:#292524;">
+                        <h4 style="color:#34d399; margin:0;">➕ Affecter un autre engin disponible au dépôt (<span id="sector-available-count">0</span>)</h4>
+                        <span id="sector-available-arrow" style="color:#34d399; font-weight:800;">▼ Déplier</span>
+                    </div>
+                    <div id="sector-available-body" style="padding:12px;">
+                        <div id="sector-available-fleet" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
