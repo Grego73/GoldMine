@@ -297,7 +297,7 @@ function majAffichage(logs = null) {
             turboKpiActif ? `⚡+${Math.round((parseFloat(CONFIG.vipBonusTurboPct) || 0.20) * 100)}%` : ''
         ].filter(Boolean).join(' ');
         elProdTot.innerHTML = bonusBadges
-            ? `${prodTotaleGh.toFixed(1)} g/h <small style="color:#fbbf24; font-size:0.72em;">(${bonusBadges})</small>`
+            ? `<div>${prodTotaleGh.toFixed(1)} g/h</div><div style="color:#fbbf24; font-size:0.65em; margin-top:2px;">(${bonusBadges})</div>`
             : `${prodTotaleGh.toFixed(1)} g/h`;
     }
     const elConc = document.getElementById('kpi-concessions');
