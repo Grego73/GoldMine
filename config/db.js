@@ -475,12 +475,20 @@ async function initDB() {
                 ('vipCoutPass30jJetons', 150, 'Boutique VIP : Coût du Pass VIP 30 jours (Jetons)'),
                 ('vipBonusOrPct', 0.10, 'Pass VIP actif : Bonus rendement or (+10% = 0.10)'),
                 ('vipReductionUsurePct', 0.15, 'Pass VIP actif : Réduction usure engins (-15% = 0.15)'),
+                ('vipBonusConcessions', 2, 'Pass VIP actif : Concessions ouvertes supplémentaires (+2)'),
+                ('vipBonusVitesseForagePct', 0.20, 'Pass VIP actif : Gain de vitesse de carottage (+20% = 0.20)'),
+                ('vipReductionConsoPct', 0.05, 'Pass VIP actif : Réduction carburant et eau (-5% = 0.05)'),
                 ('vipCoutTurbo24hJetons', 60, 'Boutique VIP : Coût Booster Turbo Extraction 24h (Jetons)'),
                 ('vipBonusTurboPct', 0.20, 'Booster Turbo 24h : Bonus vitesse/rendement (+20% = 0.20)'),
                 ('vipCoutPackPiecesJetons', 40, 'Boutique VIP : Coût Pack 5 Pièces Détachées de chaque gabarit (Jetons)'),
-                ('vipGrammesOrParJeton', 25, 'Conversion en jeu : Grammes d’or requis pour 1 Jeton VIP (0 = désactivé)')
+                ('vipCoutRevisionExpressJetons', 35, 'Boutique VIP : Coût Révision Express Atelier (Jetons)'),
+                ('vipReductionUsureExpressPct', 25, 'Révision Express Atelier : Points d’usure retirés sur toute la flotte (25 = -25%)'),
+                ('vipCoutCaisseUrgenceJetons', 50, 'Boutique VIP : Coût Caisse de Trésorerie d’Urgence (Jetons)'),
+                ('vipMontantCaisseUrgenceBase', 25000, 'Caisse d’Urgence VIP : Montant de base crédité multiplié par le niveau (€)'),
+                ('vipGrammesOrParJeton', 50, 'Conversion en jeu : Grammes d’or requis pour 1 Jeton VIP (0 = désactivé)')
             ON CONFLICT (key) DO NOTHING;
         `);
+
 
         await client.query('COMMIT');
         console.log('✅ Structure PostgreSQL propre initialisée avec succès.');
