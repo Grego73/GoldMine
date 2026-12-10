@@ -584,6 +584,11 @@ function rendreDetailFrais() {
 }
 
 function allerVersMissionTutoriel(ongletCible) {
+    if (ongletCible === 'vip') {
+        changerOnglet('vip', document.getElementById('nav-vip'));
+        if (typeof chargerModuleVip === 'function') chargerModuleVip();
+        return;
+    }
     const navItems = Array.from(document.querySelectorAll('.mine-nav .item'));
     const menuEl = navItems.find(el => (el.getAttribute('onclick') || '').includes(`'${ongletCible}'`)) || navItems.at(0);
 
