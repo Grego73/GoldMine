@@ -218,6 +218,9 @@ function majAffichage(logs = null) {
             ? `Niv. 10 • Ent. ${rangEnt} • ${prestigePts} pts`
             : `Niv. ${nivActuel}/10 • ${prestigePts} pts`;
     }
+    const elNavTokens = document.getElementById('nav-vip-tokens');
+    if (elNavTokens) elNavTokens.innerText = (parseInt(etat.vipTokens, 10) || 0).toLocaleString();
+    majBadgeVipHeader();
     document.getElementById('stat-argent').innerText = Math.round(etat.argent).toLocaleString() + ' €';
 
     document.getElementById('stat-stock').innerText = Math.round(etat.stockOr).toLocaleString() + ' g';
@@ -1244,11 +1247,34 @@ function afficherModaleEvenement(ev) {
     modal.classList.add('open');
 }
 
+function majBadgeVipHeader() {
+    const badge = document.getElementById('nav-vip-status-badge');
+    if (!badge) return;
+    const finMs = etat.vipUntil ? new Date(etat.vipUntil).getTime() : 0;
+    const restMs = finMs - Date.now();
+    if (etat.vipActif && restMs > 0) {
+        const totMin = Math.floor(restMs / 60000);
+        const jours = Math.floor(totMin / 1440);
+        const heures = Math.floor((totMin % 1440) / 60);
+        const mins = totMin % 60;
+        const tempsStr = jours > 0 ? `${jours}j ${String(heures).padStart(2, '0')}h` : `${heures}h ${String(mins).padStart(2, '0')}m`;
+        badge.style.background = 'rgba(245, 158, 11, 0.16)';
+        badge.style.border = '1px solid #fbbf24';
+        badge.style.color = '#fbbf24';
+        badge.innerText = `👑 VIP • ${tempsStr}`;
+    } else {
+        badge.style.background = '#292524';
+        badge.style.border = '1px solid #57534e';
+        badge.style.color = '#a8a29e';
+        badge.innerText = 'Statut Standard';
+    }
+}
+
 function changerOnglet(nomOnglet, elMenu) {
     document.querySelectorAll('.tab-section').forEach(el => el.style.display = 'none');
     document.getElementById('tab-' + nomOnglet).style.display = 'block';
     document.querySelectorAll('.mine-nav .item').forEach(el => el.classList.remove('active'));
-    elMenu.classList.add('active');
+    if (elMenu && elMenu.classList.contains('item')) elMenu.classList.add('active');
     if (nomOnglet === 'marche') {
         dessinerGraphiqueCours(market.historique, 'chartCoursOr', '#fbbf24');
         const histCarb = (Array.isArray(market.historiqueCarburant) && market.historiqueCarburant.length > 0)
@@ -1485,6 +1511,7 @@ setInterval(() => {
     const hCible = String(CONFIG.heureClotureJour).padStart(2, '0');
     const elCloture = document.getElementById('countdown-cloture');
     if (elCloture) elCloture.innerText = `⏳ Bilan ${hCible}h00 (dans ${h}h${m})`;
+    majBadgeVipHeader();
 
     if (market.clients && market.clients.length > 0) {
         const exp = new Date(market.clients.at(0).expires_at);
