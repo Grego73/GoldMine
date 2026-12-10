@@ -1611,18 +1611,14 @@ function rendreChantierSecteur(idx) {
     ];
     const autres = fleetAll
         .filter(e => {
-            if (parseInt(e.parcelle_index, 10) >= 0) return false;
+            const pIdx = (e.parcelle_index === null || e.parcelle_index === undefined) ? -1 : parseInt(e.parcelle_index, 10);
+            if (!isNaN(pIdx) && pIdx >= 0) return false;
             if (etapeChantierFiltre !== 'TOUTES') {
                 return correspondEtapeEngin(e.categorie, etapeChantierFiltre);
             }
-            return true;
+            return etapesAutorisees.some(et => correspondEtapeEngin(e.categorie, et));
         })
-        .sort((a, b) => {
-            const aUtile = etapesAutorisees.some(et => correspondEtapeEngin(a.categorie, et)) ? 0 : 1;
-            const bUtile = etapesAutorisees.some(et => correspondEtapeEngin(b.categorie, et)) ? 0 : 1;
-            if (aUtile !== bUtile) return aUtile - bUtile;
-            return (parseFloat(b.vitesse_reglee_th) || 0) - (parseFloat(a.vitesse_reglee_th) || 0);
-        });
+        .sort((a, b) => (parseFloat(b.vitesse_reglee_th) || 0) - (parseFloat(a.vitesse_reglee_th) || 0));
 
 
     panel.style.display = 'block';
@@ -1794,11 +1790,27 @@ function rendreChantierSecteur(idx) {
     if (autres.length === 0) {
         availEl.innerHTML = `<span style="color:#a8a29e; font-size:0.9em;">Aucun engin disponible au dépôt${etapeChantierFiltre !== 'TOUTES' ? ' pour l’étape ' + etapeChantierFiltre : ''} (désaffectez un engin d’un autre secteur pour le rapatrier au dépôt).</span>`;
     } else {
-        availEl.innerHTML = autres.map(e => `
-            <button class="ui mini blue button" onclick="affecterEnginSecteur('${e.targetType}', ${e.id}, ${idx})">
-                ➕ ${e.nom} (${e.categorie} - ${e.vitesse_reglee_th} t/h) [🅿️ Au dépôt]
-            </button>
-        `).join('');
+        const groupesDepot = [];
+        const mapGroupes = new Map();
+        for (const e of autres) {
+            const cle = `${e.targetType}|${e.nom}|${e.categorie}|${e.vitesse_reglee_th}`;
+            if (!mapGroupes.has(cle)) {
+                const grp = { sample: e, count: 1 };
+                mapGroupes.set(cle, grp);
+                groupesDepot.push(grp);
+            } else {
+                mapGroupes.get(cle).count += 1;
+            }
+        }
+        availEl.innerHTML = groupesDepot.map(g => {
+            const e = g.sample;
+            const badgeQte = g.count > 1 ? ` • <strong>×${g.count} au dépôt</strong>` : ' [🅿️ Au dépôt]';
+            return `
+                <button class="ui mini blue button" style="margin:2px;" onclick="affecterEnginSecteur('${e.targetType}', ${e.id}, ${idx})">
+                    ➕ ${e.nom} (${e.categorie} - ${e.vitesse_reglee_th} t/h)${badgeQte}
+                </button>
+            `;
+        }).join('');
     }
 }
 
