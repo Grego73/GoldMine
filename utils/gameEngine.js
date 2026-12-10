@@ -373,64 +373,13 @@ async function executerSynchronisationHorloge() {
         let historiqueEau = Array.isArray(mkt.historique_eau) ? mkt.historique_eau : [];
         let historiquePromoteur = Array.isArray(mkt.historique_promoteur) ? mkt.historique_promoteur : [];
 
-        // A. CYCLE MARCHÉ & PRIX CLIENTS DYNAMIQUES (HEURES FIXES PARIS : 00h, 04h, 08h, 12h, 16h, 20h)
-        const heuresCycle = parseInt(cfg.cycleMarcheHeures, 10) || 4;
+        // A. CYCLE MARCHÉ PILOTÉ PAR CRON 4H (ON AJOUTE UNIQUEMENT LES NOUVEAUX CLIENTS MANQUANTS)
         const maintenantMs = Date.now();
-        const ancreCycleActuelMs = getAncreCycleParisMs(heuresCycle);
-        const rawBaseTick = new Date(mkt.last_market_tick || 0).getTime();
-        const baseTickMarche = rawBaseTick > (maintenantMs + 60000) ? 0 : rawBaseTick;
-
         const resCountClients = await client.query('SELECT COUNT(*) FROM market_clients');
-        const resExpiredClients = await client.query('SELECT COUNT(*) FROM market_clients WHERE expires_at <= NOW()');
-        const resOldOrders = await client.query(`SELECT COUNT(*) FROM market_sell_orders WHERE statut = 'EN_ATTENTE' AND created_at < $1`, [new Date(ancreCycleActuelMs)]);
         const resCountCat = await client.query('SELECT COUNT(*) FROM clients_catalog WHERE actif = TRUE');
         const desyncClients = parseInt(resCountClients.rows.at(0).count) !== parseInt(resCountCat.rows.at(0).count);
-        const clientsExpires = parseInt(resExpiredClients.rows.at(0).count) > 0;
-        const oldOrdersPending = parseInt(resOldOrders.rows.at(0).count) > 0;
 
-        if (baseTickMarche < ancreCycleActuelMs || clientsExpires || oldOrdersPending) {
-            console.log(`🔄 Déclenchement clôture 4h : baseTick=${new Date(baseTickMarche).toISOString()}, ancre=${new Date(ancreCycleActuelMs).toISOString()}, clientsExpires=${clientsExpires}, oldOrders=${oldOrdersPending}`);
-            // Clôture officielle du cycle 4h : résolution des ventes et mise à jour des 3 cours
-            await resoudreCarnetOrdres4h(client, cfg);
-
-            let dyn = { nouveauCours: coursOr, nouveauCoursCarburant: coursCarburant, multDemande: 1.0 };
-            try {
-                dyn = await calculerDynamiqueMarche4h(client, coursOr, coursCarburant, cfg);
-            } catch (eDyn) {
-                console.error('⚠️ Erreur calculerDynamiqueMarche4h :', eDyn.message);
-            }
-            coursOr = dyn.nouveauCours;
-            coursCarburant = dyn.nouveauCoursCarburant;
-
-            const heureLabel = new Date(ancreCycleActuelMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
-            historique.push({ label: heureLabel, cours: coursOr });
-            if (historique.length > 24) historique.shift();
-
-            historiqueCarburant.push({ label: heureLabel, cours: coursCarburant });
-            if (historiqueCarburant.length > 24) historiqueCarburant.shift();
-
-            coursEau = calculerNouveauCoursEau(coursEau, 0, cfg);
-            historiqueEau.push({ label: heureLabel, cours: coursEau });
-            if (historiqueEau.length > 24) historiqueEau.shift();
-
-            await genererClientsMarche(client, coursOr, cfg, dyn.multDemande);
-
-            const promMin = parseFloat(cfg.promoteurRachatMinPct) || 0.70;
-            const promMax = parseFloat(cfg.promoteurRachatMaxPct) || 0.95;
-            const nouveauTauxPromoteur = +(promMin + Math.random() * Math.max(0, promMax - promMin)).toFixed(3);
-            const prixPromoteurActuel = +(coursOr * nouveauTauxPromoteur).toFixed(2);
-            historiquePromoteur.push({ label: heureLabel, cours: prixPromoteurActuel });
-            if (historiquePromoteur.length > 24) historiquePromoteur.shift();
-
-            await client.query(
-                `UPDATE market_state SET cours_or = $1, historique_cours = $2, cours_carburant = $3, historique_carburant = $4, cours_eau = $5, historique_eau = $6, taux_promoteur_actuel = $7, historique_promoteur = $8, last_market_tick = $9 WHERE id = 1`,
-                [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), coursEau, JSON.stringify(historiqueEau), nouveauTauxPromoteur, JSON.stringify(historiquePromoteur), new Date(ancreCycleActuelMs)]
-            );
-            await client.query('COMMIT');
-            await client.query('BEGIN');
-            console.log(`✅ Clôture marché 4h exécutée (${heureLabel} Paris) — Carnet d'ordres résolu.`);
-        } else if (desyncClients) {
-            // Ajoute uniquement les nouveaux clients manquants sans toucher aux prix ni quantités en cours
+        if (desyncClients) {
             await genererClientsMarche(client, coursOr, cfg, 1.0, false);
         }
 
