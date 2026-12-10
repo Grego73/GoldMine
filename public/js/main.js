@@ -1758,8 +1758,24 @@ function rendreChantierSecteur(idx) {
         if (resRestante <= 0) {
             tempsFinStr = 'Fosse épuisée';
         } else if (st.totalTerreTh > 0) {
-            const hRest = Math.ceil(resRestante / st.totalTerreTh);
-            tempsFinStr = hRest >= 24 ? `~${Math.floor(hRest / 24)}j ${hRest % 24}h` : `~${hRest}h`;
+            const hRest = resRestante / st.totalTerreTh;
+            const dateFin = new Date(Date.now() + hRest * 3600 * 1000);
+            const heureFin = dateFin.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+            const jourStr = dateFin.toDateString() === new Date().toDateString()
+                ? `Aujourd'hui ${heureFin}`
+                : `${dateFin.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} à ${heureFin}`;
+
+            if (hRest < 1) {
+                tempsFinStr = `~${Math.max(1, Math.round(hRest * 60))} min (${heureFin})`;
+            } else if (hRest < 24) {
+                const h = Math.floor(hRest);
+                const m = Math.round((hRest - h) * 60);
+                tempsFinStr = `~${h}h${String(m).padStart(2, '0')} (${jourStr})`;
+            } else {
+                const j = Math.floor(hRest / 24);
+                const h = Math.round(hRest % 24);
+                tempsFinStr = `~${j}j ${h}h (${jourStr})`;
+            }
         }
 
         document.getElementById('sector-chantier-title').innerText = `🏗️ Chantier — ${p.nom} | Débit : ${st.totalTerreTh} t/h | Pureté : ${p.pureteReelle} g/t | Réserve : ${Math.round(resRestante).toLocaleString()} t | ⏳ Fin estimée : ${tempsFinStr}`;
@@ -1830,6 +1846,11 @@ function rendreChantierSecteur(idx) {
                         <button class="ui mini yellow basic button" style="margin:0;" onclick="definirVariateurRotatifVip(${idx}, 50, true)">50%</button>
                         <button class="ui mini yellow basic button" style="margin:0;" onclick="definirVariateurRotatifVip(${idx}, 75, true)">75%</button>
                         <button class="ui mini yellow basic button" style="margin:0;" onclick="definirVariateurRotatifVip(${idx}, 100, true)">100%</button>
+                        <div style="display:inline-flex; align-items:center; gap:4px; margin-left:4px;">
+                            <input type="number" id="vip-knob-input-${idx}" min="10" max="100" value="${pctInit}" oninput="definirVariateurRotatifVip(${idx}, this.value, false)" onkeydown="if(event.key==='Enter') definirVariateurRotatifVip(${idx}, this.value, true)" style="width:58px; padding:4px 6px; border-radius:4px; background:#141210; color:#fbbf24; border:1px solid #78350f; font-weight:700;">
+                            <span style="color:#d6d3d1; font-size:0.85em;">%</span>
+                            <button class="ui mini yellow button" style="margin:0;" onclick="definirVariateurRotatifVip(${idx}, document.getElementById('vip-knob-input-${idx}').value, true)">OK</button>
+                        </div>
                     </div>
                 </div>
             `;
@@ -1918,9 +1939,11 @@ function definirVariateurRotatifVip(idx, pct, appliquer = false) {
     const knob = document.getElementById(`vip-knob-${idx}`);
     const dial = document.getElementById(`vip-knob-dial-${idx}`);
     const label = document.getElementById(`vip-knob-val-${idx}`);
+    const inputEl = document.getElementById(`vip-knob-input-${idx}`);
     if (knob) knob.setAttribute('data-pct', String(val));
     if (dial) dial.style.transform = `rotate(${-135 + ((val - 10) / 90) * 270}deg)`;
     if (label) label.innerText = `${val}%`;
+    if (inputEl && document.activeElement !== inputEl) inputEl.value = String(val);
     if (appliquer) reglerVitesseSecteurVip(idx, 'PCT', val);
 }
 
