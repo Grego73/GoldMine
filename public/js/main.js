@@ -1805,19 +1805,31 @@ function rendreChantierSecteur(idx) {
 
     if (st.affectes.length > 0) {
         if (etat.vipActif) {
+            const sommeReglee = st.affectes.reduce((acc, e) => acc + (parseFloat(e.vitesse_reglee_th) || 0), 0);
+            const sommeMax = st.affectes.reduce((acc, e) => acc + (parseFloat(e.vitesse_max_th) || 60), 0) || 1;
+            const pctInit = Math.max(10, Math.min(100, Math.round((sommeReglee / sommeMax) * 100)));
+            window._vipKnobPct = window._vipKnobPct || {};
+            window._vipKnobPct[idx] = pctInit;
+            const angleInit = -135 + ((pctInit - 10) / 90) * 270;
             alertEl.innerHTML += `
-                <div style="width:100%; margin-top:6px; padding:8px 12px; background:rgba(245, 158, 11, 0.12); border:1px solid #b45309; border-radius:6px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
-                    <span style="color:#fbbf24; font-weight:800; font-size:0.88em;">👑 Variateur Global VIP (${p.nom}) :</span>
+                <div style="width:100%; margin-top:6px; padding:10px 14px; background:rgba(245, 158, 11, 0.12); border:1px solid #b45309; border-radius:6px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+                    <div style="display:flex; align-items:center; gap:12px;">
+                        <div id="vip-knob-${idx}" data-pct="${pctInit}" onmousedown="demarrerRotationVariateurVip(event, ${idx})" ontouchstart="demarrerRotationVariateurVip(event, ${idx})" onwheel="moletteVariateurVip(event, ${idx})" title="Glissez vers le haut/bas ou utilisez la molette pour tourner le variateur (10% à 100%)" style="width:56px; height:56px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #44403c, #141210); border:2px solid #fbbf24; box-shadow:0 0 12px rgba(251,191,36,0.35), inset 0 2px 4px rgba(255,255,255,0.15); position:relative; cursor:ns-resize; user-select:none; touch-action:none; flex-shrink:0;">
+                            <div id="vip-knob-dial-${idx}" style="width:100%; height:100%; position:absolute; top:0; left:0; transform:rotate(${angleInit}deg); pointer-events:none;">
+                                <div style="width:4px; height:12px; background:#fbbf24; border-radius:2px; margin:3px auto 0; box-shadow:0 0 6px #fbbf24;"></div>
+                            </div>
+                            <div id="vip-knob-val-${idx}" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:0.78em; font-weight:900; color:#fbbf24; pointer-events:none;">${pctInit}%</div>
+                        </div>
+                        <div>
+                            <div style="color:#fbbf24; font-weight:800; font-size:0.9em;">👑 Variateur Rotatif VIP (${p.nom})</div>
+                            <small style="color:#a8a29e;">Tournez le bouton (glisser haut/bas ou molette) pour régler toute la chaîne</small>
+                        </div>
+                    </div>
                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
                         <button class="ui mini green button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'SYNC')" title="Aligne automatiquement toutes les étapes sur le débit maximal équilibré">⚖️ Auto-Synchro</button>
-                        <button class="ui mini yellow basic button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'PCT', 50)">50%</button>
-                        <button class="ui mini yellow basic button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'PCT', 75)">75%</button>
-                        <button class="ui mini yellow basic button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'PCT', 100)">100%</button>
-                        <div style="display:inline-flex; align-items:center; gap:4px;">
-                            <input type="number" id="vip-sector-pct-${idx}" min="10" max="100" value="80" style="width:58px; padding:4px 6px; border-radius:4px; background:#141210; color:#fbbf24; border:1px solid #78350f;">
-                            <span style="color:#d6d3d1; font-size:0.85em;">%</span>
-                            <button class="ui mini yellow button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'PCT', document.getElementById('vip-sector-pct-${idx}').value)">Appliquer</button>
-                        </div>
+                        <button class="ui mini yellow basic button" style="margin:0;" onclick="definirVariateurRotatifVip(${idx}, 50, true)">50%</button>
+                        <button class="ui mini yellow basic button" style="margin:0;" onclick="definirVariateurRotatifVip(${idx}, 75, true)">75%</button>
+                        <button class="ui mini yellow basic button" style="margin:0;" onclick="definirVariateurRotatifVip(${idx}, 100, true)">100%</button>
                     </div>
                 </div>
             `;
@@ -1896,6 +1908,62 @@ async function reglerVitesseEngin(targetType, targetId, vitesseTh) {
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
     if (data.success) await chargerEtatJeu();
+}
+
+window._vipKnobPct = window._vipKnobPct || {};
+
+function definirVariateurRotatifVip(idx, pct, appliquer = false) {
+    const val = Math.max(10, Math.min(100, Math.round(pct)));
+    window._vipKnobPct[idx] = val;
+    const knob = document.getElementById(`vip-knob-${idx}`);
+    const dial = document.getElementById(`vip-knob-dial-${idx}`);
+    const label = document.getElementById(`vip-knob-val-${idx}`);
+    if (knob) knob.setAttribute('data-pct', String(val));
+    if (dial) dial.style.transform = `rotate(${-135 + ((val - 10) / 90) * 270}deg)`;
+    if (label) label.innerText = `${val}%`;
+    if (appliquer) reglerVitesseSecteurVip(idx, 'PCT', val);
+}
+
+function demarrerRotationVariateurVip(ev, idx) {
+    ev.preventDefault();
+    const startY = ev.touches ? ev.touches.at(0).clientY : ev.clientY;
+    const startPct = window._vipKnobPct[idx] || 80;
+    let dernierPct = startPct;
+
+    const onMove = (moveEv) => {
+        const curY = moveEv.touches ? moveEv.touches.at(0).clientY : moveEv.clientY;
+        const deltaY = startY - curY;
+        dernierPct = Math.max(10, Math.min(100, Math.round(startPct + deltaY * 0.6)));
+        definirVariateurRotatifVip(idx, dernierPct, false);
+    };
+
+    const onEnd = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onEnd);
+        window.removeEventListener('touchmove', onMove);
+        window.removeEventListener('touchend', onEnd);
+        if (dernierPct !== startPct) {
+            reglerVitesseSecteurVip(idx, 'PCT', dernierPct);
+        }
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onEnd);
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+}
+
+function moletteVariateurVip(ev, idx) {
+    ev.preventDefault();
+    const curPct = window._vipKnobPct[idx] || 80;
+    const pas = ev.deltaY < 0 ? 5 : -5;
+    const nextPct = Math.max(10, Math.min(100, curPct + pas));
+    if (nextPct === curPct) return;
+    definirVariateurRotatifVip(idx, nextPct, false);
+    clearTimeout(window._vipWheelTimer);
+    window._vipWheelTimer = setTimeout(() => {
+        reglerVitesseSecteurVip(idx, 'PCT', nextPct);
+    }, 350);
 }
 
 async function reglerVitesseSecteurVip(parcelleIndex, mode, pct = 100) {
