@@ -211,8 +211,12 @@ async function genererClientsMarche(clientDb, coursOr, cfg, multDemande = 1.0, f
     const msC = heuresCycle * 3600 * 1000;
     const expiresAt = new Date(getAncreCycleParisMs(heuresCycle) + msC);
 
-    // Supprimer uniquement les clients qui auraient été retirés du catalogue Admin
+    // Supprimer les clients retirés du catalogue Admin ET les éventuels doublons en base
     await clientDb.query(`DELETE FROM market_clients WHERE nom NOT IN (SELECT nom FROM clients_catalog WHERE actif = TRUE)`);
+    await clientDb.query(`
+        DELETE FROM market_clients a USING market_clients b
+        WHERE a.id > b.id AND a.nom = b.nom
+    `);
 
     for (const modele of resCat.rows) {
         const minGr = parseFloat(modele.min_gr) * multDemande;
