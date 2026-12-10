@@ -16,8 +16,8 @@ async function chargerModuleVip() {
         : `<span class="ui grey label">Statut Standard</span>`;
 
     const statutTurboHtml = data.turboActif
-        ? `<span class="ui orange label">⚡ TURBO ACTIF (+${b.bonusTurboPct}%)</span> <small style="color:#fbbf24;">Fin le ${new Date(data.turboUntil).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>`
-        : `<span style="color:#a8a29e; font-size:0.88em;">Aucun booster actif</span>`;
+        ? `<span class="ui orange label">⚡ TURBO 24H ACTIF (+${b.bonusTurboPct}%)</span> <small style="color:#fbbf24;">Fin le ${new Date(data.turboUntil).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>`
+        : `<span style="color:#a8a29e; font-size:0.88em;">Booster Turbo 24h : Inactif</span>`;
 
     const detailsBonusActifs = [];
     if (data.vipActif) {
