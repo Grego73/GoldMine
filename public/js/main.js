@@ -1803,7 +1803,33 @@ function rendreChantierSecteur(idx) {
         alertEl.innerHTML += `<div style="width:100%; margin-top:4px;"><button class="ui mini yellow button" onclick="filtrerEtapeChantier('TOUTES')">🌐 Voir toutes les étapes (${etapeChantierFiltre})</button></div>`;
     }
 
-
+    if (st.affectes.length > 0) {
+        if (etat.vipActif) {
+            alertEl.innerHTML += `
+                <div style="width:100%; margin-top:6px; padding:8px 12px; background:rgba(245, 158, 11, 0.12); border:1px solid #b45309; border-radius:6px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+                    <span style="color:#fbbf24; font-weight:800; font-size:0.88em;">👑 Variateur Global VIP (${p.nom}) :</span>
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+                        <button class="ui mini green button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'SYNC')" title="Aligne automatiquement toutes les étapes sur le débit maximal équilibré">⚖️ Auto-Synchro</button>
+                        <button class="ui mini yellow basic button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'PCT', 50)">50%</button>
+                        <button class="ui mini yellow basic button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'PCT', 75)">75%</button>
+                        <button class="ui mini yellow basic button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'PCT', 100)">100%</button>
+                        <div style="display:inline-flex; align-items:center; gap:4px;">
+                            <input type="number" id="vip-sector-pct-${idx}" min="10" max="100" value="80" style="width:58px; padding:4px 6px; border-radius:4px; background:#141210; color:#fbbf24; border:1px solid #78350f;">
+                            <span style="color:#d6d3d1; font-size:0.85em;">%</span>
+                            <button class="ui mini yellow button" style="margin:0;" onclick="reglerVitesseSecteurVip(${idx}, 'PCT', document.getElementById('vip-sector-pct-${idx}').value)">Appliquer</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        } else {
+            alertEl.innerHTML += `
+                <div style="width:100%; margin-top:6px; padding:6px 12px; background:#1c1917; border:1px dashed #57534e; border-radius:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                    <span style="color:#a8a29e; font-size:0.84em;">🔒 <strong>Variateur Global & Auto-Synchro de chaîne</strong> disponible avec le Pass VIP</span>
+                    <button class="ui mini yellow basic button" style="margin:0;" onclick="allerVersMissionTutoriel('vip')">👑 Découvrir le Pass VIP</button>
+                </div>
+            `;
+        }
+    }
 
     const tbody = document.getElementById('sector-assigned-tbody');
     const affectesFiltres = etapeChantierFiltre === 'TOUTES'
@@ -1866,6 +1892,17 @@ async function reglerVitesseEngin(targetType, targetId, vitesseTh) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targetType, targetId, vitesseTh })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerEtatJeu();
+}
+
+async function reglerVitesseSecteurVip(parcelleIndex, mode, pct = 100) {
+    const res = await fetch('/api/equipment/set-sector-speed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parcelleIndex, mode, pct })
     });
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
