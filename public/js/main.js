@@ -993,17 +993,34 @@ function dessinerCarte() {
                     ...(Array.isArray(etat.fleetAll) ? etat.fleetAll : []),
                     ...(Array.isArray(etat.rentalsAll) ? etat.rentalsAll : [])
                 ];
-                let capMax = 0;
-                for (const f of fleetAll) {
-                    if ((f.categorie || '').toLowerCase().includes('forag')) {
+                const capsFor = fleetAll
+                    .filter(f => (f.categorie || '').toLowerCase().includes('forag'))
+                    .map(f => {
                         const g = (f.gabarit || 'Petit').toLowerCase();
-                        if (g.includes('g')) capMax = Math.max(capMax, Math.min(1000, (parseFloat(CONFIG.profondeurMaxForageGeant) || 60) + palierProfCard));
-                        else if (g === 'moyen') capMax = Math.max(capMax, maxM);
-                        else capMax = Math.max(capMax, maxP);
-                    }
+                        if (g.includes('g')) return Math.min(1000, (parseFloat(CONFIG.profondeurMaxForageGeant) || 60) + palierProfCard);
+                        if (g === 'moyen') return maxM;
+                        return maxP;
+                    })
+                    .sort((a, b) => a - b);
+
+                const foragesActifs = parcelles
+                    .filter((sec, sIdx) => sIdx !== i && !sec.estSondee && sec.enCoursForage && sec.forageFinAt && Date.now() < Number(sec.forageFinAt))
+                    .map(sec => parseInt(sec.profondeurMetres, 10) || 20)
+                    .sort((a, b) => b - a);
+
+                const libresFor = [...capsFor];
+                for (const profOcc of foragesActifs) {
+                    const idxF = libresFor.findIndex(cap => cap >= profOcc);
+                    if (idxF !== -1) libresFor.splice(idxF, 1);
                 }
-                if (capMax < prof) {
-                    afficherToast(`⛔ Impossible de sonder ${p.nom} (${prof} m) : il vous faut une ${badgeForeuse} en service dans l'onglet Matériel !`, true);
+
+                if (!libresFor.some(cap => cap >= prof)) {
+                    afficherToast(
+                        foragesActifs.length > 0
+                            ? `⛔ Aucune ${badgeForeuse} libre : vos foreuses compatibles sont déjà mobilisées sur ${foragesActifs.length} carottage(s) en cours !`
+                            : `⛔ Impossible de sonder ${p.nom} (${prof} m) : il vous faut une ${badgeForeuse} en service dans l'onglet Matériel !`,
+                        true
+                    );
                     return;
                 }
                 actionMine('parcelle', p.id);
@@ -1594,13 +1611,18 @@ function rendreChantierSecteur(idx) {
     ];
     const autres = fleetAll
         .filter(e => {
-            if (parseInt(e.parcelle_index) >= 0) return false;
+            if (parseInt(e.parcelle_index, 10) >= 0) return false;
             if (etapeChantierFiltre !== 'TOUTES') {
                 return correspondEtapeEngin(e.categorie, etapeChantierFiltre);
             }
-            return etapesAutorisees.some(et => correspondEtapeEngin(e.categorie, et));
+            return true;
         })
-        .sort((a, b) => (parseFloat(b.vitesse_reglee_th) || 0) - (parseFloat(a.vitesse_reglee_th) || 0));
+        .sort((a, b) => {
+            const aUtile = etapesAutorisees.some(et => correspondEtapeEngin(a.categorie, et)) ? 0 : 1;
+            const bUtile = etapesAutorisees.some(et => correspondEtapeEngin(b.categorie, et)) ? 0 : 1;
+            if (aUtile !== bUtile) return aUtile - bUtile;
+            return (parseFloat(b.vitesse_reglee_th) || 0) - (parseFloat(a.vitesse_reglee_th) || 0);
+        });
 
 
     panel.style.display = 'block';
