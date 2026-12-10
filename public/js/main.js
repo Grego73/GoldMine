@@ -75,7 +75,7 @@ function dessinerGraphiqueCours(historique, canvasId = 'chartCoursOr', couleur =
         : (Math.ceil(Date.now() / (heuresCycle * 3600000)) * heuresCycle * 3600000);
     const dernierTickMs = finCycleMs - (heuresCycle * 3600000);
 
-    const pasLabel = Math.max(1, Math.ceil(pts.length / 8));
+    const pasLabel = pts.length > 14 ? 2 : 1;
     pts.forEach((p, i) => {
         const isLast = i === pts.length - 1;
         ctx.beginPath();
@@ -91,7 +91,7 @@ function dessinerGraphiqueCours(historique, canvasId = 'chartCoursOr', couleur =
             ctx.fillText(vals.at(i).toFixed(2) + '€', p.x + 8, p.y + 4);
             ctx.font = '11px sans-serif';
         }
-        if (i === 0 || isLast || i % pasLabel === 0) {
+        if (i % pasLabel === 0 || isLast) {
             const pointMs = dernierTickMs - ((pts.length - 1 - i) * heuresCycle * 3600000);
             const heureAxe = new Date(pointMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
             ctx.fillStyle = '#a8a29e';
