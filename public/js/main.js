@@ -1790,27 +1790,11 @@ function rendreChantierSecteur(idx) {
     if (autres.length === 0) {
         availEl.innerHTML = `<span style="color:#a8a29e; font-size:0.9em;">Aucun engin disponible au dépôt${etapeChantierFiltre !== 'TOUTES' ? ' pour l’étape ' + etapeChantierFiltre : ''} (désaffectez un engin d’un autre secteur pour le rapatrier au dépôt).</span>`;
     } else {
-        const groupesDepot = [];
-        const mapGroupes = new Map();
-        for (const e of autres) {
-            const cle = `${e.targetType}|${e.nom}|${e.categorie}|${e.vitesse_reglee_th}`;
-            if (!mapGroupes.has(cle)) {
-                const grp = { sample: e, count: 1 };
-                mapGroupes.set(cle, grp);
-                groupesDepot.push(grp);
-            } else {
-                mapGroupes.get(cle).count += 1;
-            }
-        }
-        availEl.innerHTML = groupesDepot.map(g => {
-            const e = g.sample;
-            const badgeQte = g.count > 1 ? ` • <strong>×${g.count} au dépôt</strong>` : ' [🅿️ Au dépôt]';
-            return `
-                <button class="ui mini blue button" style="margin:2px;" onclick="affecterEnginSecteur('${e.targetType}', ${e.id}, ${idx})">
-                    ➕ ${e.nom} (${e.categorie} - ${e.vitesse_reglee_th} t/h)${badgeQte}
-                </button>
-            `;
-        }).join('');
+        availEl.innerHTML = autres.map(e => `
+            <button class="ui mini blue button" style="margin:2px;" onclick="affecterEnginSecteur('${e.targetType}', ${e.id}, ${idx})">
+                ➕ ${e.nom} (${e.vitesse_reglee_th} t/h • Usure ${Math.round(e.usure_actuelle || 0)}%)
+            </button>
+        `).join('');
     }
 }
 
