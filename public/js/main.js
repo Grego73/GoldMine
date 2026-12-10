@@ -762,6 +762,16 @@ function calculerStatsSecteur(idx) {
     return { affectes, debits, counts, debitDecapage, estEnDecapage, debitChaine, debitMax, estEquilibre, debitMineurs, totalTerreTh, nbPannesSecteur, manqueEmployesSecteur };
 }
 
+function formaterDateFinPrecise(finMs) {
+    if (!finMs || finMs <= 0) return '';
+    const d = new Date(finMs);
+    const heure = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const jour = d.toDateString() === new Date().toDateString()
+        ? `Aujourd'hui ${heure}`
+        : `${d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} à ${heure}`;
+    return `📅 Fin : ${jour}`;
+}
+
 function dessinerCarte() {
     const grid = document.getElementById('mapGrid');
     if (!grid) return;
@@ -849,6 +859,7 @@ function dessinerCarte() {
                             <div class="secteur-live-bar" style="background:#10b981; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                         </div>
                         <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:${debitRehabReel > 0 ? '#34d399' : '#f87171'}; font-weight:700;">${timerTxt}</div>
+                        <div style="font-size:0.84em; color:#a8a29e;">${formaterDateFinPrecise(finMs)}</div>
                         ${alertesTuile}
                     `;
                 } else if (st.estEnDecapage) {
@@ -871,6 +882,7 @@ function dessinerCarte() {
                             <div class="secteur-live-bar" style="background:#f97316; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                         </div>
                         <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:${debitDecapReel > 0 ? '#34d399' : '#f87171'}; font-weight:700;">${timerTxt}</div>
+                        <div style="font-size:0.84em; color:#a8a29e;">${formaterDateFinPrecise(finMs)}</div>
                         ${alertesTuile}
                     `;
                 } else {
@@ -911,6 +923,7 @@ function dessinerCarte() {
                                 <div class="secteur-live-bar" style="background:${barColor}; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                             </div>
                             <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:#38bdf8; font-size:0.88em; font-weight:700;">${finFosseStr}</div>
+                            <div style="font-size:0.82em; color:#a8a29e;">${formaterDateFinPrecise(finMs)}</div>
                         </div>
                     `;
                 }
@@ -973,6 +986,7 @@ function dessinerCarte() {
                     <div class="forage-live-bar" style="background:#38bdf8; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                 </div>
                 <div id="forage-timer-${i}" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#38bdf8; font-weight:700;">⏳ Dispo dans ${hR}h ${mR}m ${sR}s</div>
+                <div style="font-size:0.78em; color:#a8a29e; margin-top:2px;">${formaterDateFinPrecise(finMs)}</div>
             `;
         } else if (p.enCoursForage && p.forageFinAt) {
             const finMs = Number(p.forageFinAt);
@@ -994,6 +1008,7 @@ function dessinerCarte() {
                     <div class="forage-live-bar" style="background:#f97316; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                 </div>
                 <div id="forage-timer-${i}" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#34d399; font-weight:700;">⏳ Fin dans ${hR}h ${mR}m ${sR}s</div>
+                <div style="font-size:0.78em; color:#a8a29e; margin-top:2px;">${formaterDateFinPrecise(finMs)}</div>
             `;
         } else {
             const vitForage = Math.max(0.5, parseFloat(CONFIG.vitesseForageMetresHeure) || 5);
