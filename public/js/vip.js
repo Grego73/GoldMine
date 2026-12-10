@@ -1,0 +1,239 @@
+async function chargerModuleVip() {
+    const container = document.getElementById('vip-main-container');
+    if (!container) return;
+
+    const res = await fetch('/api/vip/state');
+    if (!res.ok) {
+        container.innerHTML = '<div class="ui segment mine-card"><p style="color:#f87171;">Erreur de chargement de l’Espace VIP.</p></div>';
+        return;
+    }
+
+    const data = await res.json();
+    const b = data.boutique || {};
+
+    const statutVipHtml = data.vipActif
+        ? `<span class="ui yellow label">👑 PASS VIP ACTIF</span> <small style="color:#34d399;">Valable jusqu’au ${new Date(data.vipUntil).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>`
+        : `<span class="ui grey label">Statut Standard</span>`;
+
+    const statutTurboHtml = data.turboActif
+        ? `<span class="ui orange label">⚡ TURBO ACTIF (+${b.bonusTurboPct}%)</span> <small style="color:#fbbf24;">Fin le ${new Date(data.turboUntil).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>`
+        : `<span style="color:#a8a29e; font-size:0.88em;">Aucun booster actif</span>`;
+
+    const packsHtml = (data.packs || []).map(p => `
+        <div class="column">
+            <div style="background:#1c1917; border:1px solid #78350f; border-radius:8px; padding:16px; text-align:center; height:100%; display:flex; flex-direction:column; justify-content:space-between;">
+                <div>
+                    <span class="ui yellow mini label">${p.badge}</span>
+                    <h4 style="color:#fbbf24; margin:10px 0 6px;">${p.nom}</h4>
+                    <div style="font-size:1.7em; font-weight:900; color:#f5f5f4; margin:8px 0;">🪙 ${p.jetons} <span style="font-size:0.55em; color:#fbbf24;">Jetons VIP</span></div>
+                    <div style="font-size:1.25em; font-weight:800; color:#34d399; margin-bottom:12px;">${p.euros.toFixed(2)} €</div>
+                </div>
+                <button class="ui fluid yellow button" onclick="lancerPaiementStripe('${p.id}')" ${!data.stripeConfigured ? 'disabled' : ''}>
+                    💳 Payer via Stripe
+                </button>
+            </div>
+        </div>
+    `).join('');
+
+    const alerteStripe = data.stripeConfigured
+        ? `<span style="color:#34d399; font-size:0.88em;">🔒 Paiement sécurisé par <strong>Stripe</strong> (CB, Apple Pay, Google Pay) — Crédit instantané.</span>`
+        : `<span style="color:#fb923c; font-size:0.88em;">⚠️ Paiement Stripe en cours de configuration par l'administrateur (utilisez la conversion d'or ci-dessous en attendant).</span>`;
+
+    const blocConversionOr = b.grammesOrParJeton > 0
+        ? `
+            <div class="ui segment mine-card">
+                <h3 class="ui dividing header mine-header">🪙 Convertir mon Or en Jetons VIP (Gratuit en jeu)</h3>
+                <p style="color:#d6d3d1;">Taux actuel : <strong>${b.grammesOrParJeton} g d’or pur = 1 Jeton VIP</strong> (Coffre disponible : <strong class="gold-text">${Math.floor(data.stockOr).toLocaleString()} g</strong>).</p>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+                    <input type="number" id="vip-convert-qty" min="1" step="1" value="5" oninput="majApercuConversionVip(${b.grammesOrParJeton})" style="width:120px; padding:8px;">
+                    <span style="color:#fbbf24; font-weight:700;">Jetons VIP</span>
+                    <span id="vip-convert-cost" style="color:#a8a29e;">(Coût : ${5 * b.grammesOrParJeton} g d’or)</span>
+                    <button class="ui green button" onclick="convertirOrEnVip()">🔄 Convertir maintenant</button>
+                </div>
+            </div>
+        `
+        : '';
+
+    const txRows = (data.transactions || []).length === 0
+        ? '<tr><td colspan="4" style="text-align:center; color:#a8a29e;">Aucune opération VIP enregistrée pour le moment.</td></tr>'
+        : data.transactions.map(t => {
+            const dt = new Date(t.created_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            const deltaCol = t.jetons_delta >= 0 ? '#34d399' : '#f87171';
+            const deltaStr = `${t.jetons_delta >= 0 ? '+' : ''}${t.jetons_delta} 🪙`;
+            return `
+                <tr>
+                    <td style="color:#a8a29e; font-size:0.86em;">${dt}</td>
+                    <td>${t.details}</td>
+                    <td style="font-weight:800; color:${deltaCol};">${deltaStr}</td>
+                    <td>${parseFloat(t.montant_euros) > 0 ? parseFloat(t.montant_euros).toFixed(2) + ' €' : '—'}</td>
+                </tr>
+            `;
+        }).join('');
+
+    container.innerHTML = `
+        <div class="ui segment mine-card" style="border-left:4px solid #fbbf24;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div>
+                    <h3 class="ui header mine-header" style="margin:0 0 6px;">👑 Espace VIP & Boutique Officielle</h3>
+                    <div>${statutVipHtml} • ${statutTurboHtml}</div>
+                </div>
+                <div style="background:#1c1917; border:1px solid #fbbf24; border-radius:8px; padding:10px 18px; text-align:right;">
+                    <div style="font-size:0.8em; color:#a8a29e;">Mon Solde VIP</div>
+                    <div style="font-size:1.5em; font-weight:900; color:#fbbf24;">🪙 ${data.vipTokens.toLocaleString()} Jetons</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="ui segment mine-card">
+            <h3 class="ui dividing header mine-header">🛒 Boutique d'Avantages & Boosters (en Jetons VIP)</h3>
+            <div class="ui three column grid">
+                <div class="column">
+                    <div style="background:#1c1917; border:1px solid #fbbf24; border-radius:8px; padding:16px; height:100%; display:flex; flex-direction:column; justify-content:space-between;">
+                        <div>
+                            <span class="ui yellow label">👑 30 JOURS</span>
+                            <h4 style="color:#fbbf24; margin:10px 0 6px;">Pass VIP Compagnie (30j)</h4>
+                            <ul style="color:#d6d3d1; padding-left:18px; font-size:0.9em; line-height:1.5;">
+                                <li><strong>+${b.bonusOrPct}%</strong> de rendement d’or extrait</li>
+                                <li><strong>-${b.reductionUsurePct}%</strong> d’usure sur toute la flotte</li>
+                                <li>Badge <strong>👑 VIP</strong> dans le classement</li>
+                            </ul>
+                        </div>
+                        <button class="ui fluid yellow button" onclick="acheterArticleVip('PASS_VIP_30J')">
+                            Activer (${b.coutPass30j} 🪙)
+                        </button>
+                    </div>
+                </div>
+
+                <div class="column">
+                    <div style="background:#1c1917; border:1px solid #f97316; border-radius:8px; padding:16px; height:100%; display:flex; flex-direction:column; justify-content:space-between;">
+                        <div>
+                            <span class="ui orange label">⚡ 24 HEURES</span>
+                            <h4 style="color:#fb923c; margin:10px 0 6px;">Booster Turbo Extraction</h4>
+                            <ul style="color:#d6d3d1; padding-left:18px; font-size:0.9em; line-height:1.5;">
+                                <li><strong>+${b.bonusTurboPct}%</strong> de production d’or pendant 24h</li>
+                                <li>Cumulable avec le Pass VIP et la R&D</li>
+                                <li>Idéal lors d’un pic du cours de l’or</li>
+                            </ul>
+                        </div>
+                        <button class="ui fluid orange button" onclick="acheterArticleVip('TURBO_24H')">
+                            Activer (${b.coutTurbo24h} 🪙)
+                        </button>
+                    </div>
+                </div>
+
+                <div class="column">
+                    <div style="background:#1c1917; border:1px solid #38bdf8; border-radius:8px; padding:16px; height:100%; display:flex; flex-direction:column; justify-content:space-between;">
+                        <div>
+                            <span class="ui blue label">🧰 LOGISTIQUE</span>
+                            <h4 style="color:#38bdf8; margin:10px 0 6px;">Pack Pièces Détachées</h4>
+                            <ul style="color:#d6d3d1; padding-left:18px; font-size:0.9em; line-height:1.5;">
+                                <li><strong>+5 pièces</strong> de chaque gabarit (Petit, Moyen, Géant)</li>
+                                <li>Couvre les 10 familles d’engins (150 pièces au total)</li>
+                                <li>Livraison immédiate dans votre atelier</li>
+                            </ul>
+                        </div>
+                        <button class="ui fluid blue button" onclick="acheterArticleVip('PACK_PIECES')">
+                            Commander (${b.coutPackPieces} 🪙)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="ui segment mine-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; border-bottom:1px solid #44403c; padding-bottom:8px;">
+                <h3 class="ui header mine-header" style="margin:0;">💳 Recharger des Jetons VIP (Paiement Sécurisé)</h3>
+                ${alerteStripe}
+            </div>
+            <div class="ui three column grid">${packsHtml}</div>
+        </div>
+
+        ${blocConversionOr}
+
+        <div class="ui segment mine-card">
+            <h3 class="ui dividing header mine-header">📜 Historique de mes Opérations VIP</h3>
+            <table class="ui table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Opération</th>
+                        <th>Jetons</th>
+                        <th>Montant</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${txRows}
+                </tbody>
+            </table>
+        </div>
+    `;
+}
+
+function majApercuConversionVip(grParJeton) {
+    const qty = Math.max(1, Math.floor(parseInt(document.getElementById('vip-convert-qty')?.value, 10) || 1));
+    const el = document.getElementById('vip-convert-cost');
+    if (el) el.innerText = `(Coût : ${(qty * grParJeton).toLocaleString()} g d’or)`;
+}
+
+async function lancerPaiementStripe(packId) {
+    const res = await fetch('/api/vip/create-checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ packId })
+    });
+    const data = await res.json();
+    if (data.success && data.url) {
+        window.location.href = data.url;
+    } else {
+        afficherToast(data.error || 'Erreur paiement Stripe', true);
+    }
+}
+
+async function convertirOrEnVip() {
+    const jetons = Math.max(1, Math.floor(parseInt(document.getElementById('vip-convert-qty')?.value, 10) || 1));
+    const res = await fetch('/api/vip/convert-gold', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jetons })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerModuleVip();
+    }
+}
+
+async function acheterArticleVip(itemId) {
+    const res = await fetch('/api/vip/buy-item', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemId })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerModuleVip();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(window.location.search);
+    const payStatus = params.get('vip_payment');
+    if (payStatus === 'success') {
+        setTimeout(() => {
+            afficherToast('👑 Paiement Stripe confirmé ! Vos Jetons VIP ont été crédités.', false);
+            const navVip = document.getElementById('nav-vip');
+            if (navVip) {
+                changerOnglet('vip', navVip);
+                chargerModuleVip();
+            }
+        }, 600);
+        window.history.replaceState({}, document.title, '/game.html');
+    } else if (payStatus === 'cancel') {
+        setTimeout(() => afficherToast('Paiement Stripe annulé.', true), 600);
+        window.history.replaceState({}, document.title, '/game.html');
+    }
+});
+
