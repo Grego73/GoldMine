@@ -30,6 +30,7 @@
         <a class="item" id="nav-banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques</a>
         <a class="item" id="nav-research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 R&D</a>
         <a class="item" id="nav-consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
+        <a class="item" id="nav-vip" style="color:#fbbf24; font-weight:700;" onclick="changerOnglet('vip', this); chargerModuleVip();">👑 VIP & Boutique</a>
         <a class="item" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement</a>
     </div>
 </div>
@@ -642,6 +643,11 @@
         <div id="consortium-main-container"></div>
     </div>
 
+    <!-- ONGLET ESPACE VIP & BOUTIQUE -->
+    <div id="tab-vip" class="tab-section" style="display:none;">
+        <div id="vip-main-container"></div>
+    </div>
+
     <!-- ONGLET CLASSEMENT, SAISON MONDIALE & PANTHÉON -->
     <div id="tab-classement" class="tab-section" style="display:none;">
         <div class="ui segment mine-card" style="border-left: 4px solid #38bdf8;">
@@ -686,5 +692,6 @@
 <script src="/js/bank.js"></script>
 <script src="/js/consortium.js"></script>
 <script src="/js/research.js"></script>
+<script src="/js/vip.js"></script>
 </body>
 </html>
