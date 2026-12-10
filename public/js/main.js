@@ -75,7 +75,7 @@ function dessinerGraphiqueCours(historique, canvasId = 'chartCoursOr', couleur =
         : (Math.ceil(Date.now() / (heuresCycle * 3600000)) * heuresCycle * 3600000);
     const dernierTickMs = finCycleMs - (heuresCycle * 3600000);
 
-    const pasLabel = pts.length > 14 ? 2 : 1;
+    const pasLabel = w < 650 ? 2 : 1;
     pts.forEach((p, i) => {
         const isLast = i === pts.length - 1;
         ctx.beginPath();
