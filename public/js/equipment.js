@@ -160,6 +160,42 @@ function rendreMaFlotte() {
     const tbody = document.getElementById('eq-my-fleet-tbody');
     if (!tbody || !eqData) return;
 
+    const cfgForage = (typeof CONFIG !== 'undefined' && CONFIG) ? CONFIG : {};
+    const nivForage = (typeof etat !== 'undefined' && etat.niveau) ? Math.min(10, Math.max(1, parseInt(etat.niveau, 10) || 1)) : 1;
+    const palierProfEq = (nivForage - 1) * (parseFloat(cfgForage.profondeurParNiveauMetres) || 100);
+    const maxForP = (parseFloat(cfgForage.profondeurMaxForagePetit) || 20) + palierProfEq;
+    const maxForM = (parseFloat(cfgForage.profondeurMaxForageMoyen) || 40) + palierProfEq;
+    const maxForG = Math.min(1000, (parseFloat(cfgForage.profondeurMaxForageGeant) || 60) + palierProfEq);
+
+    const getCapForeuse = (item) => {
+        const g = (item.gabarit || 'Petit').toLowerCase();
+        if (g.includes('g')) return maxForG;
+        if (g === 'moyen') return maxForM;
+        return maxForP;
+    };
+
+    const foragesEnCours = (typeof parcelles !== 'undefined' && Array.isArray(parcelles))
+        ? parcelles
+            .map((sec, sIdx) => ({ ...sec, _idx: sIdx }))
+            .filter(sec => !sec.estSondee && sec.enCoursForage && sec.forageFinAt && Date.now() < Number(sec.forageFinAt))
+            .sort((a, b) => (parseInt(b.profondeurMetres, 10) || 20) - (parseInt(a.profondeurMetres, 10) || 20))
+        : [];
+
+    const foreusesDisponiblesTriees = [
+        ...(Array.isArray(eqData.myFleet) ? eqData.myFleet.filter(x => x.statut === 'ACTIF' && (x.categorie || '').toLowerCase().includes('forag')).map(x => ({ ...x, _k: 'FLEET' })) : []),
+        ...(Array.isArray(eqData.myActiveRentals) ? eqData.myActiveRentals.filter(x => (x.categorie || '').toLowerCase().includes('forag')).map(x => ({ ...x, _k: 'RENTAL' })) : [])
+    ].sort((a, b) => getCapForeuse(a) - getCapForeuse(b));
+
+    const foreusesMobiliseesMap = new Map();
+    for (const secFor of foragesEnCours) {
+        const profSec = parseInt(secFor.profondeurMetres, 10) || 20;
+        const idxMatch = foreusesDisponiblesTriees.findIndex(f => getCapForeuse(f) >= profSec);
+        if (idxMatch !== -1) {
+            const choisie = foreusesDisponiblesTriees.splice(idxMatch, 1).at(0);
+            foreusesMobiliseesMap.set(`${choisie._k}:${choisie.id}`, secFor);
+        }
+    }
+
     if (eqFiltres.flotte.cat === null) {
         const hasPannes = Array.isArray(eqData.myFleet) && eqData.myFleet.some(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION');
         eqFiltres.flotte.cat = hasPannes ? 'PANNES' : 'INACTIFS';
@@ -170,7 +206,7 @@ function rendreMaFlotte() {
     if (eqFiltres.flotte.cat === 'PANNES') {
         maFlotteFiltree = maFlotteFiltree.filter(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION');
     } else if (eqFiltres.flotte.cat === 'INACTIFS') {
-        maFlotteFiltree = maFlotteFiltree.filter(f => f.statut !== 'ACTIF' || parseInt(f.parcelle_index) < 0);
+        maFlotteFiltree = maFlotteFiltree.filter(f => !foreusesMobiliseesMap.has(`FLEET:${f.id}`) && (f.statut !== 'ACTIF' || parseInt(f.parcelle_index) < 0));
     } else if (eqFiltres.flotte.cat !== 'TOUS') {
         maFlotteFiltree = maFlotteFiltree.filter(f => f.categorie === eqFiltres.flotte.cat);
     }
@@ -285,8 +321,11 @@ function rendreMaFlotte() {
             }
 
             const enginSouleve = gruesMobiliseesMap.get(parseInt(f.id));
+            const missionForage = foreusesMobiliseesMap.get(`FLEET:${f.id}`);
             const badgeStatut = enginSouleve
                 ? `<span class="ui orange label">🏗️ Mobilisée en atelier</span><div style="font-size:0.78em; color:#fbbf24; margin-top:3px;">Sur : ${enginSouleve}</div>`
+                : missionForage
+                ? `<span class="ui orange label">🛢️ En forage (${missionForage.nom})</span><div style="font-size:0.78em; color:#fbbf24; margin-top:3px;">Carottage ${missionForage.profondeurMetres || ''} m en cours</div>`
                 : f.statut === 'ACTIF'
                 ? `<select style="padding:5px 8px; border-radius:4px; background:#1c1917; color:${pIdx < 0 ? '#a8a29e' : '#34d399'}; border:1px solid #44403c; font-weight:700; cursor:pointer;" onchange="changerAffectationFlotte('FLEET', ${f.id}, this.value)">${optionsAffectation}</select>${badgeEquipage}`
                 : f.statut === 'EN_REPARATION'
@@ -303,6 +342,8 @@ function rendreMaFlotte() {
 
             if (enginSouleve) {
                 actions = '<span style="color:#fbbf24;font-size:0.85em;">👷 Équipage mobilisé en atelier</span>';
+            } else if (missionForage) {
+                actions = '<span style="color:#fb923c;font-size:0.85em;">🛢️ Carottage en cours</span>';
             } else if (f.statut === 'EN_REPARATION') {
                 actions = '<span style="color:#38bdf8;font-size:0.85em;">👷 1 mécanicien mobilisé</span>';
             } else if (f.statut === 'EN_PANNE') {
