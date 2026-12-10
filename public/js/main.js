@@ -1925,23 +1925,39 @@ function rendreChantierSecteur(idx) {
         }
     }
 
+    const estVipChantier = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+    const theadRow = document.getElementById('sector-assigned-thead-row');
+    if (theadRow) {
+        theadRow.innerHTML = estVipChantier
+            ? `<th style="width:36px; text-align:center;"><input type="checkbox" id="vip-check-all-assigned" onchange="toggleToutesCasesVipSecteur(this.checked)" title="Tout sélectionner / désélectionner"></th><th>Engin & Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th>`
+            : `<th>Engin & Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th>`;
+    }
+
+    const bulkBar = document.getElementById('vip-bulk-sector-bar');
+    const bulkSel = document.getElementById('vip-bulk-target-sector');
+    const optionsSecteurs = `<option value="-1">🅿️ Au dépôt (Désaffecter)</option>` + parcelles.map((sec, sIdx) => (sec.estSondee && (sec.estOuverte || sIdx === 0 || sIdx === etat.parcelleActive)) ? `<option value="${sIdx}" ${sIdx === idx ? 'selected' : ''}>${sec.nom}</option>` : '').join('');
+    if (bulkSel) bulkSel.innerHTML = optionsSecteurs;
+    if (bulkBar) bulkBar.style.display = (estVipChantier && st.affectes.length > 0) ? 'flex' : 'none';
+
     const tbody = document.getElementById('sector-assigned-tbody');
     const affectesFiltres = etapeChantierFiltre === 'TOUTES'
         ? st.affectes
         : st.affectes.filter(e => correspondEtapeEngin(e.categorie, etapeChantierFiltre));
 
     if (affectesFiltres.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#a8a29e;">Aucun engin affecté à ce secteur${etapeChantierFiltre !== 'TOUTES' ? ' pour l’étape ' + etapeChantierFiltre : ''}.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${estVipChantier ? 5 : 4}" style="text-align:center;color:#a8a29e;">Aucun engin affecté à ce secteur${etapeChantierFiltre !== 'TOUTES' ? ' pour l’étape ' + etapeChantierFiltre : ''}.</td></tr>`;
     } else {
-        const optionsSecteurs = `<option value="-1">🅿️ Au dépôt (Désaffecter)</option>` + parcelles.map((sec, sIdx) => (sec.estSondee && (sec.estOuverte || sIdx === 0 || sIdx === etat.parcelleActive)) ? `<option value="${sIdx}" ${sIdx === idx ? 'selected' : ''}>${sec.nom}</option>` : '').join('');
         tbody.innerHTML = affectesFiltres.map(e => {
             const vMin = parseFloat(e.vitesse_min_th) || 2;
-
             const vMax = parseFloat(e.vitesse_max_th) || 5;
             const vReg = parseFloat(e.vitesse_reglee_th) || vMin;
             const pct = Math.round((vReg / vMax) * 100);
+            const tdCheck = estVipChantier
+                ? `<td style="text-align:center;"><input type="checkbox" class="vip-assigned-chk" data-type="${e.targetType}" data-id="${e.id}" data-vmin="${vMin}" data-vmax="${vMax}" onchange="majCompteurSelectionVipSecteur()"></td>`
+                : '';
             return `
                 <tr>
+                    ${tdCheck}
                     <td><strong>${e.nom}</strong><br><small style="color:#a8a29e;">${e.categorie} (${e.gabarit || 'Moyen'})</small></td>
                     <td>
                         <div style="display:flex; align-items:center; gap:6px;">
@@ -1961,6 +1977,7 @@ function rendreChantierSecteur(idx) {
             `;
         }).join('');
     }
+    majCompteurSelectionVipSecteur();
 
     const countAssEl = document.getElementById('sector-assigned-count');
     if (countAssEl) countAssEl.innerText = affectesFiltres.length;
@@ -2070,6 +2087,66 @@ async function affecterEnginSecteur(targetType, targetId, parcelleIndex) {
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
     if (data.success) await chargerEtatJeu();
+}
+
+function toggleToutesCasesVipSecteur(checked) {
+    document.querySelectorAll('.vip-assigned-chk').forEach(chk => { chk.checked = checked; });
+    majCompteurSelectionVipSecteur();
+}
+
+function majCompteurSelectionVipSecteur() {
+    const checks = Array.from(document.querySelectorAll('.vip-assigned-chk'));
+    const nbCoches = checks.filter(c => c.checked).length;
+    const elCount = document.getElementById('vip-bulk-selected-count');
+    if (elCount) elCount.innerText = String(nbCoches);
+    const chkAll = document.getElementById('vip-check-all-assigned');
+    if (chkAll) chkAll.checked = checks.length > 0 && nbCoches === checks.length;
+}
+
+async function executerActionGroupeeVipSecteur(mode) {
+    const selection = Array.from(document.querySelectorAll('.vip-assigned-chk:checked'));
+    if (selection.length === 0) {
+        afficherToast('⚠️ Cochez au moins un engin avant de lancer une action groupée VIP.', true);
+        return;
+    }
+    let okCount = 0;
+    if (mode === 'MOVE') {
+        const dest = document.getElementById('vip-bulk-target-sector')?.value ?? '-1';
+        for (const chk of selection) {
+            const res = await fetch('/api/equipment/assign-sector', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    targetType: chk.getAttribute('data-type'),
+                    targetId: parseInt(chk.getAttribute('data-id'), 10),
+                    parcelleIndex: parseInt(dest, 10)
+                })
+            });
+            const data = await res.json();
+            if (data.success) okCount += 1;
+        }
+        afficherToast(`👑 Action groupée VIP : ${okCount}/${selection.length} engin(s) déplacé(s).`, okCount === 0);
+    } else if (mode === 'SPEED') {
+        const pct = Math.max(10, Math.min(100, parseFloat(document.getElementById('vip-bulk-speed-pct')?.value) || 100));
+        for (const chk of selection) {
+            const vMin = parseFloat(chk.getAttribute('data-vmin')) || 2;
+            const vMax = parseFloat(chk.getAttribute('data-vmax')) || 5;
+            const cibleTh = Math.max(vMin, Math.min(vMax, +(vMin + ((vMax - vMin) * (pct - 10)) / 90).toFixed(1)));
+            const res = await fetch('/api/equipment/set-speed', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    targetType: chk.getAttribute('data-type'),
+                    targetId: parseInt(chk.getAttribute('data-id'), 10),
+                    vitesseTh: cibleTh
+                })
+            });
+            const data = await res.json();
+            if (data.success) okCount += 1;
+        }
+        afficherToast(`👑 Action groupée VIP : régime réglé à ${pct}% sur ${okCount}/${selection.length} engin(s).`, okCount === 0);
+    }
+    await chargerEtatJeu();
 }
 
 async function chargerMarcheOrPdg() {

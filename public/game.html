@@ -285,9 +285,19 @@
                         <span id="sector-assigned-arrow" style="color:#fbbf24; font-weight:800;">▼ Déplier</span>
                     </div>
                     <div id="sector-assigned-body" style="padding:10px 12px;">
+                        <div id="vip-bulk-sector-bar" style="display:none; background:rgba(245,158,11,0.12); border:1px solid #b45309; border-radius:6px; padding:8px 12px; margin-bottom:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                            <span style="color:#fbbf24; font-weight:800; font-size:0.88em;">👑 Actions groupées VIP (<span id="vip-bulk-selected-count">0</span> sélectionné(s)) :</span>
+                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                                <select id="vip-bulk-target-sector" style="padding:4px 8px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;"></select>
+                                <button class="ui mini yellow button" style="margin:0;" onclick="executerActionGroupeeVipSecteur('MOVE')">🚚 Déplacer la sélection</button>
+                                <input type="number" id="vip-bulk-speed-pct" min="10" max="100" value="100" style="width:58px; padding:4px 6px; background:#1c1917; color:#fbbf24; border:1px solid #78350f; border-radius:4px;">
+                                <span style="color:#d6d3d1; font-size:0.85em;">%</span>
+                                <button class="ui mini green button" style="margin:0;" onclick="executerActionGroupeeVipSecteur('SPEED')">⚡ Régler cadence</button>
+                            </div>
+                        </div>
                         <table class="ui table" style="margin:0;">
                             <thead>
-                                <tr><th>Engin & Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th></tr>
+                                <tr id="sector-assigned-thead-row"><th>Engin & Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th></tr>
                             </thead>
                             <tbody id="sector-assigned-tbody"></tbody>
                         </table>
