@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { initDB } = require('../config/db');
-const { loadGameConfig } = require('../config/gameConfig');
+const { loadGameConfig, getGameConfig } = require('../config/gameConfig');
 const { executerCronHoraire, forcerClotureMarche4h, forcerCycleQuotidien, forcerFactureHebdomadaire } = require('../utils/gameEngine');
 
 function verifierCleCron(req) {
@@ -18,8 +18,11 @@ router.get('/', async (req, res) => {
     const rapports = {};
 
     try {
-        await initDB();
-        await loadGameConfig();
+        const cfg = getGameConfig();
+        if (!cfg || Object.keys(cfg).length === 0) {
+            await initDB();
+            await loadGameConfig();
+        }
 
         if (mode === 'hourly' || mode === 'all') {
             rapports.hourly = await executerCronHoraire();
