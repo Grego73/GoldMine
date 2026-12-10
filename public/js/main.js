@@ -1558,6 +1558,29 @@ setInterval(() => {
 
 let secteurInspecteIdx = 0;
 let etapeChantierFiltre = 'TOUTES';
+window._chantierTiroirs = { assigned: false, available: false };
+
+function appliquerEtatTiroirsChantier() {
+    const bodyAss = document.getElementById('sector-assigned-body');
+    const arrAss = document.getElementById('sector-assigned-arrow');
+    if (bodyAss && arrAss) {
+        const ouvert = Boolean(window._chantierTiroirs.assigned);
+        bodyAss.style.display = ouvert ? 'block' : 'none';
+        arrAss.innerText = ouvert ? '▲ Replier' : '▼ Déplier';
+    }
+    const bodyAv = document.getElementById('sector-available-body');
+    const arrAv = document.getElementById('sector-available-arrow');
+    if (bodyAv && arrAv) {
+        const ouvert = Boolean(window._chantierTiroirs.available);
+        bodyAv.style.display = ouvert ? 'block' : 'none';
+        arrAv.innerText = ouvert ? '▲ Replier' : '▼ Déplier';
+    }
+}
+
+function toggleTiroirChantier(cle) {
+    window._chantierTiroirs[cle] = !window._chantierTiroirs[cle];
+    appliquerEtatTiroirsChantier();
+}
 
 function filtrerEtapeChantier(etapeKey) {
     etapeChantierFiltre = (etapeChantierFiltre === etapeKey) ? 'TOUTES' : etapeKey;
@@ -1786,6 +1809,12 @@ function rendreChantierSecteur(idx) {
         }).join('');
     }
 
+    const countAssEl = document.getElementById('sector-assigned-count');
+    if (countAssEl) countAssEl.innerText = affectesFiltres.length;
+
+    const countAvEl = document.getElementById('sector-available-count');
+    if (countAvEl) countAvEl.innerText = autres.length;
+
     const availEl = document.getElementById('sector-available-fleet');
     if (autres.length === 0) {
         availEl.innerHTML = `<span style="color:#a8a29e; font-size:0.9em;">Aucun engin disponible au dépôt${etapeChantierFiltre !== 'TOUTES' ? ' pour l’étape ' + etapeChantierFiltre : ''} (désaffectez un engin d’un autre secteur pour le rapatrier au dépôt).</span>`;
@@ -1796,6 +1825,7 @@ function rendreChantierSecteur(idx) {
             </button>
         `).join('');
     }
+    appliquerEtatTiroirsChantier();
 }
 
 async function reglerVitesseEngin(targetType, targetId, vitesseTh) {
