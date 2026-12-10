@@ -175,9 +175,13 @@ router.get('/state', requireAuth, async (req, res) => {
         const multNiv = 1; // Économie réaliste stable : la difficulté évolue par la profondeur (10m -> 1000m) et le mort-terrain
         const prestigePts = parseInt(mine.prestige_points) || 0;
         const coeffPalierSeuil = Math.pow(parseFloat(cfg.multiplicateurSeuilNiveau) || 2.5, nivActuel - 1);
+        const vipActif = Boolean(mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
+        const turboActif = Boolean(mine.vip_turbo_until && new Date(mine.vip_turbo_until).getTime() > Date.now());
+        const bonusConcVip = vipActif ? (parseInt(cfg.vipBonusConcessions, 10) || 2) : 0;
 
         const cfgNiveau = {
             ...cfg,
+            maxConcessionsActives: (parseInt(cfg.maxConcessionsActives, 10) || 5) + bonusConcVip,
             seuilPrestigeActuel: Math.round((parseFloat(cfg.seuilPrestigePatrimoine) || 10000000) * coeffPalierSeuil)
         };
 
@@ -213,6 +217,9 @@ router.get('/state', requireAuth, async (req, res) => {
                 niveau: nivActuel,
                 prestigePoints: prestigePts,
                 multNiveau: multNiv,
+                vipActif,
+                turboActif,
+                vipTokens: parseInt(mine.vip_tokens, 10) || 0,
                 orAujourdhui
             },
             market: {
@@ -448,8 +455,10 @@ router.post('/action', requireAuth, async (req, res) => {
                     return res.status(400).json({ error: 'Trésorerie insuffisante' });
                 }
 
+                const estVipAction = Boolean(mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
+                const multVipForage = estVipAction ? Math.max(0.2, 1 - (parseFloat(cfg.vipBonusVitesseForagePct) || 0.20)) : 1;
                 const vitesseForage = Math.max(0.5, parseFloat(cfg.vitesseForageMetresHeure) || 5);
-                let dureeHeures = Math.max(1, Math.ceil((profondeur / vitesseForage) * bonusRdForage.multForage));
+                let dureeHeures = Math.max(1, Math.ceil((profondeur / vitesseForage) * bonusRdForage.multForage * multVipForage));
                 if (hasGeologue) dureeHeures = Math.max(1, Math.ceil(dureeHeures * 0.7));
                 const dureeMs = dureeHeures * 3600 * 1000;
 
@@ -464,7 +473,8 @@ router.post('/action', requireAuth, async (req, res) => {
 
                 message = `🛢️ Forage lancé sur ${p.nom} (${profondeur} m) : durée estimée ${dureeHeures}h (-${coutCarottageReel} €).`;
             } else if (!p.estOuverte && id !== 0 && id !== parcelleActive) {
-                const maxActives = parseInt(cfg.maxConcessionsActives) || 5;
+                const estVipOuv = Boolean(mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
+                const maxActives = (parseInt(cfg.maxConcessionsActives) || 5) + (estVipOuv ? (parseInt(cfg.vipBonusConcessions, 10) || 2) : 0);
                 const nbActives = parcelles.filter((sec, sIdx) => {
                     const ouv = sec.estOuverte !== undefined ? sec.estOuverte : (sIdx === 0 || sIdx === parcelleActive);
                     return ouv && !sec.enCoursRehab && (parseFloat(sec.reserveReelle) || 0) > 0;
@@ -881,7 +891,8 @@ router.get('/ranking', requireAuth, async (req, res) => {
                    (SELECT COUNT(*) FROM player_fleet f WHERE f.owner_id = u.id) AS foreuses,
                    m.marketing_points,
                    COALESCE(m.niveau, 1) AS niveau,
-                   COALESCE(m.prestige_points, 0) AS prestige_points
+                   COALESCE(m.prestige_points, 0) AS prestige_points,
+                   (m.vip_until IS NOT NULL AND m.vip_until > NOW()) AS vip_actif
             FROM mines m
             JOIN users u ON u.id = m.user_id
             WHERE u.is_banned = FALSE
