@@ -57,7 +57,7 @@ router.get('/state', requireAuth, async (req, res) => {
         const userId = req.session.userId;
 
         const mineRes = await pool.query(
-            'SELECT vip_tokens, vip_until, vip_turbo_until, stock_or FROM mines WHERE user_id = $1',
+            'SELECT vip_tokens, vip_until, vip_turbo_until, stock_or, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1',
             [userId]
         );
         const txRes = await pool.query(
@@ -84,11 +84,18 @@ router.get('/state', requireAuth, async (req, res) => {
             packs: construirePacksStripe(cfg),
             boutique: {
                 coutPass30j: parseInt(cfg.vipCoutPass30jJetons, 10) || 150,
+                bonusConcessions: parseInt(cfg.vipBonusConcessions, 10) || 2,
+                bonusVitesseForagePct: Math.round((parseFloat(cfg.vipBonusVitesseForagePct) || 0.20) * 100),
                 bonusOrPct: Math.round((parseFloat(cfg.vipBonusOrPct) || 0.10) * 100),
                 reductionUsurePct: Math.round((parseFloat(cfg.vipReductionUsurePct) || 0.15) * 100),
+                reductionConsoPct: Math.round((parseFloat(cfg.vipReductionConsoPct) || 0.05) * 100),
                 coutTurbo24h: parseInt(cfg.vipCoutTurbo24hJetons, 10) || 60,
                 bonusTurboPct: Math.round((parseFloat(cfg.vipBonusTurboPct) || 0.20) * 100),
                 coutPackPieces: parseInt(cfg.vipCoutPackPiecesJetons, 10) || 40,
+                coutRevisionExpress: parseInt(cfg.vipCoutRevisionExpressJetons, 10) || 35,
+                reductionUsureExpressPct: parseInt(cfg.vipReductionUsureExpressPct, 10) || 25,
+                coutCaisseUrgence: parseInt(cfg.vipCoutCaisseUrgenceJetons, 10) || 50,
+                montantCaisseUrgence: Math.round((parseFloat(cfg.vipMontantCaisseUrgenceBase) || 25000) * Math.max(1, parseInt(mine.niveau, 10) || 1)),
                 grammesOrParJeton: parseFloat(cfg.vipGrammesOrParJeton) || 0
             },
             transactions: txRes.rows
@@ -281,6 +288,12 @@ router.post('/buy-item', requireAuth, async (req, res) => {
     } else if (itemId === 'PACK_PIECES') {
         coutJetons = parseInt(cfg.vipCoutPackPiecesJetons, 10) || 40;
         libelle = 'Pack Logistique (+5 pièces de chaque gabarit)';
+    } else if (itemId === 'REVISION_EXPRESS') {
+        coutJetons = parseInt(cfg.vipCoutRevisionExpressJetons, 10) || 35;
+        libelle = `Révision Express d’Atelier (-${parseInt(cfg.vipReductionUsureExpressPct, 10) || 25}% usure flotte)`;
+    } else if (itemId === 'CAISSE_URGENCE') {
+        coutJetons = parseInt(cfg.vipCoutCaisseUrgenceJetons, 10) || 50;
+        libelle = 'Caisse de Trésorerie d’Urgence';
     } else {
         return res.status(400).json({ error: 'Article VIP inconnu.' });
     }
@@ -289,7 +302,7 @@ router.post('/buy-item', requireAuth, async (req, res) => {
     try {
         await client.query('BEGIN');
         const mineRes = await client.query(
-            'SELECT vip_tokens, vip_until, vip_turbo_until, pieces_stock FROM mines WHERE user_id = $1 FOR UPDATE',
+            'SELECT vip_tokens, vip_until, vip_turbo_until, pieces_stock, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1 FOR UPDATE',
             [userId]
         );
         const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
@@ -332,6 +345,24 @@ router.post('/buy-item', requireAuth, async (req, res) => {
             await client.query(
                 'UPDATE mines SET vip_tokens = vip_tokens - $1, pieces_stock = $2 WHERE user_id = $3',
                 [coutJetons, JSON.stringify(stock), userId]
+            );
+        } else if (itemId === 'REVISION_EXPRESS') {
+            const gainUsure = Math.max(1, parseInt(cfg.vipReductionUsureExpressPct, 10) || 25);
+            await client.query(
+                'UPDATE mines SET vip_tokens = vip_tokens - $1, usure = GREATEST(0, usure - $2) WHERE user_id = $3',
+                [coutJetons, gainUsure, userId]
+            );
+            await client.query(
+                `UPDATE player_fleet SET usure_actuelle = GREATEST(0, usure_actuelle - $1) WHERE owner_id = $2 AND statut IN ('ACTIF', 'INACTIF')`,
+                [gainUsure, userId]
+            );
+        } else if (itemId === 'CAISSE_URGENCE') {
+            const niv = Math.max(1, parseInt(mine.niveau, 10) || 1);
+            const montant = Math.round((parseFloat(cfg.vipMontantCaisseUrgenceBase) || 25000) * niv);
+            libelle = `Caisse de Trésorerie d’Urgence (+${montant.toLocaleString()} €)`;
+            await client.query(
+                'UPDATE mines SET vip_tokens = vip_tokens - $1, argent = argent + $2 WHERE user_id = $3',
+                [coutJetons, montant, userId]
             );
         }
 
