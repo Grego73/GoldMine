@@ -218,7 +218,9 @@ router.get('/state', requireAuth, async (req, res) => {
                 prestigePoints: prestigePts,
                 multNiveau: multNiv,
                 vipActif,
+                vipUntil: vipActif ? mine.vip_until : null,
                 turboActif,
+                turboUntil: turboActif ? mine.vip_turbo_until : null,
                 vipTokens: parseInt(mine.vip_tokens, 10) || 0,
                 orAujourdhui
             },
