@@ -8,10 +8,19 @@
 </head>
 <body>
 
-<div class="mine-nav" style="display:flex; flex-direction:column; padding:8px 16px; gap:6px;">
-    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-bottom:6px; border-bottom:1px solid #44403c;">
-        <span style="font-weight:900; color:#fbbf24; font-size:1.12em; letter-spacing:0.5px;">⛏️ GOLD MINE</span>
+<div class="mine-nav" style="display:flex; flex-direction:column; padding:8px 16px; gap:8px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-bottom:8px; border-bottom:1px solid #44403c;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span style="font-weight:900; color:#fbbf24; font-size:1.15em; letter-spacing:0.5px;">⛏️ GOLD MINE</span>
+            <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#292524; border:1px solid #57534e; color:#a8a29e; padding:3px 10px; border-radius:999px; font-size:0.8em; font-weight:700;" title="Cliquer pour ouvrir l'Espace VIP">
+                Statut Standard
+            </span>
+        </div>
+
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800;" onclick="changerOnglet('vip', this); chargerModuleVip();">
+                👑 Boutique VIP (<span id="nav-vip-tokens">0</span> 🪙)
+            </button>
             <span id="countdown-cloture" class="ui label" style="margin:0; font-size:0.82em;">⏳ Clôture : --h--</span>
             <a href="/regles.html" class="item" title="Règles & Tutoriel">📖 Règles</a>
             <a href="#" target="_blank" id="link-tchatgc-game" class="item" title="Salon de discussion">💬 Tchat</a>
@@ -25,15 +34,18 @@
         <a class="item" id="nav-materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel</a>
         <a class="item" id="nav-rh" onclick="changerOnglet('rh', this); chargerModuleRH();">👔 RH & Direction</a>
         <a class="item" onclick="changerOnglet('prospection', this)">🗺️ Prospection</a>
+        <a class="item" id="nav-research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 R&D</a>
+
+        <span style="width:1px; height:18px; background:#44403c; margin:0 6px;"></span>
+
         <a class="item" onclick="changerOnglet('marche', this)">📈 Bourse & Cours</a>
         <a class="item" onclick="changerOnglet('clients', this)">🤝 Acheteurs & Ventes</a>
         <a class="item" id="nav-banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques</a>
-        <a class="item" id="nav-research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 R&D</a>
         <a class="item" id="nav-consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
-        <a class="item" id="nav-vip" style="color:#fbbf24; font-weight:700;" onclick="changerOnglet('vip', this); chargerModuleVip();">👑 VIP & Boutique</a>
         <a class="item" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement</a>
     </div>
 </div>
+
 
 <div class="status-bar" style="padding:8px 0;">
     <div class="ui container" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px;">
