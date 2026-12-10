@@ -34,7 +34,10 @@ router.get('/users', requireAdmin, async (req, res) => {
     try {
         const result = await pool.query(`
             SELECT u.id, u.username, u.email, u.role, u.is_verified, u.is_banned,
-                   m.jour, m.argent, m.stock_or, m.foreuses, m.marketing_points
+                   m.jour, m.argent, m.stock_or, m.foreuses, m.marketing_points,
+                   COALESCE(m.niveau, 1) AS niveau,
+                   COALESCE(m.vip_tokens, 0) AS vip_tokens,
+                   m.vip_until, m.vip_turbo_until
             FROM users u
             LEFT JOIN mines m ON u.id = m.user_id
             ORDER BY u.id ASC
@@ -78,6 +81,114 @@ router.post('/give-money', requireAdmin, async (req, res) => {
     }
     res.json({ success: true });
 });
+
+router.post('/vip-grant', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const uid = parseInt(req.body.userId, 10);
+    const { action, valeur } = req.body;
+    if (isNaN(uid) || uid <= 0 || !action) {
+        return res.status(400).json({ error: 'Paramètres VIP invalides.' });
+    }
+
+    const cfg = getGameConfig();
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const userRes = await client.query('SELECT username FROM users WHERE id = $1', [uid]);
+        const mineRes = await client.query(
+            'SELECT vip_tokens, vip_until, vip_turbo_until, pieces_stock, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1 FOR UPDATE',
+            [uid]
+        );
+        if (userRes.rows.length === 0 || mineRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Joueur introuvable.' });
+        }
+
+        const username = userRes.rows.at(0).username;
+        const mine = mineRes.rows.at(0);
+        const valNum = parseFloat(valeur) || 0;
+        let detailAdmin = '';
+        let jetonsDelta = 0;
+
+        if (action === 'ADD_TOKENS') {
+            const qte = Math.trunc(valNum);
+            await client.query('UPDATE mines SET vip_tokens = GREATEST(0, COALESCE(vip_tokens, 0) + $1) WHERE user_id = $2', [qte, uid]);
+            jetonsDelta = qte;
+            detailAdmin = `${qte >= 0 ? '+' : ''}${qte} Jetons VIP attribués par l'administration`;
+        } else if (action === 'SET_TOKENS') {
+            const qte = Math.max(0, Math.trunc(valNum));
+            jetonsDelta = qte - (parseInt(mine.vip_tokens, 10) || 0);
+            await client.query('UPDATE mines SET vip_tokens = $1 WHERE user_id = $2', [qte, uid]);
+            detailAdmin = `Solde Jetons VIP défini à ${qte} par l'administration`;
+        } else if (action === 'ADD_PASS_DAYS') {
+            const jours = Math.max(1, Math.trunc(valNum));
+            const baseMs = (mine.vip_until && new Date(mine.vip_until).getTime() > Date.now())
+                ? new Date(mine.vip_until).getTime()
+                : Date.now();
+            const fin = new Date(baseMs + jours * 24 * 3600 * 1000);
+            await client.query('UPDATE mines SET vip_until = $1 WHERE user_id = $2', [fin, uid]);
+            detailAdmin = `Pass VIP prolongé de +${jours} jour(s) par l'administration`;
+        } else if (action === 'REVOKE_PASS') {
+            await client.query('UPDATE mines SET vip_until = NULL WHERE user_id = $1', [uid]);
+            detailAdmin = `Pass VIP révoqué par l'administration`;
+        } else if (action === 'ADD_TURBO_HOURS') {
+            const heures = Math.max(1, Math.trunc(valNum));
+            const baseMs = (mine.vip_turbo_until && new Date(mine.vip_turbo_until).getTime() > Date.now())
+                ? new Date(mine.vip_turbo_until).getTime()
+                : Date.now();
+            const fin = new Date(baseMs + heures * 3600 * 1000);
+            await client.query('UPDATE mines SET vip_turbo_until = $1 WHERE user_id = $2', [fin, uid]);
+            detailAdmin = `Booster Turbo prolongé de +${heures} heure(s) par l'administration`;
+        } else if (action === 'REVOKE_TURBO') {
+            await client.query('UPDATE mines SET vip_turbo_until = NULL WHERE user_id = $1', [uid]);
+            detailAdmin = `Booster Turbo révoqué par l'administration`;
+        } else if (action === 'PACK_PIECES') {
+            const stock = (mine.pieces_stock && typeof mine.pieces_stock === 'object') ? { ...mine.pieces_stock } : {};
+            const familles = ['Forage', 'Décapage', 'Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage', 'Levage'];
+            const gabarits = ['Petit', 'Moyen', 'Géant'];
+            for (const fam of familles) {
+                for (const gab of gabarits) {
+                    const cle = `${fam}|${gab}`;
+                    stock[cle] = (parseInt(stock[cle], 10) || 0) + 5;
+                }
+            }
+            await client.query('UPDATE mines SET pieces_stock = $1 WHERE user_id = $2', [JSON.stringify(stock), uid]);
+            detailAdmin = `Pack Logistique VIP (+5 pièces de chaque gabarit) offert par l'administration`;
+        } else if (action === 'REVISION_EXPRESS') {
+            const gainUsure = Math.max(1, parseInt(cfg.vipReductionUsureExpressPct, 10) || 25);
+            await client.query('UPDATE mines SET usure = GREATEST(0, usure - $1) WHERE user_id = $2', [gainUsure, uid]);
+            await client.query(`UPDATE player_fleet SET usure_actuelle = GREATEST(0, usure_actuelle - $1) WHERE owner_id = $2 AND statut IN ('ACTIF', 'INACTIF')`, [gainUsure, uid]);
+            detailAdmin = `Révision Express VIP (-${gainUsure}% usure flotte) appliquée par l'administration`;
+        } else if (action === 'CAISSE_URGENCE') {
+            const niv = Math.max(1, parseInt(mine.niveau, 10) || 1);
+            const montant = Math.round((parseFloat(cfg.vipMontantCaisseUrgenceBase) || 25000) * niv);
+            await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [montant, uid]);
+            detailAdmin = `Caisse d'Urgence VIP (+${montant.toLocaleString()} €) versée par l'administration`;
+        } else {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Action VIP Admin inconnue.' });
+        }
+
+        await client.query(
+            `INSERT INTO vip_transactions (user_id, type_tx, jetons_delta, details) VALUES ($1, 'ADMIN', $2, $3)`,
+            [uid, jetonsDelta, `🛡️ ${detailAdmin}`]
+        );
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'VIP', $3)`,
+            [uid, username, `👑 ${detailAdmin}`]
+        );
+
+        await client.query('COMMIT');
+        await logAdmin(req.adminUsername, `VIP [${action}] sur #${uid} (${username}) : ${detailAdmin}`);
+        res.json({ success: true, message: detailAdmin });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur admin /vip-grant :', err);
+        res.status(500).json({ error: 'Erreur attribution VIP : ' + err.message });
+    } finally {
+        client.release();
+    }
+});
+
 router.post('/toggle-ban', requireAdmin, async (req, res) => {
     const { userId } = req.body;
     await pool.query('UPDATE users SET is_banned = NOT is_banned WHERE id = $1', [userId]);
