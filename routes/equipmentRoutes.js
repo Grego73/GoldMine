@@ -223,6 +223,54 @@ router.post('/buy-new', requireAuth, async (req, res) => {
 // =========================================================================
 // 3. BROCANTE & ENCHÈRES : METTRE UN ENGIN EN VENTE (DURÉE LIBRE JUSQU'À 7J)
 // =========================================================================
+async function verifierForeuseDisponiblePourRetrait(client, userId, engin) {
+    if (!engin || !(engin.categorie || '').toLowerCase().includes('forag')) return null;
+    const cfg = getGameConfig();
+    const mineRes = await client.query('SELECT parcelles, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
+    const mine = mineRes.rows.at(0);
+    if (!mine || !Array.isArray(mine.parcelles)) return null;
+
+    const niv = Math.min(10, Math.max(1, parseInt(mine.niveau, 10) || 1));
+    const palier = (niv - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
+    const maxP = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palier;
+    const maxM = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palier;
+    const maxG = Math.min(1000, (parseFloat(cfg.profondeurMaxForageGeant) || 60) + palier);
+    const getCap = (g) => {
+        const low = (g || 'Petit').toLowerCase();
+        if (low.includes('g')) return maxG;
+        if (low === 'moyen') return maxM;
+        return maxP;
+    };
+
+    const foragesActifs = mine.parcelles
+        .filter(sec => !sec.estSondee && sec.enCoursForage && sec.forageFinAt && Date.now() < Number(sec.forageFinAt))
+        .map(sec => parseInt(sec.profondeurMetres, 10) || 20)
+        .sort((a, b) => b - a);
+    if (foragesActifs.length === 0) return null;
+
+    const fleetRes = await client.query(
+        `SELECT id, gabarit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND LOWER(categorie) LIKE '%forag%' AND id <> $2`,
+        [userId, engin.id]
+    );
+    const rentRes = await client.query(
+        `SELECT gabarit FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND LOWER(categorie) LIKE '%forag%'`,
+        [userId]
+    );
+    const restantes = [
+        ...fleetRes.rows.map(r => getCap(r.gabarit)),
+        ...rentRes.rows.map(r => getCap(r.gabarit))
+    ].sort((a, b) => a - b);
+
+    for (const prof of foragesActifs) {
+        const idx = restantes.findIndex(cap => cap >= prof);
+        if (idx === -1) {
+            return '🛢️ Impossible : cette foreuse est actuellement mobilisée sur un carottage en cours !';
+        }
+        restantes.splice(idx, 1);
+    }
+    return null;
+}
+
 router.post('/list-sale', requireAuth, async (req, res) => {
     const { fleetId, modeVente, prixDepart, dureeHeures } = req.body;
     const userId = req.session.userId;
@@ -248,6 +296,11 @@ router.post('/list-sale', requireAuth, async (req, res) => {
         if (engin.statut !== 'ACTIF') {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Cet engin est déjà en vente ou en location.' });
+        }
+        const errForageVente = await verifierForeuseDisponiblePourRetrait(client, userId, engin);
+        if (errForageVente) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: errForageVente });
         }
                 const grueOccRes = await client.query(
             `SELECT id FROM player_fleet WHERE owner_id = $1 AND statut = 'EN_REPARATION' AND reparation_grue_id = $2 AND reparation_fin_at > NOW()`,
@@ -406,6 +459,11 @@ router.post('/offer-rental', requireAuth, async (req, res) => {
         if (engin.statut !== 'ACTIF') {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Cet engin n’est pas disponible.' });
+        }
+        const errForageLoc = await verifierForeuseDisponiblePourRetrait(client, userId, engin);
+        if (errForageLoc) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: errForageLoc });
         }
 
         await client.query(`UPDATE player_fleet SET statut = 'OFFRE_LOC' WHERE id = $1`, [fleetId]);
