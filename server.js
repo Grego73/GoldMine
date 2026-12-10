@@ -18,6 +18,7 @@ const bankRoutes = require('./routes/bankRoutes');
 const consortiumRoutes = require('./routes/consortiumRoutes');
 const researchRoutes = require('./routes/researchRoutes');
 const cronRoutes = require('./routes/cronRoutes');
+const { router: vipRoutes, stripeWebhookHandler } = require('./routes/vipRoutes');
 const app = express();
 const PORT = process.env.PORT || 3000;
 let isMaintenance = true;
@@ -25,6 +26,7 @@ let isTickRunning = false;
 let clockInterval = null;
 
 app.set('trust proxy', 1);
+app.post('/api/vip/webhook', express.raw({ type: 'application/json' }), stripeWebhookHandler);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -95,6 +97,7 @@ app.use('/api/bank', bankRoutes);
 app.use('/api/consortium', consortiumRoutes);
 app.use('/api/research', researchRoutes);
 app.use('/api/cron', cronRoutes);
+app.use('/api/vip', vipRoutes);
 
 app.get('/api/health', async (req, res) => {
     try {
