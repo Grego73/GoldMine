@@ -69,6 +69,12 @@ function dessinerGraphiqueCours(historique, canvasId = 'chartCoursOr', couleur =
     ctx.lineJoin = 'round';
     ctx.stroke();
 
+    const heuresCycle = Math.max(1, parseInt(CONFIG.cycleMarcheHeures, 10) || 4);
+    const finCycleMs = (market.clients && market.clients.length > 0 && market.clients.at(0).expires_at)
+        ? new Date(market.clients.at(0).expires_at).getTime()
+        : (Math.ceil(Date.now() / (heuresCycle * 3600000)) * heuresCycle * 3600000);
+    const dernierTickMs = finCycleMs - (heuresCycle * 3600000);
+
     const pasLabel = Math.max(1, Math.ceil(pts.length / 8));
     pts.forEach((p, i) => {
         const isLast = i === pts.length - 1;
@@ -86,8 +92,10 @@ function dessinerGraphiqueCours(historique, canvasId = 'chartCoursOr', couleur =
             ctx.font = '11px sans-serif';
         }
         if (i === 0 || isLast || i % pasLabel === 0) {
+            const pointMs = dernierTickMs - ((pts.length - 1 - i) * heuresCycle * 3600000);
+            const heureAxe = new Date(pointMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
             ctx.fillStyle = '#a8a29e';
-            ctx.fillText(historique.at(i).label, p.x - 14, h - 6);
+            ctx.fillText(heureAxe, p.x - 14, h - 6);
         }
     });
 }
@@ -1430,8 +1438,9 @@ setInterval(() => {
     const diffSec = Math.floor((cibleCloture - now) / 1000);
     const h = String(Math.floor(diffSec / 3600)).padStart(2, '0');
     const m = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
+    const hCible = String(CONFIG.heureClotureJour).padStart(2, '0');
     const elCloture = document.getElementById('countdown-cloture');
-    if (elCloture) elCloture.innerText = `⏳ Clôture : ${h}h${m}`;
+    if (elCloture) elCloture.innerText = `⏳ Bilan ${hCible}h00 (dans ${h}h${m})`;
 
     if (market.clients && market.clients.length > 0) {
         const exp = new Date(market.clients.at(0).expires_at);
