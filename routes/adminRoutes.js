@@ -351,22 +351,36 @@ router.get('/clients-catalog', requireAdmin, async (req, res) => {
     res.json(result.rows);
 });
 
+function normaliserBonusClient(val, defaut = 0) {
+    const n = parseFloat(val);
+    if (isNaN(n)) return defaut;
+    const ratio = Math.abs(n) > 1 ? +(n / 100).toFixed(4) : n;
+    return Math.max(-0.5, Math.min(0.5, ratio));
+}
+
 router.post('/clients-catalog', requireAdmin, async (req, res) => {
     const { id, nom, type_client, secteur, min_gr, max_gr, bonus_min, bonus_max, poids_apparition, actif } = req.body;
+    const minG = Math.max(1, parseFloat(min_gr) || 10);
+    const maxG = Math.max(minG, parseFloat(max_gr) || minG);
+    const bMin = normaliserBonusClient(bonus_min, 0);
+    const bMax = Math.max(bMin, normaliserBonusClient(bonus_max, 0.05));
+
     if (id) {
         await pool.query(
             `UPDATE clients_catalog SET nom=$1, type_client=$2, secteur=$3, min_gr=$4, max_gr=$5,
              bonus_min=$6, bonus_max=$7, poids_apparition=$8, actif=$9 WHERE id=$10`,
-            [nom, type_client, secteur, min_gr, max_gr, bonus_min, bonus_max, poids_apparition, actif, id]
+            [nom.trim(), type_client, secteur.trim(), minG, maxG, bMin, bMax, parseInt(poids_apparition) || 10, actif, id]
         );
         await logAdmin(req.adminUsername, `Modification client catalogue : ${nom} (${type_client})`);
     } else {
         await pool.query(
             `INSERT INTO clients_catalog (nom, type_client, secteur, min_gr, max_gr, bonus_min, bonus_max, poids_apparition, actif)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE)`,
-            [nom, type_client || 'Entreprise', secteur, min_gr, max_gr, bonus_min, bonus_max, poids_apparition || 10]
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE)
+             ON CONFLICT (nom) DO UPDATE SET
+             type_client = $2, secteur = $3, min_gr = $4, max_gr = $5, bonus_min = $6, bonus_max = $7, poids_apparition = $8, actif = TRUE`,
+            [nom.trim(), type_client || 'Entreprise', secteur.trim(), minG, maxG, bMin, bMax, parseInt(poids_apparition) || 10]
         );
-        await logAdmin(req.adminUsername, `Ajout client catalogue : ${nom} (${type_client})`);
+        await logAdmin(req.adminUsername, `Ajout/MAJ client catalogue : ${nom} (${type_client})`);
     }
     res.json({ success: true });
 });
@@ -382,6 +396,11 @@ router.post('/clients-catalog-bulk', requireAdmin, async (req, res) => {
         let count = 0;
         for (const it of items) {
             if (!it.nom || !it.secteur || isNaN(parseFloat(it.min_gr)) || isNaN(parseFloat(it.max_gr))) continue;
+            const minG = Math.max(1, parseFloat(it.min_gr));
+            const maxG = Math.max(minG, parseFloat(it.max_gr));
+            const bMin = normaliserBonusClient(it.bonus_min, 0);
+            const bMax = Math.max(bMin, normaliserBonusClient(it.bonus_max, 0.05));
+
             await client.query(
                 `INSERT INTO clients_catalog (nom, type_client, secteur, min_gr, max_gr, bonus_min, bonus_max, poids_apparition, actif)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE)
@@ -391,10 +410,10 @@ router.post('/clients-catalog-bulk', requireAdmin, async (req, res) => {
                     it.nom.trim(),
                     (it.type_client || 'Entreprise').trim(),
                     it.secteur.trim(),
-                    parseFloat(it.min_gr),
-                    parseFloat(it.max_gr),
-                    parseFloat(it.bonus_min) || 0,
-                    parseFloat(it.bonus_max) || 0.05,
+                    minG,
+                    maxG,
+                    bMin,
+                    bMax,
                     parseInt(it.poids_apparition) || 10
                 ]
             );
