@@ -256,9 +256,13 @@ function majAffichage(logs = null) {
     document.getElementById('stat-mkt').innerText = Math.round(etat.marketingPoints) + ' pts';
 
     const cadresKpi = Array.isArray(etat.cadres) ? etat.cadres : [];
+    const vipKpiActif = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+    const turboKpiActif = Boolean(etat.turboActif && etat.turboUntil && new Date(etat.turboUntil).getTime() > Date.now());
     let multOrKpi = 1.0 + (bonusPrestigePct / 100);
     if (cadresKpi.includes('METALLURGISTE')) multOrKpi += 0.10;
     if (cadresKpi.length >= 6) multOrKpi += (parseFloat(CONFIG.bonusTrombinoscopeCompletPct) || 0.15);
+    if (vipKpiActif) multOrKpi += (parseFloat(CONFIG.vipBonusOrPct) || 0.10);
+    if (turboKpiActif) multOrKpi += (parseFloat(CONFIG.vipBonusTurboPct) || 0.20);
 
     const conducteursKpi = parseInt(etat.conducteurs) || 0;
     const mecaniciensKpi = parseInt(etat.mecaniciens) || 0;
@@ -286,7 +290,15 @@ function majAffichage(logs = null) {
     }
 
     const elProdTot = document.getElementById('kpi-prod-totale');
-    if (elProdTot) elProdTot.innerText = `${prodTotaleGh.toFixed(1)} g/h`;
+    if (elProdTot) {
+        const bonusBadges = [
+            vipKpiActif ? `👑+${Math.round((parseFloat(CONFIG.vipBonusOrPct) || 0.10) * 100)}%` : '',
+            turboKpiActif ? `⚡+${Math.round((parseFloat(CONFIG.vipBonusTurboPct) || 0.20) * 100)}%` : ''
+        ].filter(Boolean).join(' ');
+        elProdTot.innerHTML = bonusBadges
+            ? `${prodTotaleGh.toFixed(1)} g/h <small style="color:#fbbf24; font-size:0.72em;">(${bonusBadges})</small>`
+            : `${prodTotaleGh.toFixed(1)} g/h`;
+    }
     const elConc = document.getElementById('kpi-concessions');
     if (elConc) elConc.innerText = `${nbFossesOuvertes} / ${maxFosses}`;
     document.getElementById('kpi-engins').innerText = etat.foreuses;
@@ -537,15 +549,20 @@ function rendreDetailFrais() {
             }
         });
     }
+    const estVipFrais = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+    const multConsoVipFrais = estVipFrais ? Math.max(0.2, 1 - (parseFloat(CONFIG.vipReductionConsoPct) || 0.05)) : 1.0;
+    carburantJ *= multConsoVipFrais;
+
     const consoEauT = parseFloat(CONFIG.consoEauParTonneLavage) || 2.5;
     const coursEauAct = parseFloat(market.coursEau) || parseFloat(CONFIG.coursEauInitial) || 2.40;
-    const eauJ = debitLavageTotalTh * 24 * consoEauT * coursEauAct;
+    const eauJ = debitLavageTotalTh * 24 * consoEauT * coursEauAct * multConsoVipFrais;
 
     const totalJour = totalSalairesJ + carburantJ + eauJ + loyersJ;
     const totalHeure = totalJour / 24;
+    const infoVipFrais = estVipFrais ? `<span style="color:#34d399; font-size:0.85em; margin-left:6px;">(👑 Remise VIP -${Math.round((parseFloat(CONFIG.vipReductionConsoPct) || 0.05) * 100)}% carburant/eau incluse)</span>` : '';
 
     box.innerHTML = `
-        <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">📋 Ventilation des charges d'exploitation :</div>
+        <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">📋 Ventilation des charges d'exploitation :${infoVipFrais}</div>
         <div style="display:grid; grid-template-columns:1fr auto; gap:4px 12px;">
             <span>⛏️ Orpailleurs (${mineurs}) :</span><strong>${Math.round(salMineursJ).toLocaleString()} €/j (${(salMineursJ / 24).toFixed(2)} €/h)</strong>
             <span>🚜 Conducteurs (${conducteurs}) :</span><strong>${Math.round(salCondJ).toLocaleString()} €/j (${(salCondJ / 24).toFixed(2)} €/h)</strong>
@@ -1252,16 +1269,30 @@ function majBadgeVipHeader() {
     if (!badge) return;
     const finMs = etat.vipUntil ? new Date(etat.vipUntil).getTime() : 0;
     const restMs = finMs - Date.now();
+    const turboFinMs = etat.turboUntil ? new Date(etat.turboUntil).getTime() : 0;
+    const turboRestMs = turboFinMs - Date.now();
+
+    const morceaux = [];
     if (etat.vipActif && restMs > 0) {
         const totMin = Math.floor(restMs / 60000);
         const jours = Math.floor(totMin / 1440);
         const heures = Math.floor((totMin % 1440) / 60);
         const mins = totMin % 60;
         const tempsStr = jours > 0 ? `${jours}j ${String(heures).padStart(2, '0')}h` : `${heures}h ${String(mins).padStart(2, '0')}m`;
+        morceaux.push(`👑 VIP (${tempsStr})`);
+    }
+    if (etat.turboActif && turboRestMs > 0) {
+        const totMinT = Math.floor(turboRestMs / 60000);
+        const hT = Math.floor(totMinT / 60);
+        const mT = totMinT % 60;
+        morceaux.push(`⚡ Turbo +${Math.round((parseFloat(CONFIG.vipBonusTurboPct) || 0.20) * 100)}% (${hT}h${String(mT).padStart(2, '0')})`);
+    }
+
+    if (morceaux.length > 0) {
         badge.style.background = 'rgba(245, 158, 11, 0.16)';
         badge.style.border = '1px solid #fbbf24';
         badge.style.color = '#fbbf24';
-        badge.innerText = `👑 VIP • ${tempsStr}`;
+        badge.innerText = morceaux.join(' • ');
     } else {
         badge.style.background = '#292524';
         badge.style.border = '1px solid #57534e';
