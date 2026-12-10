@@ -448,6 +448,40 @@ async function initDB() {
             ON CONFLICT (key) DO NOTHING;
         `);
 
+        // 20. Espace VIP & Boutique Stripe (100 % paramétrable en BDD)
+        await client.query(`
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_tokens INTEGER DEFAULT 0;
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_until TIMESTAMP DEFAULT NULL;
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_turbo_until TIMESTAMP DEFAULT NULL;
+
+            CREATE TABLE IF NOT EXISTS vip_transactions (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                type_tx VARCHAR(30) NOT NULL,
+                stripe_session_id VARCHAR(200) UNIQUE DEFAULT NULL,
+                montant_euros NUMERIC DEFAULT 0,
+                jetons_delta INTEGER NOT NULL,
+                details TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('vipPack1Euros', 4.99, 'Boutique Stripe Pack 1 : Prix (€)'),
+                ('vipPack1Jetons', 100, 'Boutique Stripe Pack 1 : Jetons VIP crédités'),
+                ('vipPack2Euros', 9.99, 'Boutique Stripe Pack 2 : Prix (€)'),
+                ('vipPack2Jetons', 230, 'Boutique Stripe Pack 2 : Jetons VIP crédités'),
+                ('vipPack3Euros', 24.99, 'Boutique Stripe Pack 3 : Prix (€)'),
+                ('vipPack3Jetons', 650, 'Boutique Stripe Pack 3 : Jetons VIP crédités'),
+                ('vipCoutPass30jJetons', 150, 'Boutique VIP : Coût du Pass VIP 30 jours (Jetons)'),
+                ('vipBonusOrPct', 0.10, 'Pass VIP actif : Bonus rendement or (+10% = 0.10)'),
+                ('vipReductionUsurePct', 0.15, 'Pass VIP actif : Réduction usure engins (-15% = 0.15)'),
+                ('vipCoutTurbo24hJetons', 60, 'Boutique VIP : Coût Booster Turbo Extraction 24h (Jetons)'),
+                ('vipBonusTurboPct', 0.20, 'Booster Turbo 24h : Bonus vitesse/rendement (+20% = 0.20)'),
+                ('vipCoutPackPiecesJetons', 40, 'Boutique VIP : Coût Pack 5 Pièces Détachées de chaque gabarit (Jetons)'),
+                ('vipGrammesOrParJeton', 25, 'Conversion en jeu : Grammes d’or requis pour 1 Jeton VIP (0 = désactivé)')
+            ON CONFLICT (key) DO NOTHING;
+        `);
+
         await client.query('COMMIT');
         console.log('✅ Structure PostgreSQL propre initialisée avec succès.');
     } catch (err) {
