@@ -1778,7 +1778,10 @@ function rendreChantierSecteur(idx) {
             }
         }
 
-        document.getElementById('sector-chantier-title').innerText = `🏗️ Chantier — ${p.nom} | Débit : ${st.totalTerreTh} t/h | Pureté : ${p.pureteReelle} g/t | Réserve : ${Math.round(resRestante).toLocaleString()} t | ⏳ Fin estimée : ${tempsFinStr}`;
+        document.getElementById('sector-chantier-title').innerHTML = `
+            <div>🏗️ Chantier — ${p.nom} | Débit : ${st.totalTerreTh} t/h | Pureté : ${p.pureteReelle} g/t | Réserve : ${Math.round(resRestante).toLocaleString()} t</div>
+            <div style="font-size:0.86em; color:#38bdf8; margin-top:4px;">⏳ Fin estimée : ${tempsFinStr}</div>
+        `;
 
         const maillons = [
             { key: 'Excavation', nom: '1. ⛏️ Excavation', val: st.debits.Excavation, nb: st.counts.Excavation },
