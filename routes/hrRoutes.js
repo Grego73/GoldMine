@@ -146,28 +146,32 @@ router.post('/worker', requireAuth, async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const mineRes = await client.query(`SELECT argent, ${target.col} FROM mines WHERE user_id = $1 FOR UPDATE`, [userId]);
+        const mineRes = await client.query(`SELECT argent, vip_until, ${target.col} FROM mines WHERE user_id = $1 FOR UPDATE`, [userId]);
         const argent = parseFloat(mineRes.rows.at(0).argent);
         const actuel = parseInt(mineRes.rows.at(0)[target.col]) || 0;
+        const estVip = Boolean(mineRes.rows.at(0).vip_until && new Date(mineRes.rows.at(0).vip_until).getTime() > Date.now());
+        const qte = estVip ? Math.max(1, Math.min(100, parseInt(req.body.quantite, 10) || 1)) : 1;
 
         if (action === 'fire') {
             if (actuel <= 0) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Aucun salarié à licencier sur ce poste.' });
             }
-            await client.query(`UPDATE mines SET ${target.col} = ${target.col} - 1 WHERE user_id = $1`, [userId]);
+            const nbLic = Math.min(actuel, qte);
+            await client.query(`UPDATE mines SET ${target.col} = ${target.col} - $1 WHERE user_id = $2`, [nbLic, userId]);
             await client.query('COMMIT');
-            return res.json({ success: true, message: `1 ${target.label} licencié.` });
+            return res.json({ success: true, message: `${nbLic} ${target.label}(s) licencié(s).` });
         }
 
-        if (argent < target.cout) {
+        const coutTotal = target.cout * qte;
+        if (argent < coutTotal) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Trésorerie insuffisante pour ce recrutement.' });
+            return res.status(400).json({ error: `Trésorerie insuffisante pour recruter ${qte} ${target.label}(s) (${coutTotal.toLocaleString()} € requis).` });
         }
 
-        await client.query(`UPDATE mines SET argent = argent - $1, ${target.col} = ${target.col} + 1 WHERE user_id = $2`, [target.cout, userId]);
+        await client.query(`UPDATE mines SET argent = argent - $1, ${target.col} = ${target.col} + $2 WHERE user_id = $3`, [coutTotal, qte, userId]);
         await client.query('COMMIT');
-        res.json({ success: true, message: `1 ${target.label} recruté (-${target.cout.toLocaleString()} €).` });
+        res.json({ success: true, message: `${qte > 1 ? '👑 ' : ''}${qte} ${target.label}(s) recruté(s) (-${coutTotal.toLocaleString()} €).` });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur /api/hr/worker :', err);

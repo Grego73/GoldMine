@@ -180,30 +180,37 @@ router.post('/buy-new', requireAuth, async (req, res) => {
         const cfg = getGameConfig();
         const multNiv = await getMultNiveau(client, userId, cfg);
         const item = catRes.rows.at(0);
-        const prix = Math.round(parseFloat(item.prix_neuf) * multNiv);
+        const prixUnitaire = Math.round(parseFloat(item.prix_neuf) * multNiv);
 
-        const mineRes = await client.query('SELECT argent FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const mineRes = await client.query('SELECT argent, vip_until FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const estVip = Boolean(mineRes.rows.at(0).vip_until && new Date(mineRes.rows.at(0).vip_until).getTime() > Date.now());
+        const qte = estVip ? Math.max(1, Math.min(50, parseInt(req.body.quantite, 10) || 1)) : 1;
+        const prix = prixUnitaire * qte;
 
         const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         const argent = parseFloat(mineRes.rows.at(0).argent);
 
         if (argent < prix) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Trésorerie insuffisante pour cet achat.' });
+            return res.status(400).json({ error: `Trésorerie insuffisante pour cet achat (${prix.toLocaleString()} € requis).` });
         }
 
-        await client.query('UPDATE mines SET argent = argent - $1, foreuses = foreuses + 1 WHERE user_id = $2', [prix, userId]);
+        await client.query('UPDATE mines SET argent = argent - $1, foreuses = foreuses + $2 WHERE user_id = $3', [prix, qte, userId]);
         const vMin = parseFloat(item.vitesse_min_th) || 30;
         const vMax = parseFloat(item.vitesse_max_th) || 60;
         const vDefaut = Math.round((vMin + vMax) / 2);
 
-        await client.query(
-            `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, usure_actuelle, parcelle_index, statut)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, -1, 'ACTIF')`,
-            [userId, item.id, item.nom, item.categorie, item.gabarit || 'Moyen', item.prod_tonnes, vMin, vMax, vDefaut, item.carburant_jour, item.usure_jour, item.pieces_panne || 1]
-        );
+        for (let i = 0; i < qte; i++) {
+            await client.query(
+                `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, usure_actuelle, parcelle_index, statut)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, -1, 'ACTIF')`,
+                [userId, item.id, item.nom, item.categorie, item.gabarit || 'Moyen', item.prod_tonnes, vMin, vMax, vDefaut, item.carburant_jour, item.usure_jour, item.pieces_panne || 1]
+            );
+        }
 
-        const msg = `Achat neuf : ${item.nom} (-${prix.toLocaleString()} €)`;
+        const msg = qte > 1
+            ? `👑 Achat neuf VIP : ${qte}x ${item.nom} (-${prix.toLocaleString()} €)`
+            : `Achat neuf : ${item.nom} (-${prix.toLocaleString()} €)`;
         await client.query(
             `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'MATERIEL', $3)`,
             [userId, userRes.rows.at(0).username, msg]

@@ -51,11 +51,25 @@ function rendreEffectifsTerrain(data) {
         }
     ];
 
+    const estVipHr = Boolean(typeof etat !== 'undefined' && etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+
     grid.innerHTML = postes.map(p => {
         const ok = p.actuel >= p.requis;
         const badge = ok
             ? `<span class="ui green label">✅ Effectif complet (${p.actuel} / ${p.requis})</span>`
             : `<span class="ui red label">⚠️ Sous-effectif (${p.actuel} / ${p.requis} requis)</span>`;
+
+        const manque = Math.max(1, p.requis - p.actuel);
+        const actionsHrHtml = estVipHr
+            ? `<div style="display:flex; gap:6px; align-items:center; margin-top:12px;">
+                 <input type="number" id="hr-qty-${p.roleType}" min="1" max="100" value="${manque}" style="width:64px; padding:8px; background:#141210; color:#fbbf24; border:1px solid #b45309; border-radius:4px; font-weight:800; text-align:center;" title="👑 Quantité VIP (pré-remplie avec le manque exact)">
+                 <button class="ui green button" style="flex:1; margin:0;" onclick="gererOuvrier('${p.roleType}', 'hire', document.getElementById('hr-qty-${p.roleType}').value)">+ Recruter</button>
+                 <button class="ui red button" style="flex:1; margin:0;" onclick="gererOuvrier('${p.roleType}', 'fire', document.getElementById('hr-qty-${p.roleType}').value)">- Licencier</button>
+               </div>`
+            : `<div class="ui two buttons" style="margin-top:12px;">
+                 <button class="ui green button" onclick="gererOuvrier('${p.roleType}', 'hire', 1)">+ Recruter</button>
+                 <button class="ui red button" onclick="gererOuvrier('${p.roleType}', 'fire', 1)">- Licencier</button>
+               </div>`;
 
         return `
             <div class="ui inverted segment" style="display:flex; flex-direction:column; justify-content:space-between;">
@@ -65,10 +79,7 @@ function rendreEffectifsTerrain(data) {
                     <p style="font-size:0.88em; color:#d6d3d1; margin-bottom:10px;">${p.regle}</p>
                     <p style="font-size:0.85em; color:#a8a29e;">Recrutement : <strong>${Math.round(p.cout).toLocaleString()} €</strong> | Salaire : <strong>${Math.round(p.salaire).toLocaleString()} €/j</strong></p>
                 </div>
-                <div class="ui two buttons" style="margin-top:12px;">
-                    <button class="ui green button" onclick="gererOuvrier('${p.roleType}', 'hire')">+ Recruter</button>
-                    <button class="ui red button" onclick="gererOuvrier('${p.roleType}', 'fire')">- Licencier</button>
-                </div>
+                ${actionsHrHtml}
             </div>
         `;
     }).join('');
@@ -107,11 +118,12 @@ function rendreTrombinoscope(data) {
     `).join('');
 }
 
-async function gererOuvrier(roleType, action) {
+async function gererOuvrier(roleType, action, quantite = 1) {
+    const qte = Math.max(1, Math.min(100, parseInt(quantite, 10) || 1));
     const res = await fetch('/api/hr/worker', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roleType, action })
+        body: JSON.stringify({ roleType, action, quantite: qte })
     });
     const data = await res.json();
     if (typeof afficherToast === 'function') {

@@ -262,8 +262,28 @@ function rendreMaFlotte() {
             }
         }
     }
+    const estVipFlotte = Boolean(typeof etat !== 'undefined' && etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+    const theadRowFlotte = document.getElementById('eq-my-fleet-thead-row');
+    if (theadRowFlotte) {
+        theadRowFlotte.innerHTML = estVipFlotte
+            ? `<th style="width:36px; text-align:center;"><input type="checkbox" id="vip-check-all-fleet" onchange="toggleToutesCasesVipFlotte(this.checked)" title="Tout sélectionner / désélectionner"></th><th>Engin</th><th>Rendement</th><th>Carburant</th><th>Usure</th><th>Statut</th><th>Actions</th>`
+            : `<th>Engin</th><th>Rendement</th><th>Carburant</th><th>Usure</th><th>Statut</th><th>Actions</th>`;
+    }
+    const bulkBarFlotte = document.getElementById('vip-bulk-fleet-bar');
+    const bulkSelFlotte = document.getElementById('vip-fleet-target-sector');
+    const listeParcellesBulk = (typeof parcelles !== 'undefined' && Array.isArray(parcelles)) ? parcelles : [];
+    const secActifBulk = (typeof etat !== 'undefined' && etat.parcelleActive !== undefined) ? parseInt(etat.parcelleActive, 10) : 0;
+    if (bulkSelFlotte) {
+        bulkSelFlotte.innerHTML = `<option value="-1">🅿️ Au dépôt (Arrêt)</option>` +
+            listeParcellesBulk.map((sec, sIdx) => {
+                const ouverte = sec.estSondee && (sec.estOuverte || sIdx === 0 || sIdx === secActifBulk);
+                return ouverte ? `<option value="${sIdx}">🗺️ ${sec.nom}</option>` : '';
+            }).join('');
+    }
+    if (bulkBarFlotte) bulkBarFlotte.style.display = (estVipFlotte && maFlotteFiltree.length > 0) ? 'flex' : 'none';
+
     if (maFlotteFiltree.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#a8a29e;">Aucun engin dans votre flotte pour ce filtre.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="${estVipFlotte ? 7 : 6}" style="text-align:center;color:#a8a29e;">Aucun engin dans votre flotte pour ce filtre.</td></tr>`;
     } else {
         tbody.innerHTML = maFlotteFiltree.map(f => {
             const usure = Math.round(parseFloat(f.usure_actuelle));
@@ -366,8 +386,14 @@ function rendreMaFlotte() {
                 `;
             }
 
+            const peutCocherVip = estVipFlotte && !enginSouleve && !missionForage && (f.statut === 'ACTIF' || f.statut === 'EN_PANNE');
+            const tdCheckFlotte = estVipFlotte
+                ? `<td style="text-align:center;">${peutCocherVip ? `<input type="checkbox" class="vip-fleet-chk" data-id="${f.id}" data-statut="${f.statut}" data-usure="${parseFloat(f.usure_actuelle) || 0}" onchange="majCompteurSelectionVipFlotte()">` : ''}</td>`
+                : '';
+
             return `
                 <tr>
+                    ${tdCheckFlotte}
                     <td><strong>${f.nom}</strong><br><small style="color:#a8a29e;">${f.categorie} • <strong style="color:#fbbf24;">${gab}</strong></small></td>
                     <td style="white-space:nowrap;">${formaterRendementEq(f)}</td>
                     <td style="white-space:nowrap;">${f.carburant_jour} €/j</td>
@@ -378,6 +404,7 @@ function rendreMaFlotte() {
             `;
         }).join('');
     }
+    majCompteurSelectionVipFlotte();
 
     const locTbody = document.getElementById('eq-my-rentals-tbody');
     if (locTbody) {
@@ -432,6 +459,95 @@ async function changerAffectationFlotte(targetType, targetId, parcelleIndex) {
     }
 }
 
+function toggleToutesCasesVipFlotte(checked) {
+    document.querySelectorAll('.vip-fleet-chk').forEach(chk => { chk.checked = checked; });
+    majCompteurSelectionVipFlotte();
+}
+
+function majCompteurSelectionVipFlotte() {
+    const checks = Array.from(document.querySelectorAll('.vip-fleet-chk'));
+    const nbCoches = checks.filter(c => c.checked).length;
+    const elCount = document.getElementById('vip-fleet-selected-count');
+    if (elCount) elCount.innerText = String(nbCoches);
+    const chkAll = document.getElementById('vip-check-all-fleet');
+    if (chkAll) chkAll.checked = checks.length > 0 && nbCoches === checks.length;
+}
+
+async function executerActionGroupeeVipFlotte(mode) {
+    const selection = Array.from(document.querySelectorAll('.vip-fleet-chk:checked'));
+    if (selection.length === 0) {
+        notifierEq({ success: false, error: '⚠️ Cochez au moins un engin avant de lancer une action groupée VIP.' });
+        return;
+    }
+    let okCount = 0;
+
+    if (mode === 'MOVE') {
+        const dest = parseInt(document.getElementById('vip-fleet-target-sector')?.value ?? '-1', 10);
+        for (const chk of selection) {
+            if (chk.getAttribute('data-statut') !== 'ACTIF') continue;
+            const res = await fetch('/api/equipment/assign-sector', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ targetType: 'FLEET', targetId: parseInt(chk.getAttribute('data-id'), 10), parcelleIndex: dest })
+            });
+            const data = await res.json();
+            if (data.success) okCount += 1;
+        }
+        notifierEq({ success: okCount > 0, message: `👑 VIP : ${okCount}/${selection.length} engin(s) déplacé(s).`, error: 'Aucun engin actif n’a pu être déplacé.' });
+    } else if (mode === 'REVISE') {
+        for (const chk of selection) {
+            if (chk.getAttribute('data-statut') !== 'ACTIF' || parseFloat(chk.getAttribute('data-usure')) <= 0) continue;
+            const res = await fetch('/api/equipment/repair', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fleetId: parseInt(chk.getAttribute('data-id'), 10) })
+            });
+            const data = await res.json();
+            if (data.success) okCount += 1;
+        }
+        notifierEq({ success: okCount > 0, message: `👑 VIP : ${okCount}/${selection.length} engin(s) révisé(s).`, error: 'Aucun engin révisable (vérifiez l’usure ou votre trésorerie).' });
+    } else if (mode === 'FIX') {
+        for (const chk of selection) {
+            if (chk.getAttribute('data-statut') !== 'EN_PANNE') continue;
+            const res = await fetch('/api/equipment/fix-breakdown', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fleetId: parseInt(chk.getAttribute('data-id'), 10) })
+            });
+            const data = await res.json();
+            if (data.success) okCount += 1;
+        }
+        notifierEq({ success: okCount > 0, message: `👑 VIP : ${okCount}/${selection.length} réparation(s) lancée(s).`, error: 'Aucune réparation lancée (vérifiez les pièces, mécaniciens et grues libres).' });
+    } else if (mode === 'SELL') {
+        const actifs = selection.filter(c => c.getAttribute('data-statut') === 'ACTIF');
+        if (actifs.length === 0) {
+            notifierEq({ success: false, error: '⚠️ Seuls les engins actifs (non en panne) peuvent être mis en vente.' });
+            return;
+        }
+        const choix = prompt(`Mise en vente groupée de ${actifs.length} engin(s) :\nTapez 1 pour Vente Directe (Brocante)\nTapez 2 pour Enchères`, '1');
+        if (!choix) return;
+        const modeVente = choix === '1' ? 'BROCANTE' : 'ENCHERE';
+        const prixDepart = prompt('Prix de vente ou mise à prix unitaire (€) :', '3500');
+        if (!prixDepart) return;
+        const dureeHeures = prompt('Durée de chaque annonce en heures (1 à 168h) :', '24');
+        if (!dureeHeures) return;
+
+        for (const chk of actifs) {
+            const res = await fetch('/api/equipment/list-sale', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fleetId: parseInt(chk.getAttribute('data-id'), 10), modeVente, prixDepart, dureeHeures })
+            });
+            const data = await res.json();
+            if (data.success) okCount += 1;
+        }
+        notifierEq({ success: okCount > 0, message: `👑 VIP : ${okCount}/${actifs.length} engin(s) mis en vente !`, error: 'Mise en vente impossible (vérifiez que les engins ne sont pas en forage).' });
+    }
+
+    await chargerModuleMateriel();
+    if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+}
+
 // 2. BOUTIQUE NEUF (0% USURE + FILTRES PAR TYPE & GABARIT)
 function rendreBoutiqueNeuf() {
     const grid = document.getElementById('eq-shop-new-grid');
@@ -448,12 +564,22 @@ function rendreBoutiqueNeuf() {
     }
 
     if (liste.length === 0) {
-
         grid.innerHTML = '<p style="color:#a8a29e;">Aucun engin ne correspond à ce filtre.</p>';
         return;
     }
 
-    grid.innerHTML = liste.map(item => `
+    const estVipShop = Boolean(typeof etat !== 'undefined' && etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+
+    grid.innerHTML = liste.map(item => {
+        const prixUnit = Math.round(item.prix_neuf);
+        const zoneAchatHtml = estVipShop
+            ? `<div style="display:flex; gap:6px; align-items:center;">
+                 <input type="number" id="buy-new-qty-${item.id}" min="1" max="50" value="1" oninput="document.getElementById('buy-new-tot-${item.id}').innerText = (Math.max(1, Math.min(50, parseInt(this.value, 10) || 1)) * ${prixUnit}).toLocaleString() + ' €'" style="width:68px; padding:7px; background:#141210; color:#fbbf24; border:1px solid #b45309; border-radius:4px; font-weight:800; text-align:center;" title="👑 Quantité VIP (1 à 50)">
+                 <button class="ui green button" style="flex:1; margin:0;" onclick="acheterEnginNeuf(${item.id}, document.getElementById('buy-new-qty-${item.id}').value)">🛒 Acheter (<span id="buy-new-tot-${item.id}">${prixUnit.toLocaleString()} €</span>)</button>
+               </div>`
+            : `<button class="ui fluid green button" onclick="acheterEnginNeuf(${item.id}, 1)">🛒 Acheter Neuf</button>`;
+
+        return `
         <div class="ui inverted segment" style="display:flex; flex-direction:column; justify-content:space-between;">
             <div>
                 <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
@@ -467,11 +593,12 @@ function rendreBoutiqueNeuf() {
                 <p style="font-size:0.88em; color:#a8a29e; margin-bottom:12px;">🔧 Pièces en cas de panne : <strong>${item.pieces_panne || 1} pièce(s)</strong></p>
             </div>
             <div>
-                <div style="font-size:1.25em; font-weight:800; color:#34d399; margin-bottom:10px;">${Math.round(item.prix_neuf).toLocaleString()} €</div>
-                <button class="ui fluid green button" onclick="acheterEnginNeuf(${item.id})">🛒 Acheter Neuf</button>
+                <div style="font-size:1.25em; font-weight:800; color:#34d399; margin-bottom:10px;">${prixUnit.toLocaleString()} € <small style="font-size:0.65em; color:#a8a29e;">/ unité</small></div>
+                ${zoneAchatHtml}
             </div>
         </div>
-    `).join('');
+    `;
+    }).join('');
 }
 
 // 3. CONCESSIONNAIRES SPÉCIALISÉS & PIÈCES DÉTACHÉES (10 FAMILLES)
@@ -490,7 +617,7 @@ function rendreConcessionnaires() {
         gabarits = gabarits.filter(g => g === eqFiltres.concession.gab);
     }
     const stock = eqData.piecesStock || {};
-
+    const estVipDealers = Boolean(typeof etat !== 'undefined' && etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
 
     grid.innerHTML = familles.map(fam => {
         const tarifs = eqData.tarifsPieces[fam] || {};
@@ -498,12 +625,19 @@ function rendreConcessionnaires() {
             const key = `${fam}:${gab}`;
             const enStock = parseInt(stock[key]) || 0;
             const prix = tarifs[gab] || 0;
+            const inputId = `qty-part-${fam}-${gab}`;
+            const cmdHtml = estVipDealers
+                ? `<div style="display:flex; gap:5px; align-items:center;">
+                     <input type="number" id="${inputId}" min="1" max="20" value="1" style="width:54px; padding:4px; background:#141210; color:#fbbf24; border:1px solid #b45309; border-radius:4px; font-weight:800; text-align:center;" title="👑 Quantité VIP (1 à 20)">
+                     <button class="ui mini green button" style="margin:0;" onclick="acheterPieceConcession('${fam}', '${gab}', document.getElementById('${inputId}').value)">🛒 Acheter</button>
+                   </div>`
+                : `<button class="ui mini green button" onclick="acheterPieceConcession('${fam}', '${gab}', 1)">+1 Pièce</button>`;
             return `
                 <tr>
                     <td><span class="ui yellow label">${gab}</span></td>
                     <td><strong>${enStock}</strong> en stock</td>
                     <td class="money-text">${prix.toLocaleString()} €</td>
-                    <td><button class="ui mini green button" onclick="acheterPieceConcession('${fam}', '${gab}')">+1 Pièce</button></td>
+                    <td>${cmdHtml}</td>
                 </tr>
             `;
         }).join('');
@@ -639,11 +773,12 @@ function notifierEq(data) {
     }
 }
 
-async function acheterEnginNeuf(catalogId) {
+async function acheterEnginNeuf(catalogId, quantite = 1) {
+    const qte = Math.max(1, Math.min(50, parseInt(quantite, 10) || 1));
     const res = await fetch('/api/equipment/buy-new', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ catalogId })
+        body: JSON.stringify({ catalogId, quantite: qte })
     });
     const data = await res.json();
     notifierEq(data);
@@ -651,11 +786,12 @@ async function acheterEnginNeuf(catalogId) {
     if (typeof chargerEtatJeu === 'function') chargerEtatJeu();
 }
 
-async function acheterPieceConcession(categorie, gabarit) {
+async function acheterPieceConcession(categorie, gabarit, quantite = 1) {
+    const qte = Math.max(1, Math.min(20, parseInt(quantite, 10) || 1));
     const res = await fetch('/api/equipment/buy-parts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categorie, gabarit, quantite: 1 })
+        body: JSON.stringify({ categorie, gabarit, quantite: qte })
     });
     const data = await res.json();
     notifierEq(data);
