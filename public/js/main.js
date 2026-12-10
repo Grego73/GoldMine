@@ -172,11 +172,12 @@ async function chargerEtatJeu() {
         setTxt('btn-foreuse', `Acheter (${CONFIG.coutForeuse} €)`);
         setTxt('btn-reparer', `Réviser (${CONFIG.coutRevision} €)`);
         setTxt('btn-prime', `Prime (${CONFIG.coutPrime} €)`);
-        const maxActives = parseInt(CONFIG.maxConcessionsActives) || 5;
+        const estVipCfg = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+        const maxActives = (parseInt(CONFIG.maxConcessionsActives, 10) || 5) + (estVipCfg ? (parseInt(CONFIG.vipBonusConcessions, 10) || 2) : 0);
         const nbOuvertes = parcelles.filter((p, idx) => !p.enCoursRehab && (p.estOuverte || idx === 0 || idx === etat.parcelleActive) && (parseFloat(p.reserveReelle) || 0) > 0).length;
         const pctOuv = Math.round((parseFloat(CONFIG.tauxOuvertureFossePct) || 0.30) * 100);
         setTxt('btn-marketing', `Campagne Marketing +10 pts (${CONFIG.coutUniteMarketing} €)`);
-        setTxt('desc-prospection', `Carottage : ${CONFIG.coutCarottage} € | Ouverture fosse (décapage) : ${pctOuv}% de la valeur en or | Concessions ouvertes : ${nbOuvertes} / ${maxActives}`);
+        setTxt('desc-prospection', `Carottage : ${CONFIG.coutCarottage} € | Ouverture fosse (décapage) : ${pctOuv}% de la valeur en or | Concessions ouvertes : ${nbOuvertes} / ${maxActives}${estVipCfg ? ' (👑 +2 VIP)' : ''}`);
         setTxt('desc-taxe', `Redevance minière : ${Math.round(CONFIG.taxeMiniere * 100)}%`);
 
         const selectCadence = document.getElementById('cadence');
@@ -273,7 +274,7 @@ function majAffichage(logs = null) {
 
     let prodTotaleGh = 0;
     let nbFossesOuvertes = 0;
-    const maxFosses = parseInt(CONFIG.maxConcessionsActives) || 5;
+    const maxFosses = (parseInt(CONFIG.maxConcessionsActives, 10) || 5) + (vipKpiActif ? (parseInt(CONFIG.vipBonusConcessions, 10) || 2) : 0);
     if (Array.isArray(parcelles)) {
         parcelles.forEach((sec, idx) => {
             const estOuv = !sec.enCoursRehab && (sec.estOuverte !== undefined ? sec.estOuverte : (idx === 0 || sec.id === etat.parcelleActive)) && (parseFloat(sec.reserveReelle) || 0) > 0;
@@ -319,9 +320,11 @@ function majAffichage(logs = null) {
         const cadenceVal = parseFloat(etat.cadence) || 1;
         const moralVal = parseFloat(etat.moral) || 100;
         const cadresList = Array.isArray(etat.cadres) ? etat.cadres : [];
-        let multOr = 1.0;
+        let multOr = 1.0 + (bonusPrestigePct / 100);
         if (cadresList.includes('METALLURGISTE')) multOr += 0.10;
         if (cadresList.length >= 6) multOr += (parseFloat(CONFIG.bonusTrombinoscopeCompletPct) || 0.15);
+        if (vipKpiActif) multOr += (parseFloat(CONFIG.vipBonusOrPct) || 0.10);
+        if (turboKpiActif) multOr += (parseFloat(CONFIG.vipBonusTurboPct) || 0.20);
 
         const conducteurs = parseInt(etat.conducteurs) || 0;
         const mecaniciens = parseInt(etat.mecaniciens) || 0;
@@ -988,14 +991,16 @@ function dessinerCarte() {
         } else {
             const vitForage = Math.max(0.5, parseFloat(CONFIG.vitesseForageMetresHeure) || 5);
             const hasGeo = Array.isArray(etat.cadres) && etat.cadres.includes('GEOLOGUE');
-            let dureeH = Math.max(1, Math.ceil(prof / vitForage));
+            const estVipCarte = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+            const multVipForage = estVipCarte ? Math.max(0.2, 1 - (parseFloat(CONFIG.vipBonusVitesseForagePct) || 0.20)) : 1;
+            let dureeH = Math.max(1, Math.ceil((prof / vitForage) * multVipForage));
             if (hasGeo) dureeH = Math.max(1, Math.ceil(dureeH * 0.7));
 
             div.innerHTML = `
                 <div class="ui label">VIERGE • ${prof} m</div>
                 <h4 style="margin:4px 0; color:#a8a29e;">${p.nom}</h4>
                 <div style="font-size:0.82em; color:#fbbf24; margin-bottom:2px;">🛢️ Requis : ${badgeForeuse}</div>
-                <small>Sonder : ${CONFIG.coutCarottage}€ (⏳ ~${dureeH}h)</small>
+                <small>Sonder : ${CONFIG.coutCarottage}€ (⏳ ~${dureeH}h${estVipCarte ? ' 👑' : ''})</small>
             `;
         }
 
