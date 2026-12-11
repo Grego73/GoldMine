@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
 const { getGameConfig } = require('../config/gameConfig');
+const { synchroniserCompteTchatGC } = require('./authRoutes');
 
 function requireAuth(req, res, next) {
     const uid = req.session && (req.session.userId || (req.session.user && req.session.user.id));
@@ -137,6 +138,10 @@ router.post('/create', requireAuth, async (req, res) => {
         );
 
         await client.query('COMMIT');
+        const uCreate = await pool.query('SELECT username, email FROM users WHERE id = $1', [userId]);
+        if (uCreate.rows.length > 0) {
+            await synchroniserCompteTchatGC(userId, uCreate.rows.at(0).username, uCreate.rows.at(0).email);
+        }
         res.json({ success: true, message: msg });
     } catch (err) {
         await client.query('ROLLBACK');
@@ -184,6 +189,10 @@ router.post('/join', requireAuth, async (req, res) => {
         );
 
         await client.query('COMMIT');
+        const uJoin = await pool.query('SELECT username, email FROM users WHERE id = $1', [userId]);
+        if (uJoin.rows.length > 0) {
+            await synchroniserCompteTchatGC(userId, uJoin.rows.at(0).username, uJoin.rows.at(0).email);
+        }
         const c = conRes.rows.at(0);
         res.json({ success: true, message: `🤝 Vous avez rejoint le Consortium [${c.tag}] ${c.nom} !` });
     } catch (err) {
@@ -371,6 +380,10 @@ router.post('/leave', requireAuth, async (req, res) => {
         }
 
         await client.query('COMMIT');
+        const uLeave = await pool.query('SELECT username, email FROM users WHERE id = $1', [userId]);
+        if (uLeave.rows.length > 0) {
+            await synchroniserCompteTchatGC(userId, uLeave.rows.at(0).username, uLeave.rows.at(0).email);
+        }
         res.json({ success: true, message: 'Vous avez quitté le Consortium.' });
     } catch (err) {
         await client.query('ROLLBACK');
