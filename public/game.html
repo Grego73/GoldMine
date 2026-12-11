@@ -35,17 +35,8 @@
                     👑 VIP (<span id="nav-vip-tokens">0</span> 🪙)
                 </button>
                 <span id="countdown-cloture" style="background:#1c1917; border:1px solid #292524; color:#d6d3d1; padding:4px 8px; border-radius:6px; font-size:0.78em; font-weight:600;">⏳ --h--</span>
-                <div class="gm-drop">
-                    <button type="button" onclick="basculerMenuDeroulant(event, this)" style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#e7e5e4; border-radius:6px; padding:4px 10px; font-weight:700; font-size:0.86em;">⚙️ Menu ▾</button>
-                    <div class="gm-drop-menu right">
-                        <div class="gm-drop-card">
-                            <a href="/regles.html" class="item">📖 Règles & Guide</a>
-                            <a href="#" target="_blank" id="link-tchatgc-game" class="item">💬 Tchat Joueurs</a>
-                            <a href="/admin/index.html" id="btn-admin-link" class="item" style="display:none; color:#fb923c;">🛡️ Administration</a>
-                            <a onclick="deconnexion()" class="item" style="color:#f87171;">🚪 Déconnexion</a>
-                        </div>
-                    </div>
-                </div>
+                <a href="/admin/index.html" id="btn-admin-link" style="display:none; align-items:center; gap:5px; background:#1c1917; border:1px solid #7c2d12; color:#fb923c; border-radius:6px; padding:4px 10px; font-weight:700; font-size:0.84em; text-decoration:none;">🛡️ Administration</a>
+                <button type="button" onclick="deconnexion()" style="cursor:pointer; display:inline-flex; align-items:center; gap:5px; background:#1c1917; border:1px solid #7f1d1d; color:#f87171; border-radius:6px; padding:4px 10px; font-weight:700; font-size:0.84em;">🚪 Déconnexion</button>
             </div>
         </div>
     </div>
@@ -95,6 +86,9 @@
                     </div>
                 </div>
             </div>
+
+            <button type="button" id="nav-tchat" data-tab="tchat" onclick="changerOnglet('tchat', this); if (typeof chargerModuleChat === 'function') chargerModuleChat();" style="cursor:pointer; border:none; border-radius:6px; padding:7px 15px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1;">💬 Tchat Joueurs</button>
+            <a href="/regles.html" style="display:inline-flex; align-items:center; gap:5px; border-radius:6px; padding:7px 15px; font-weight:700; font-size:0.9em; color:#d6d3d1; text-decoration:none;">📖 Règles & Guide</a>
         </nav>
     </div>
 </header>

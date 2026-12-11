@@ -157,19 +157,6 @@ async function chargerEtatJeu() {
             if (btnAdm) btnAdm.style.display = 'inline-flex';
         }
 
-        const linkTchat = document.getElementById('link-tchatgc-game');
-        if (linkTchat) {
-            linkTchat.removeAttribute('target');
-            linkTchat.href = '#';
-            linkTchat.onclick = async (ev) => {
-                ev.preventDefault();
-                document.querySelectorAll('.gm-drop.open').forEach(d => d.classList.remove('open'));
-                selectionnerPole(null, false);
-                changerOnglet('tchat', linkTchat);
-                if (typeof chargerModuleChat === 'function') await chargerModuleChat();
-            };
-        }
-
         setTxt('info-heure-cloture', `${CONFIG.heureClotureJour}h00`);
         setTxt('info-cycle-heures', CONFIG.cycleMarcheHeures);
         setTxt('desc-mineur', `Extrait ${CONFIG.prodMineurTonnes}t/j | Salaire : ${CONFIG.salaireMineurJour} €/j`);
@@ -1372,10 +1359,23 @@ function changerOnglet(nomOnglet, elMenu) {
     }
     document.querySelectorAll('.gm-drop.open').forEach(d => d.classList.remove('open'));
 
+    const btnTchat = document.getElementById('nav-tchat');
+    if (btnTchat) {
+        if (nomOnglet === 'tchat') {
+            btnTchat.style.background = 'linear-gradient(180deg, #fbbf24 0%, #d97706 100%)';
+            btnTchat.style.color = '#141210';
+            btnTchat.style.fontWeight = '800';
+        } else {
+            btnTchat.style.background = 'transparent';
+            btnTchat.style.color = '#d6d3d1';
+            btnTchat.style.fontWeight = '700';
+        }
+    }
+
     const poleAssocie = POLE_PAR_ONGLET[nomOnglet];
     if (poleAssocie) {
         selectionnerPole(poleAssocie, false);
-    } else if (nomOnglet === 'vip') {
+    } else if (nomOnglet === 'vip' || nomOnglet === 'tchat') {
         selectionnerPole(null, false);
     }
     if (nomOnglet === 'marche') {
