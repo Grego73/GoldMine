@@ -1030,61 +1030,13 @@ function dessinerCarte() {
                 <h4 style="margin:4px 0; color:#a8a29e;">${p.nom}</h4>
                 <div style="font-size:0.82em; color:#fbbf24; margin-bottom:2px;">🛢️ Requis : ${badgeForeuse}${foreusesSurTuile > 0 ? ` (${foreusesSurTuile} affectée${foreusesSurTuile > 1 ? 's' : ''})` : ''}</div>
                 <small>Sonder : ${CONFIG.coutCarottage}€ (⏳ ~${dureeH}h${estVipCarte ? ' 👑' : ''})</small>
-                <button class="ui mini yellow basic button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le matériel</button>
+                <button class="ui mini orange button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🛢️ Sonder</button>
             `;
         }
 
-        if (!p.estSondee) {
-            div.onclick = () => {
-                if (p.enAttenteNouveauFilon && p.nouveauFilonAt && Date.now() < Number(p.nouveauFilonAt)) {
-                    afficherToast(`⏳ Nouveau filon en préparation sur ${p.nom}, patientez jusqu'à la fin du compte à rebours !`, false);
-                    return;
-                }
-                if (p.enCoursForage && p.forageFinAt && Date.now() < Number(p.forageFinAt)) {
-                    afficherToast(`🛢️ Carottage déjà en cours sur ${p.nom} !`, false);
-                    return;
-                }
-                const fleetAll = [
-                    ...(Array.isArray(etat.fleetAll) ? etat.fleetAll : []),
-                    ...(Array.isArray(etat.rentalsAll) ? etat.rentalsAll : [])
-                ];
-                const capsFor = fleetAll
-                    .filter(f => (f.categorie || '').toLowerCase().includes('forag'))
-                    .map(f => {
-                        const g = (f.gabarit || 'Petit').toLowerCase();
-                        if (g.includes('g')) return Math.min(1000, (parseFloat(CONFIG.profondeurMaxForageGeant) || 60) + palierProfCard);
-                        if (g === 'moyen') return maxM;
-                        return maxP;
-                    })
-                    .sort((a, b) => a - b);
-
-                const foragesActifs = parcelles
-                    .filter((sec, sIdx) => sIdx !== i && !sec.estSondee && sec.enCoursForage && sec.forageFinAt && Date.now() < Number(sec.forageFinAt))
-                    .map(sec => parseInt(sec.profondeurMetres, 10) || 20)
-                    .sort((a, b) => b - a);
-
-                const libresFor = [...capsFor];
-                for (const profOcc of foragesActifs) {
-                    const idxF = libresFor.findIndex(cap => cap >= profOcc);
-                    if (idxF !== -1) libresFor.splice(idxF, 1);
-                }
-
-                if (!libresFor.some(cap => cap >= prof)) {
-                    afficherToast(
-                        foragesActifs.length > 0
-                            ? `⛔ Aucune ${badgeForeuse} libre : vos foreuses compatibles sont déjà mobilisées sur ${foragesActifs.length} carottage(s) en cours !`
-                            : `⛔ Impossible de sonder ${p.nom} (${prof} m) : il vous faut une ${badgeForeuse} en service dans l'onglet Matériel !`,
-                        true
-                    );
-                    return;
-                }
-                actionMine('parcelle', p.id);
-            };
-        } else {
-            div.onclick = () => {
-                ouvrirChantierSecteur(i);
-            };
-        }
+        div.onclick = () => {
+            ouvrirChantierSecteur(i);
+        };
         grid.appendChild(div);
     });
 }
@@ -2030,18 +1982,22 @@ function rendreChantierSecteur(idx) {
             const tdCheck = estVipChantier
                 ? `<td style="text-align:center;"><input type="checkbox" class="vip-assigned-chk" data-type="${e.targetType}" data-id="${e.id}" data-vmin="${vMin}" data-vmax="${vMax}" onchange="majCompteurSelectionVipSecteur()"></td>`
                 : '';
-            return `
-                <tr>
-                    ${tdCheck}
-                    <td><strong>${e.nom}</strong><br><small style="color:#a8a29e;">${e.categorie} (${e.gabarit || 'Moyen'})</small></td>
-                    <td>
+            const estForeuseRow = (e.categorie || '').toLowerCase().includes('forag');
+            const tdRegime = estForeuseRow
+                ? `<td><span class="ui orange mini label">🛢️ Sondage (m/h)</span><br><small style="color:#a8a29e;">Gabarit ${e.gabarit || 'Moyen'}</small></td>`
+                : `<td>
                         <div style="display:flex; align-items:center; gap:6px;">
                             <input type="number" id="spd-${e.targetType}-${e.id}" min="${vMin}" max="${vMax}" value="${vReg}" style="width:72px; padding:4px;">
                             <span>t/h (${pct}%)</span>
                             <button class="ui mini yellow button" onclick="reglerVitesseEngin('${e.targetType}', ${e.id}, document.getElementById('spd-${e.targetType}-${e.id}').value)">OK</button>
                         </div>
                         <small style="color:#a8a29e;">Plage : ${vMin} à ${vMax} t/h</small>
-                    </td>
+                   </td>`;
+            return `
+                <tr>
+                    ${tdCheck}
+                    <td><strong>${e.nom}</strong><br><small style="color:#a8a29e;">${e.categorie} (${e.gabarit || 'Moyen'})</small></td>
+                    ${tdRegime}
                     <td>Usure : <strong>${Math.round(e.usure_actuelle || 0)}%</strong></td>
                     <td>
                         <select onchange="affecterEnginSecteur('${e.targetType}', ${e.id}, this.value)">
@@ -2064,11 +2020,15 @@ function rendreChantierSecteur(idx) {
     if (autres.length === 0) {
         availEl.innerHTML = `<span style="color:#a8a29e; font-size:0.9em;">Aucun engin disponible au dépôt${etapeChantierFiltre !== 'TOUTES' ? ' pour l’étape ' + etapeChantierFiltre : ''} (désaffectez un engin d’un autre secteur pour le rapatrier au dépôt).</span>`;
     } else {
-        availEl.innerHTML = autres.map(e => `
-            <button class="ui mini blue button" style="margin:2px;" onclick="affecterEnginSecteur('${e.targetType}', ${e.id}, ${idx})">
-                ➕ ${e.nom} (${e.vitesse_reglee_th} t/h • Usure ${Math.round(e.usure_actuelle || 0)}%)
-            </button>
-        `).join('');
+        availEl.innerHTML = autres.map(e => {
+            const estFor = (e.categorie || '').toLowerCase().includes('forag');
+            const infoCap = estFor ? `Gabarit ${e.gabarit || 'Moyen'}` : `${e.vitesse_reglee_th} t/h`;
+            return `
+                <button class="ui mini blue button" style="margin:2px;" onclick="affecterEnginSecteur('${e.targetType}', ${e.id}, ${idx})">
+                    ➕ ${e.nom} (${infoCap} • Usure ${Math.round(e.usure_actuelle || 0)}%)
+                </button>
+            `;
+        }).join('');
     }
     appliquerEtatTiroirsChantier();
 }
