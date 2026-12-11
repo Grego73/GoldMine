@@ -489,6 +489,33 @@ async function initDB() {
             ON CONFLICT (key) DO NOTHING;
         `);
 
+        // 21. Forum Communautaire, Entraide, Bugs & Guides Officiels
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS forum_topics (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                author_name VARCHAR(50) NOT NULL,
+                author_role VARCHAR(20) DEFAULT 'player',
+                categorie VARCHAR(30) NOT NULL DEFAULT 'AIDE',
+                titre VARCHAR(150) NOT NULL,
+                contenu TEXT NOT NULL,
+                statut VARCHAR(20) DEFAULT 'OUVERT',
+                is_pinned BOOLEAN DEFAULT FALSE,
+                replies_count INTEGER DEFAULT 0,
+                last_reply_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS forum_posts (
+                id SERIAL PRIMARY KEY,
+                topic_id INTEGER REFERENCES forum_topics(id) ON DELETE CASCADE,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                author_name VARCHAR(50) NOT NULL,
+                author_role VARCHAR(20) DEFAULT 'player',
+                contenu TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        `);
 
         await client.query('COMMIT');
         console.log('✅ Structure PostgreSQL propre initialisée avec succès.');

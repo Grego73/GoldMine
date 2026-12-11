@@ -91,6 +91,7 @@
                     <div id="subnav-monde" class="gm-drop-card pole-subnav">
                         <a class="item" id="nav-consortium" data-tab="consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
                         <a class="item" data-tab="classement" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement & Panthéon</a>
+                        <a class="item" id="nav-forum" data-tab="forum" onclick="changerOnglet('forum', this); chargerModuleForum();">🏛️ Forum & Entraide</a>
                     </div>
                 </div>
             </div>
@@ -742,6 +743,11 @@
         </div>
     </div>
 
+    <!-- ONGLET FORUM COMMUNAUTAIRE & SUPPORT -->
+    <div id="tab-forum" class="tab-section" style="display:none;">
+        <div id="forum-main-container"></div>
+    </div>
+
     <!-- ONGLET CLASSEMENT, SAISON MONDIALE & PANTHÉON -->
     <div id="tab-classement" class="tab-section" style="display:none;">
         <div class="ui segment mine-card" style="border-left: 4px solid #38bdf8;">
@@ -787,5 +793,6 @@
 <script src="/js/consortium.js"></script>
 <script src="/js/research.js"></script>
 <script src="/js/vip.js"></script>
+<script src="/js/forum.js"></script>
 </body>
 </html>

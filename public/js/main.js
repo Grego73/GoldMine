@@ -614,8 +614,10 @@ const POLE_PAR_ONGLET = {
     clients: 'finance',
     banque: 'finance',
     consortium: 'monde',
-    classement: 'monde'
+    classement: 'monde',
+    forum: 'monde'
 };
+
 
 function basculerMenuDeroulant(ev, btn) {
     if (ev) ev.stopPropagation();
@@ -672,6 +674,7 @@ function allerVersMissionTutoriel(ongletCible) {
     if (ongletCible === 'banque' && typeof chargerModuleBanque === 'function') chargerModuleBanque();
     if (ongletCible === 'consortium' && typeof chargerModuleConsortium === 'function') chargerModuleConsortium();
     if (ongletCible === 'classement' && typeof chargerClassement === 'function') chargerClassement();
+    if (ongletCible === 'forum' && typeof chargerModuleForum === 'function') chargerModuleForum();
 }
 
 function afficherTutoriel() {
