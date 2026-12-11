@@ -1790,7 +1790,13 @@ function rendreChantierSecteur(idx) {
 
         const foreusesSec = st.affectes.filter(e => (e.categorie || '').toLowerCase().includes('forag'));
         const foreusesCompat = foreusesSec.filter(f => {
-            const g = (f.gabarit || 'Petit').toLowerCase();
+            let g = (f.gabarit || '').toLowerCase();
+            if (!g) {
+                const nomL = (f.nom || '').toLowerCase();
+                if (nomL.includes('60m') || nomL.includes('géant') || nomL.includes('geant')) g = 'géant';
+                else if (nomL.includes('40m') || nomL.includes('moyen') || nomL.includes('hydraulique')) g = 'moyen';
+                else g = 'petit';
+            }
             const cap = g.includes('g') ? maxG : (g === 'moyen' ? maxM : maxP);
             return cap >= prof;
         });
@@ -2058,9 +2064,11 @@ function rendreChantierSecteur(idx) {
             const tdCheck = estVipChantier
                 ? `<td style="text-align:center;"><input type="checkbox" class="vip-assigned-chk" data-type="${e.targetType}" data-id="${e.id}" data-vmin="${vMin}" data-vmax="${vMax}" onchange="majCompteurSelectionVipSecteur()"></td>`
                 : '';
+            const gabAffiche = e.gabarit || ((e.nom || '').toLowerCase().includes('60m') ? 'Géant' : (e.nom || '').toLowerCase().includes('40m') ? 'Moyen' : 'Petit');
+            const badgeLoc = e.targetType === 'RENTAL' ? ' <span class="ui blue mini label">Loué</span>' : '';
             const estForeuseRow = (e.categorie || '').toLowerCase().includes('forag');
             const tdRegime = estForeuseRow
-                ? `<td><span class="ui orange mini label">🛢️ Sondage (m/h)</span><br><small style="color:#a8a29e;">Gabarit ${e.gabarit || 'Moyen'}</small></td>`
+                ? `<td><span class="ui orange mini label">🛢️ Sondage (m/h)</span>${badgeLoc}<br><small style="color:#a8a29e;">Gabarit ${gabAffiche}</small></td>`
                 : `<td>
                         <div style="display:flex; align-items:center; gap:6px;">
                             <input type="number" id="spd-${e.targetType}-${e.id}" min="${vMin}" max="${vMax}" value="${vReg}" style="width:72px; padding:4px;">

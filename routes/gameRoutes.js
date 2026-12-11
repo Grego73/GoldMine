@@ -389,17 +389,23 @@ router.post('/action', requireAuth, async (req, res) => {
                 const maxGeant = Math.min(1000, (parseFloat(cfg.profondeurMaxForageGeant) || 60) + palierProf);
 
                 const foreusesSecRes = await client.query(
-                    `SELECT gabarit, COALESCE(vitesse_reglee_th, vitesse_max_th, 1) AS vit, COALESCE(vitesse_max_th, 1) AS vmax
+                    `SELECT nom, gabarit, COALESCE(vitesse_reglee_th, vitesse_max_th, 1) AS vit, COALESCE(vitesse_max_th, 1) AS vmax
                      FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index = $2 AND LOWER(categorie) LIKE '%forage%'
                      UNION ALL
-                     SELECT c.gabarit, COALESCE(r.vitesse_reglee_th, r.vitesse_max_th, 1) AS vit, COALESCE(r.vitesse_max_th, 1) AS vmax
-                     FROM active_rentals r JOIN equipment_catalog c ON c.id = r.catalog_id
+                     SELECT r.nom, c.gabarit, COALESCE(r.vitesse_reglee_th, r.vitesse_max_th, 1) AS vit, COALESCE(r.vitesse_max_th, 1) AS vmax
+                     FROM active_rentals r LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
                      WHERE r.renter_id = $1 AND r.statut = 'EN_COURS' AND r.parcelle_index = $2 AND LOWER(r.categorie) LIKE '%forage%'`,
                     [userId, id]
                 );
 
                 const foreusesCompatibles = foreusesSecRes.rows.filter(f => {
-                    const g = (f.gabarit || 'Petit').toLowerCase();
+                    let g = (f.gabarit || '').toLowerCase();
+                    if (!g) {
+                        const nomL = (f.nom || '').toLowerCase();
+                        if (nomL.includes('60m') || nomL.includes('géant') || nomL.includes('geant')) g = 'géant';
+                        else if (nomL.includes('40m') || nomL.includes('moyen') || nomL.includes('hydraulique')) g = 'moyen';
+                        else g = 'petit';
+                    }
                     const cap = g.includes('g') ? maxGeant : (g === 'moyen' ? maxMoyen : maxPetit);
                     return cap >= profondeur;
                 });
