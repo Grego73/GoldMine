@@ -8,57 +8,87 @@
 </head>
 <body>
 
-<header style="background:#141210; border-bottom:2px solid #d97706; box-shadow:0 4px 20px rgba(0,0,0,0.75); position:sticky; top:0; z-index:100;">
-    <!-- Bandeau supérieur utilitaire (1 ligne propre gauche / droite) -->
-    <div style="background:#0c0a09; border-bottom:1px solid #292524; padding:5px 0;">
-        <div class="ui container" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-            <div style="display:flex; align-items:center; gap:10px;">
-                <span style="font-weight:900; color:#fbbf24; font-size:1.08em; letter-spacing:0.6px;">⛏️ GOLD MINE</span>
-                <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#a8a29e; padding:2px 9px; border-radius:999px; font-size:0.75em; font-weight:700;" title="Ouvrir l'Espace VIP">
-                    Statut Standard
-                </span>
-            </div>
-
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800; padding:4px 10px;" onclick="changerOnglet('vip', this); chargerModuleVip();">
-                    👑 VIP (<span id="nav-vip-tokens">0</span> 🪙)
-                </button>
-                <span id="countdown-cloture" style="background:#1c1917; border:1px solid #292524; color:#d6d3d1; padding:3px 8px; border-radius:5px; font-size:0.78em; font-weight:600;">⏳ --h--</span>
-                <a href="/regles.html" style="color:#a8a29e; font-size:0.84em; padding:2px 6px;">📖 Règles</a>
-                <a href="#" target="_blank" id="link-tchatgc-game" style="color:#a8a29e; font-size:0.84em; padding:2px 6px;">💬 Tchat</a>
-                <a href="/admin/index.html" id="btn-admin-link" class="ui orange mini button" style="display:none; margin:0; padding:4px 8px;">🛡️ Admin</a>
-                <a onclick="deconnexion()" style="cursor:pointer; color:#f87171; font-size:0.84em; padding:2px 6px;">🚪 Quitter</a>
-            </div>
+<header style="background:rgba(20, 18, 16, 0.96); backdrop-filter:blur(8px); border-bottom:2px solid #d97706; box-shadow:0 4px 20px rgba(0,0,0,0.8); position:sticky; top:0; z-index:200;">
+    <style>
+        .gm-drop { position:relative; display:inline-block; }
+        .gm-drop-menu { display:none; position:absolute; top:100%; left:0; padding-top:6px; min-width:215px; z-index:300; }
+        .gm-drop-menu.right { left:auto; right:0; min-width:175px; }
+        .gm-drop-card { background:#1c1917; border:1px solid #d97706; border-radius:8px; padding:6px; box-shadow:0 12px 28px rgba(0,0,0,0.9); display:flex; flex-direction:column; gap:3px; }
+        .gm-drop:hover .gm-drop-menu, .gm-drop.open .gm-drop-menu { display:block; }
+        .gm-drop-card .item { display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:6px; color:#d6d3d1; font-size:0.9em; font-weight:600; cursor:pointer; text-decoration:none; white-space:nowrap; }
+        .gm-drop-card .item:hover { background:#292524; color:#fbbf24; }
+        .gm-drop-card .item.active { background:rgba(251,191,36,0.14); color:#fbbf24; font-weight:800; }
+    </style>
+    <div class="ui container" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding-top:8px; padding-bottom:8px;">
+        <!-- Gauche : Logo + Statut VIP -->
+        <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-weight:900; color:#fbbf24; font-size:1.12em; letter-spacing:0.5px;">⛏️ GOLD MINE</span>
+            <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#a8a29e; padding:2px 9px; border-radius:999px; font-size:0.75em; font-weight:700;" title="Ouvrir l'Espace VIP">
+                Statut Standard
+            </span>
         </div>
-    </div>
 
-    <!-- Barre de navigation centrale : 4 Pôles + Sous-menus alignés -->
-    <div class="ui container" style="padding-top:8px; padding-bottom:8px; display:flex; flex-direction:column; align-items:center; gap:7px;">
-        <nav style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; background:#1c1917; padding:4px; border-radius:8px; border:1px solid #292524;">
-            <button id="pole-btn-mine" onclick="selectionnerPole('mine')" style="cursor:pointer; border:none; border-radius:6px; padding:7px 16px; font-weight:800; font-size:0.9em; background:linear-gradient(180deg, #fbbf24 0%, #d97706 100%); color:#141210; transition:all 0.15s;">⛏️ Ma Mine</button>
-            <button id="pole-btn-exploitation" onclick="selectionnerPole('exploitation')" style="cursor:pointer; border:none; border-radius:6px; padding:7px 16px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1; transition:all 0.15s;">🏗️ Exploitation</button>
-            <button id="pole-btn-finance" onclick="selectionnerPole('finance')" style="cursor:pointer; border:none; border-radius:6px; padding:7px 16px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1; transition:all 0.15s;">💰 Finance & Or</button>
-            <button id="pole-btn-monde" onclick="selectionnerPole('monde')" style="cursor:pointer; border:none; border-radius:6px; padding:7px 16px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1; transition:all 0.15s;">🌍 Réseau & Monde</button>
+        <!-- Centre : 4 Menus déroulants compacts -->
+        <nav style="display:flex; align-items:center; gap:4px; background:#1c1917; padding:4px; border-radius:8px; border:1px solid #292524;">
+            <div class="gm-drop" onclick="this.classList.toggle('open')">
+                <button id="pole-btn-mine" style="cursor:pointer; border:none; border-radius:6px; padding:7px 13px; font-weight:800; font-size:0.88em; background:linear-gradient(180deg, #fbbf24 0%, #d97706 100%); color:#141210;">⛏️ Ma Mine ▾</button>
+                <div class="gm-drop-menu">
+                    <div id="subnav-mine" class="gm-drop-card pole-subnav">
+                        <a class="item active" data-tab="mine" onclick="changerOnglet('mine', this)">🏭 Fosse & Équipe</a>
+                        <a class="item" id="nav-rh" data-tab="rh" onclick="changerOnglet('rh', this); chargerModuleRH();">👔 RH & Direction</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="gm-drop" onclick="this.classList.toggle('open')">
+                <button id="pole-btn-exploitation" style="cursor:pointer; border:none; border-radius:6px; padding:7px 13px; font-weight:700; font-size:0.88em; background:transparent; color:#d6d3d1;">🏗️ Exploitation ▾</button>
+                <div class="gm-drop-menu">
+                    <div id="subnav-exploitation" class="gm-drop-card pole-subnav">
+                        <a class="item" data-tab="prospection" onclick="changerOnglet('prospection', this)">🗺️ Prospection & Chantiers</a>
+                        <a class="item" id="nav-materiel" data-tab="materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel & Flotte</a>
+                        <a class="item" id="nav-research" data-tab="research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 Laboratoire R&D</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="gm-drop" onclick="this.classList.toggle('open')">
+                <button id="pole-btn-finance" style="cursor:pointer; border:none; border-radius:6px; padding:7px 13px; font-weight:700; font-size:0.88em; background:transparent; color:#d6d3d1;">💰 Finance & Or ▾</button>
+                <div class="gm-drop-menu">
+                    <div id="subnav-finance" class="gm-drop-card pole-subnav">
+                        <a class="item" data-tab="marche" onclick="changerOnglet('marche', this)">📈 Bourse & Cours</a>
+                        <a class="item" data-tab="clients" onclick="changerOnglet('clients', this)">🤝 Acheteurs & Ventes</a>
+                        <a class="item" id="nav-banque" data-tab="banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques & Épargne</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="gm-drop" onclick="this.classList.toggle('open')">
+                <button id="pole-btn-monde" style="cursor:pointer; border:none; border-radius:6px; padding:7px 13px; font-weight:700; font-size:0.88em; background:transparent; color:#d6d3d1;">🌍 Réseau & Monde ▾</button>
+                <div class="gm-drop-menu">
+                    <div id="subnav-monde" class="gm-drop-card pole-subnav">
+                        <a class="item" id="nav-consortium" data-tab="consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
+                        <a class="item" data-tab="classement" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement & Panthéon</a>
+                    </div>
+                </div>
+            </div>
         </nav>
 
-        <div id="sub-nav-container" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px;">
-            <div id="subnav-mine" class="pole-subnav" style="display:flex; gap:6px; flex-wrap:wrap;">
-                <a class="item active" data-tab="mine" onclick="changerOnglet('mine', this)" style="cursor:pointer; padding:5px 12px; border-radius:6px; background:#292524; color:#fbbf24; border-bottom:2px solid #fbbf24; font-weight:800; text-decoration:none;">🏭 Fosse & Équipe</a>
-                <a class="item" id="nav-rh" data-tab="rh" onclick="changerOnglet('rh', this); chargerModuleRH();" style="cursor:pointer; padding:5px 12px; border-radius:6px; color:#a8a29e; border-bottom:2px solid transparent; font-weight:600; text-decoration:none;">👔 RH & Direction</a>
-            </div>
-            <div id="subnav-exploitation" class="pole-subnav" style="display:none; gap:6px; flex-wrap:wrap;">
-                <a class="item" data-tab="prospection" onclick="changerOnglet('prospection', this)" style="cursor:pointer; padding:5px 12px; border-radius:6px; color:#a8a29e; border-bottom:2px solid transparent; font-weight:600; text-decoration:none;">🗺️ Prospection & Chantiers</a>
-                <a class="item" id="nav-materiel" data-tab="materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();" style="cursor:pointer; padding:5px 12px; border-radius:6px; color:#a8a29e; border-bottom:2px solid transparent; font-weight:600; text-decoration:none;">🚜 Matériel & Flotte</a>
-                <a class="item" id="nav-research" data-tab="research" onclick="changerOnglet('research', this); chargerModuleResearch();" style="cursor:pointer; padding:5px 12px; border-radius:6px; color:#a8a29e; border-bottom:2px solid transparent; font-weight:600; text-decoration:none;">🔬 Laboratoire R&D</a>
-            </div>
-            <div id="subnav-finance" class="pole-subnav" style="display:none; gap:6px; flex-wrap:wrap;">
-                <a class="item" data-tab="marche" onclick="changerOnglet('marche', this)" style="cursor:pointer; padding:5px 12px; border-radius:6px; color:#a8a29e; border-bottom:2px solid transparent; font-weight:600; text-decoration:none;">📈 Bourse & Cours</a>
-                <a class="item" data-tab="clients" onclick="changerOnglet('clients', this)" style="cursor:pointer; padding:5px 12px; border-radius:6px; color:#a8a29e; border-bottom:2px solid transparent; font-weight:600; text-decoration:none;">🤝 Acheteurs & Ventes</a>
-                <a class="item" id="nav-banque" data-tab="banque" onclick="changerOnglet('banque', this); chargerModuleBanque();" style="cursor:pointer; padding:5px 12px; border-radius:6px; color:#a8a29e; border-bottom:2px solid transparent; font-weight:600; text-decoration:none;">🏦 Banques & Épargne</a>
-            </div>
-            <div id="subnav-monde" class="pole-subnav" style="display:none; gap:6px; flex-wrap:wrap;">
-                <a class="item" id="nav-consortium" data-tab="consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();" style="cursor:pointer; padding:5px 12px; border-radius:6px; color:#a8a29e; border-bottom:2px solid transparent; font-weight:600; text-decoration:none;">🤝 Consortium</a>
-                <a class="item" data-tab="classement" onclick="changerOnglet('classement', this); chargerClassement();" style="cursor:pointer; padding:5px 12px; border-radius:6px; color:#a8a29e; border-bottom:2px solid transparent; font-weight:600; text-decoration:none;">🏆 Classement & Panthéon</a>
+        <!-- Droite : VIP + Chrono + Menu Système -->
+        <div style="display:flex; align-items:center; gap:6px;">
+            <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800; padding:6px 10px;" onclick="changerOnglet('vip', this); chargerModuleVip();">
+                👑 VIP (<span id="nav-vip-tokens">0</span> 🪙)
+            </button>
+            <span id="countdown-cloture" style="background:#1c1917; border:1px solid #292524; color:#d6d3d1; padding:5px 8px; border-radius:6px; font-size:0.78em; font-weight:600;">⏳ --h--</span>
+            <div class="gm-drop" onclick="this.classList.toggle('open')">
+                <button style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#e7e5e4; border-radius:6px; padding:5px 10px; font-weight:700; font-size:0.88em;">⚙️ ▾</button>
+                <div class="gm-drop-menu right">
+                    <div class="gm-drop-card">
+                        <a href="/regles.html" class="item">📖 Règles & Guide</a>
+                        <a href="#" target="_blank" id="link-tchatgc-game" class="item">💬 Tchat Joueurs</a>
+                        <a href="/admin/index.html" id="btn-admin-link" class="item" style="display:none; color:#fb923c;">🛡️ Administration</a>
+                        <a onclick="deconnexion()" class="item" style="color:#f87171;">🚪 Déconnexion</a>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

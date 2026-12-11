@@ -596,7 +596,7 @@ const POLE_PAR_ONGLET = {
     classement: 'monde'
 };
 
-function selectionnerPole(poleKey, ouvrirPremier = true) {
+function selectionnerPole(poleKey, ouvrirPremier = false) {
     ['mine', 'exploitation', 'finance', 'monde'].forEach(k => {
         const btn = document.getElementById(`pole-btn-${k}`);
         if (btn) {
@@ -610,12 +610,7 @@ function selectionnerPole(poleKey, ouvrirPremier = true) {
                 btn.style.fontWeight = '700';
             }
         }
-        const sub = document.getElementById(`subnav-${k}`);
-        if (sub) sub.style.display = (k === poleKey) ? 'flex' : 'none';
     });
-
-    const subContainer = document.getElementById('sub-nav-container');
-    if (subContainer) subContainer.style.display = poleKey ? 'flex' : 'none';
 
     if (ouvrirPremier && poleKey) {
         const premierLien = document.querySelector(`#subnav-${poleKey} .item`);
@@ -1347,11 +1342,11 @@ function changerOnglet(nomOnglet, elMenu) {
     });
     if (elMenu && elMenu.classList.contains('item')) {
         elMenu.classList.add('active');
-        elMenu.style.background = '#292524';
+        elMenu.style.background = 'rgba(251,191,36,0.14)';
         elMenu.style.color = '#fbbf24';
-        elMenu.style.borderBottom = '2px solid #fbbf24';
         elMenu.style.fontWeight = '800';
     }
+    document.querySelectorAll('.gm-drop.open').forEach(d => d.classList.remove('open'));
 
     const poleAssocie = POLE_PAR_ONGLET[nomOnglet];
     if (poleAssocie) {
