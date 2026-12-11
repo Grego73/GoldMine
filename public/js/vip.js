@@ -253,19 +253,33 @@ async function acheterArticleVip(itemId) {
     }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams(window.location.search);
     const payStatus = params.get('vip_payment');
+    const sessionId = params.get('session_id');
     if (payStatus === 'success') {
-        setTimeout(() => {
-            afficherToast('👑 Paiement Stripe confirmé ! Vos Jetons VIP ont été crédités.', false);
-            const navVip = document.getElementById('nav-vip');
-            if (navVip) {
-                changerOnglet('vip', navVip);
-                chargerModuleVip();
-            }
-        }, 600);
         window.history.replaceState({}, document.title, '/game.html');
+        if (sessionId) {
+            try {
+                const res = await fetch('/api/vip/verify-session', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sessionId })
+                });
+                const data = await res.json();
+                afficherToast(data.message || data.error || '👑 Paiement Stripe confirmé !', !data.success);
+            } catch (e) {
+                afficherToast('👑 Paiement Stripe confirmé !', false);
+            }
+        } else {
+            afficherToast('👑 Paiement Stripe confirmé ! Vos Jetons VIP ont été crédités.', false);
+        }
+        if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+        const navVip = document.getElementById('nav-vip');
+        if (navVip) {
+            changerOnglet('vip', navVip);
+            await chargerModuleVip();
+        }
     } else if (payStatus === 'cancel') {
         setTimeout(() => afficherToast('Paiement Stripe annulé.', true), 600);
         window.history.replaceState({}, document.title, '/game.html');

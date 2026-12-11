@@ -150,7 +150,7 @@ router.post('/create-checkout', requireAuth, async (req, res) => {
                 jetons: String(pack.jetons),
                 euros: String(pack.euros)
             },
-            success_url: `${baseUrl}/game.html?vip_payment=success`,
+            success_url: `${baseUrl}/game.html?vip_payment=success&session_id={CHECKOUT_SESSION_ID}`,
             cancel_url: `${baseUrl}/game.html?vip_payment=cancel`
         });
 
@@ -158,6 +158,77 @@ router.post('/create-checkout', requireAuth, async (req, res) => {
     } catch (err) {
         console.error('Erreur Stripe create-checkout :', err);
         res.status(500).json({ error: 'Impossible d’initialiser le paiement Stripe : ' + err.message });
+    }
+});
+
+async function crediterSessionStripe(session) {
+    if (!session || session.payment_status !== 'paid') return { credited: false };
+    const userId = parseInt(session.metadata?.userId, 10);
+    const jetons = parseInt(session.metadata?.jetons, 10) || 0;
+    const euros = parseFloat(session.metadata?.euros) || 0;
+
+    if (userId <= 0 || jetons <= 0) return { credited: false };
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const insTx = await client.query(
+            `INSERT INTO vip_transactions (user_id, type_tx, stripe_session_id, montant_euros, jetons_delta, details)
+             VALUES ($1, 'STRIPE', $2, $3, $4, $5)
+             ON CONFLICT (stripe_session_id) DO NOTHING
+             RETURNING id`,
+            [userId, session.id, euros, jetons, `💳 Achat Stripe (${euros.toFixed(2)} €) : +${jetons} Jetons VIP`]
+        );
+
+        let newlyCredited = false;
+        if (insTx.rows.length > 0) {
+            newlyCredited = true;
+            await client.query(
+                'UPDATE mines SET vip_tokens = COALESCE(vip_tokens, 0) + $1 WHERE user_id = $2',
+                [jetons, userId]
+            );
+            const uRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+            if (uRes.rows.length > 0) {
+                await client.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'VIP', $3)`,
+                    [userId, uRes.rows.at(0).username, `👑 Boutique Stripe : +${jetons} Jetons VIP crédités (${euros.toFixed(2)} €) !`]
+                );
+            }
+        }
+        await client.query('COMMIT');
+        return { credited: true, newlyCredited, jetons };
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
+router.post('/verify-session', requireAuth, async (req, res) => {
+    const stripe = getStripeClient();
+    const { sessionId } = req.body;
+    if (!stripe || !sessionId) {
+        return res.status(400).json({ error: 'Session Stripe invalide.' });
+    }
+    try {
+        const session = await stripe.checkout.sessions.retrieve(sessionId);
+        if (String(session.metadata?.userId) !== String(req.session.userId)) {
+            return res.status(403).json({ error: 'Cette session ne correspond pas à votre compte.' });
+        }
+        const result = await crediterSessionStripe(session);
+        if (!result.credited) {
+            return res.status(400).json({ error: 'Paiement non encore validé par Stripe.' });
+        }
+        res.json({
+            success: true,
+            message: result.newlyCredited
+                ? `👑 Paiement confirmé : +${result.jetons} Jetons VIP crédités sur votre compte !`
+                : `👑 Vos ${result.jetons} Jetons VIP ont déjà été crédités !`
+        });
+    } catch (err) {
+        console.error('Erreur /api/vip/verify-session :', err);
+        res.status(500).json({ error: 'Erreur vérification paiement Stripe : ' + err.message });
     }
 });
 
@@ -179,44 +250,11 @@ async function stripeWebhookHandler(req, res) {
     }
 
     if (event.type === 'checkout.session.completed') {
-        const session = event.data.object;
-        const userId = parseInt(session.metadata?.userId, 10);
-        const jetons = parseInt(session.metadata?.jetons, 10) || 0;
-        const euros = parseFloat(session.metadata?.euros) || 0;
-
-        if (userId > 0 && jetons > 0) {
-            const client = await pool.connect();
-            try {
-                await client.query('BEGIN');
-                const insTx = await client.query(
-                    `INSERT INTO vip_transactions (user_id, type_tx, stripe_session_id, montant_euros, jetons_delta, details)
-                     VALUES ($1, 'STRIPE', $2, $3, $4, $5)
-                     ON CONFLICT (stripe_session_id) DO NOTHING
-                     RETURNING id`,
-                    [userId, session.id, euros, jetons, `💳 Achat Stripe (${euros.toFixed(2)} €) : +${jetons} Jetons VIP`]
-                );
-
-                if (insTx.rows.length > 0) {
-                    await client.query(
-                        'UPDATE mines SET vip_tokens = COALESCE(vip_tokens, 0) + $1 WHERE user_id = $2',
-                        [jetons, userId]
-                    );
-                    const uRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
-                    if (uRes.rows.length > 0) {
-                        await client.query(
-                            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'VIP', $3)`,
-                            [userId, uRes.rows.at(0).username, `👑 Boutique Stripe : +${jetons} Jetons VIP crédités (${euros.toFixed(2)} €) !`]
-                        );
-                    }
-                }
-                await client.query('COMMIT');
-            } catch (err) {
-                await client.query('ROLLBACK');
-                console.error('Erreur crédit webhook Stripe :', err);
-                return res.status(500).send('Erreur traitement base de données');
-            } finally {
-                client.release();
-            }
+        try {
+            await crediterSessionStripe(event.data.object);
+        } catch (err) {
+            console.error('Erreur crédit webhook Stripe :', err);
+            return res.status(500).send('Erreur traitement base de données');
         }
     }
 
