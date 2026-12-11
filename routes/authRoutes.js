@@ -70,6 +70,42 @@ router.post('/register', async (req, res) => {
     }
 });
 
+async function synchroniserCompteTchatGC(userId, username, email = null) {
+    const tchatUrl = (process.env.TCHATGC_URL || 'https://onrender.com').replace(/\/$/, '');
+    const ssoSecret = process.env.TCHATGC_SSO_SECRET || '';
+    if (!ssoSecret) return `${tchatUrl}/?pseudo=${encodeURIComponent(username)}`;
+
+    try {
+        const consRes = await pool.query(
+            `SELECT c.nom, c.tag FROM consortium_members cm JOIN consortiums c ON c.id = cm.consortium_id WHERE cm.user_id = $1`,
+            [userId]
+        ).catch(() => ({ rows: [] }));
+        const alliance = consRes.rows.at(0) ? `[${consRes.rows.at(0).tag}] ${consRes.rows.at(0).nom}` : null;
+
+        const resp = await fetch(`${tchatUrl}/api/sso/goldmine`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-sso-secret': ssoSecret
+            },
+            body: JSON.stringify({
+                externalId: `gm_${userId}`,
+                username,
+                email,
+                alliance
+            })
+        });
+        if (resp.ok) {
+            const data = await resp.json();
+            if (data.ssoUrl) return data.ssoUrl;
+            if (data.token) return `${tchatUrl}/?sso_token=${encodeURIComponent(data.token)}`;
+        }
+    } catch (e) {
+        console.error('Sync TchatGC ignorée :', e.message);
+    }
+    return `${tchatUrl}/?pseudo=${encodeURIComponent(username)}`;
+}
+
 // 1 BIS. VALIDATION DU CODE REÇU PAR E-MAIL
 router.post('/verify-email', async (req, res) => {
     const { email, code } = req.body;
@@ -86,6 +122,7 @@ router.post('/verify-email', async (req, res) => {
         req.session.user = user;
         req.session.userId = user.id;
         await logJoueur(user.id, user.username, 'AUTH', 'Compte validé par e-mail (Inscription terminée)');
+        await synchroniserCompteTchatGC(user.id, user.username, cleanEmail);
 
         res.json({ success: true, user });
     } catch (err) {
@@ -195,9 +232,24 @@ router.get('/me', (req, res) => {
     res.json({ loggedIn: false });
 });
 
+router.get('/tchat-sso', async (req, res) => {
+    const uid = req.session?.userId || req.session?.user?.id;
+    if (!uid) return res.status(401).json({ error: 'Non connecté' });
+    try {
+        const uRes = await pool.query('SELECT id, username, email FROM users WHERE id = $1', [uid]);
+        const u = uRes.rows.at(0);
+        if (!u) return res.status(404).json({ error: 'Utilisateur introuvable' });
+        const url = await synchroniserCompteTchatGC(u.id, u.username, u.email);
+        res.json({ success: true, url });
+    } catch (err) {
+        res.status(500).json({ error: 'Erreur génération lien TchatGC' });
+    }
+});
+
 router.post('/logout', (req, res) => {
     req.session.destroy();
     res.json({ success: true });
 });
 
 module.exports = router;
+module.exports.synchroniserCompteTchatGC = synchroniserCompteTchatGC;
