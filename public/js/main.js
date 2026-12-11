@@ -1001,8 +1001,9 @@ function dessinerCarte() {
             const estVipForage = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
             const badgeVipForage = estVipForage ? ` • 👑 +${Math.round((parseFloat(CONFIG.vipBonusVitesseForagePct) || 0.20) * 100)}%` : '';
 
+            const nbForSec = Math.max(1, parseInt(p.forageNbForeuses, 10) || 1);
             div.innerHTML = `
-                <div class="ui orange label">🛢️ FORAGE • ${prof} m${badgeVipForage}</div>
+                <div class="ui orange label">🛢️ FORAGE (${nbForSec} foreuse${nbForSec > 1 ? 's' : ''}) • ${prof} m${badgeVipForage}</div>
                 <h4 style="margin:4px 0; color:#fbbf24;">${p.nom}</h4>
                 <div style="font-size:0.82em; color:#fb923c; font-weight:700;">Carottage restant (${pctRest}%)</div>
                 <div style="background:#292524; height:6px; border-radius:3px; margin:5px 0; overflow:hidden;">
@@ -1017,13 +1018,17 @@ function dessinerCarte() {
             const hasGeo = Array.isArray(etat.cadres) && etat.cadres.includes('GEOLOGUE');
             const estVipCarte = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
             const multVipForage = estVipCarte ? Math.max(0.2, 1 - (parseFloat(CONFIG.vipBonusVitesseForagePct) || 0.20)) : 1;
-            let dureeH = Math.max(1, Math.ceil((prof / vitForage) * multVipForage));
-            if (hasGeo) dureeH = Math.max(1, Math.ceil(dureeH * 0.7));
+            const foreusesSurTuile = [
+                ...(Array.isArray(etat.fleet) ? etat.fleet : []),
+                ...(Array.isArray(etat.rentals) ? etat.rentals : [])
+            ].filter(e => parseInt(e.parcelle_index, 10) === i && (e.categorie || '').toLowerCase().includes('forag')).length;
+            const diviseurFor = Math.max(1, foreusesSurTuile);
+            let dureeH = Math.max(1, +(((prof / vitForage) * multVipForage * (hasGeo ? 0.7 : 1)) / diviseurFor).toFixed(1));
 
             div.innerHTML = `
                 <div class="ui label">VIERGE • ${prof} m</div>
                 <h4 style="margin:4px 0; color:#a8a29e;">${p.nom}</h4>
-                <div style="font-size:0.82em; color:#fbbf24; margin-bottom:2px;">🛢️ Requis : ${badgeForeuse}</div>
+                <div style="font-size:0.82em; color:#fbbf24; margin-bottom:2px;">🛢️ Requis : ${badgeForeuse}${foreusesSurTuile > 0 ? ` (${foreusesSurTuile} affectée${foreusesSurTuile > 1 ? 's' : ''})` : ''}</div>
                 <small>Sonder : ${CONFIG.coutCarottage}€ (⏳ ~${dureeH}h${estVipCarte ? ' 👑' : ''})</small>
                 <button class="ui mini yellow basic button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le matériel</button>
             `;

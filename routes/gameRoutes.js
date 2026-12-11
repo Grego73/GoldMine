@@ -388,35 +388,24 @@ router.post('/action', requireAuth, async (req, res) => {
                 const maxMoyen = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palierProf;
                 const maxGeant = Math.min(1000, (parseFloat(cfg.profondeurMaxForageGeant) || 60) + palierProf);
 
-                const foreusesRes = await client.query(
-                    `SELECT gabarit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND LOWER(categorie) LIKE '%forage%'
+                const foreusesSecRes = await client.query(
+                    `SELECT gabarit, COALESCE(vitesse_reglee_th, vitesse_max_th, 1) AS vit, COALESCE(vitesse_max_th, 1) AS vmax
+                     FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index = $2 AND LOWER(categorie) LIKE '%forage%'
                      UNION ALL
-                     SELECT c.gabarit FROM active_rentals r JOIN equipment_catalog c ON c.id = r.catalog_id WHERE r.renter_id = $1 AND r.statut = 'EN_COURS' AND LOWER(r.categorie) LIKE '%forage%'`,
-                    [userId]
+                     SELECT c.gabarit, COALESCE(r.vitesse_reglee_th, r.vitesse_max_th, 1) AS vit, COALESCE(r.vitesse_max_th, 1) AS vmax
+                     FROM active_rentals r JOIN equipment_catalog c ON c.id = r.catalog_id
+                     WHERE r.renter_id = $1 AND r.statut = 'EN_COURS' AND r.parcelle_index = $2 AND LOWER(r.categorie) LIKE '%forage%'`,
+                    [userId, id]
                 );
 
-                // Trier les foreuses de la plus petite capacité à la plus grande
-                const capsForeuses = foreusesRes.rows.map(f => {
+                const foreusesCompatibles = foreusesSecRes.rows.filter(f => {
                     const g = (f.gabarit || 'Petit').toLowerCase();
-                    if (g.includes('g')) return maxGeant;
-                    if (g === 'moyen') return maxMoyen;
-                    return maxPetit;
-                }).sort((a, b) => a - b);
+                    const cap = g.includes('g') ? maxGeant : (g === 'moyen' ? maxMoyen : maxPetit);
+                    return cap >= profondeur;
+                });
 
-                // Retirer 1 foreuse capable pour chaque carottage déjà en cours
-                const foragesEnCours = parcelles
-                    .filter((sec, sIdx) => sIdx !== id && !sec.estSondee && sec.enCoursForage && sec.forageFinAt && Date.now() < Number(sec.forageFinAt))
-                    .map(sec => parseInt(sec.profondeurMetres) || 20)
-                    .sort((a, b) => b - a);
-
-                const foreusesLibres = [...capsForeuses];
-                for (const profOcc of foragesEnCours) {
-                    const idxMatch = foreusesLibres.findIndex(cap => cap >= profOcc);
-                    if (idxMatch !== -1) foreusesLibres.splice(idxMatch, 1);
-                }
-
-                const aUneForeuseLibre = foreusesLibres.some(cap => cap >= profondeur);
-                if (!aUneForeuseLibre) {
+                const nbForeuses = foreusesCompatibles.length;
+                if (nbForeuses === 0) {
                     const gabRequis = profondeur <= maxPetit
                         ? `Petit (jusqu'à ${maxPetit}m)`
                         : profondeur <= maxMoyen
@@ -424,28 +413,26 @@ router.post('/action', requireAuth, async (req, res) => {
                         : `Géant (jusqu'à ${maxGeant}m)`;
                     await client.query('ROLLBACK');
                     return res.status(400).json({
-                        error: foragesEnCours.length > 0
-                            ? `Aucune foreuse libre capable de sonder ${p.nom} (${profondeur} m) : vos foreuses compatibles sont déjà occupées sur ${foragesEnCours.length} carottage(s) en cours !`
-                            : `Foreuse insuffisante pour ${p.nom} (${profondeur} m de profondeur) ! Il faut une foreuse de gabarit ${gabRequis} en service.`
+                        error: `Aucune foreuse compatible affectée sur ${p.nom} (${profondeur} m) ! Affectez d'abord au moins 1 foreuse de gabarit ${gabRequis} sur ce secteur.`
                     });
                 }
 
                 const totalCond = parseInt(mine.conducteurs) || 0;
                 const condParEngin = parseInt(cfg.conducteursRequisParEngin) || 2;
-                const nbForagesTotal = foragesEnCours.length + 1;
-                if (totalCond < nbForagesTotal * condParEngin) {
+                const foreusesActivesTotalesRes = await client.query(
+                    `SELECT COUNT(*) AS cnt FROM (
+                        SELECT id FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index >= 0 AND LOWER(categorie) LIKE '%forage%'
+                        UNION ALL
+                        SELECT id FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND parcelle_index >= 0 AND LOWER(categorie) LIKE '%forage%'
+                    ) t`,
+                    [userId]
+                );
+                const nbForeusesChantier = parseInt(foreusesActivesTotalesRes.rows.at(0)?.cnt, 10) || nbForeuses;
+                if (totalCond < nbForeusesChantier * condParEngin) {
                     await client.query('ROLLBACK');
                     return res.status(400).json({
-                        error: `Conducteurs insuffisants pour piloter ${nbForagesTotal} foreuse(s) simultanément (${nbForagesTotal * condParEngin} requis, vous en avez ${totalCond}).`
+                        error: `Conducteurs insuffisants pour piloter ${nbForeusesChantier} foreuse(s) sur chantier (${nbForeusesChantier * condParEngin} requis, vous en avez ${totalCond}).`
                     });
-                }
-
-                if (p.enCoursForage && p.forageFinAt && Date.now() < Number(p.forageFinAt)) {
-                    const minsRest = Math.max(1, Math.ceil((Number(p.forageFinAt) - Date.now()) / 60000));
-                    const hR = Math.floor(minsRest / 60);
-                    const mR = minsRest % 60;
-                    await client.query('ROLLBACK');
-                    return res.status(400).json({ error: `Forage déjà en cours sur ${p.nom} (fin dans ${hR}h${String(mR).padStart(2, '0')}).` });
                 }
 
                 const bonusRdForage = calculerBonusRecherche(mine.research_levels, cfg);
@@ -459,21 +446,28 @@ router.post('/action', requireAuth, async (req, res) => {
 
                 const estVipAction = Boolean(mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
                 const multVipForage = estVipAction ? Math.max(0.2, 1 - (parseFloat(cfg.vipBonusVitesseForagePct) || 0.20)) : 1;
-                const vitesseForage = Math.max(0.5, parseFloat(cfg.vitesseForageMetresHeure) || 5);
-                let dureeHeures = Math.max(1, Math.ceil((profondeur / vitesseForage) * bonusRdForage.multForage * multVipForage));
-                if (hasGeologue) dureeHeures = Math.max(1, Math.ceil(dureeHeures * 0.7));
-                const dureeMs = dureeHeures * 3600 * 1000;
+                const vitesseForageBase = Math.max(0.5, parseFloat(cfg.vitesseForageMetresHeure) || 5);
+                const puissanceCumulee = foreusesCompatibles.reduce((acc, f) => {
+                    const ratioVit = Math.max(0.2, (parseFloat(f.vit) || 1) / Math.max(1, parseFloat(f.vmax) || 1));
+                    return acc + ratioVit;
+                }, 0) || nbForeuses;
+
+                const dureeSoloMs = Math.max(3600000, Math.round((profondeur / vitesseForageBase) * bonusRdForage.multForage * multVipForage * (hasGeologue ? 0.7 : 1) * 3600 * 1000));
+                const dureeMs = Math.max(600000, Math.round(dureeSoloMs / puissanceCumulee));
+                const dureeHeures = +(dureeMs / 3600000).toFixed(1);
 
                 argent -= coutCarottageReel;
                 p.profondeurMetres = profondeur;
                 p.estSondee = false;
                 p.enCoursForage = true;
+                p.forageNbForeuses = nbForeuses;
+                p.forageBaseSoloMs = dureeSoloMs;
                 p.forageTotalMs = dureeMs;
                 p.forageFinAt = Date.now() + dureeMs;
                 p.estOuverte = false;
                 p.estDecapee = false;
 
-                message = `🛢️ Forage lancé sur ${p.nom} (${profondeur} m) : durée estimée ${dureeHeures}h (-${coutCarottageReel} €).`;
+                message = `🛢️ Forage lancé sur ${p.nom} (${profondeur} m) avec ${nbForeuses} foreuse(s) : durée estimée ${dureeHeures}h (-${coutCarottageReel} €).`;
             } else if (!p.estOuverte && id !== 0 && id !== parcelleActive) {
                 const estVipOuv = Boolean(mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
                 const maxActives = (parseInt(cfg.maxConcessionsActives) || 5) + (estVipOuv ? (parseInt(cfg.vipBonusConcessions, 10) || 2) : 0);

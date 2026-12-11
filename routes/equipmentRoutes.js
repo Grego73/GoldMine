@@ -232,48 +232,13 @@ router.post('/buy-new', requireAuth, async (req, res) => {
 // =========================================================================
 async function verifierForeuseDisponiblePourRetrait(client, userId, engin) {
     if (!engin || !(engin.categorie || '').toLowerCase().includes('forag')) return null;
-    const cfg = getGameConfig();
-    const mineRes = await client.query('SELECT parcelles, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
-    const mine = mineRes.rows.at(0);
-    if (!mine || !Array.isArray(mine.parcelles)) return null;
+    const pIdx = parseInt(engin.parcelle_index, 10);
+    if (isNaN(pIdx) || pIdx < 0) return null;
 
-    const niv = Math.min(10, Math.max(1, parseInt(mine.niveau, 10) || 1));
-    const palier = (niv - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
-    const maxP = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palier;
-    const maxM = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palier;
-    const maxG = Math.min(1000, (parseFloat(cfg.profondeurMaxForageGeant) || 60) + palier);
-    const getCap = (g) => {
-        const low = (g || 'Petit').toLowerCase();
-        if (low.includes('g')) return maxG;
-        if (low === 'moyen') return maxM;
-        return maxP;
-    };
-
-    const foragesActifs = mine.parcelles
-        .filter(sec => !sec.estSondee && sec.enCoursForage && sec.forageFinAt && Date.now() < Number(sec.forageFinAt))
-        .map(sec => parseInt(sec.profondeurMetres, 10) || 20)
-        .sort((a, b) => b - a);
-    if (foragesActifs.length === 0) return null;
-
-    const fleetRes = await client.query(
-        `SELECT id, gabarit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND LOWER(categorie) LIKE '%forag%' AND id <> $2`,
-        [userId, engin.id]
-    );
-    const rentRes = await client.query(
-        `SELECT gabarit FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND LOWER(categorie) LIKE '%forag%'`,
-        [userId]
-    );
-    const restantes = [
-        ...fleetRes.rows.map(r => getCap(r.gabarit)),
-        ...rentRes.rows.map(r => getCap(r.gabarit))
-    ].sort((a, b) => a - b);
-
-    for (const prof of foragesActifs) {
-        const idx = restantes.findIndex(cap => cap >= prof);
-        if (idx === -1) {
-            return '🛢️ Impossible : cette foreuse est actuellement mobilisée sur un carottage en cours !';
-        }
-        restantes.splice(idx, 1);
+    const mineRes = await client.query('SELECT parcelles FROM mines WHERE user_id = $1', [userId]);
+    const sec = mineRes.rows.at(0)?.parcelles?.at(pIdx);
+    if (sec && !sec.estSondee && sec.enCoursForage && sec.forageFinAt && Date.now() < Number(sec.forageFinAt)) {
+        return `🛢️ Impossible : cette foreuse travaille actuellement sur le carottage de ${sec.nom}. Rapatriez-la d'abord au dépôt !`;
     }
     return null;
 }
@@ -1009,6 +974,62 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
 // =========================================================================
 // 11. CHANTIERS : AFFECTER UN ENGIN À UN SECTEUR SONDÉ (A À L)
 // =========================================================================
+async function recalculerCarottageSecteur(userId, pIdx) {
+    if (isNaN(pIdx) || pIdx < 0 || pIdx > 11) return;
+    const cfg = getGameConfig();
+    const mineRes = await pool.query('SELECT parcelles, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
+    const mine = mineRes.rows.at(0);
+    if (!mine || !Array.isArray(mine.parcelles)) return;
+
+    const p = mine.parcelles.at(pIdx);
+    if (!p || p.estSondee || !p.enCoursForage || !p.forageFinAt || Date.now() >= Number(p.forageFinAt)) return;
+
+    const niv = Math.min(10, Math.max(1, parseInt(mine.niveau, 10) || 1));
+    const palier = (niv - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
+    const maxP = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palier;
+    const maxM = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palier;
+    const maxG = Math.min(1000, (parseFloat(cfg.profondeurMaxForageGeant) || 60) + palier);
+    const prof = parseInt(p.profondeurMetres, 10) || 20;
+
+    const foreusesRes = await pool.query(
+        `SELECT gabarit, COALESCE(vitesse_reglee_th, vitesse_max_th, 1) AS vit, COALESCE(vitesse_max_th, 1) AS vmax
+         FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index = $2 AND LOWER(categorie) LIKE '%forag%'
+         UNION ALL
+         SELECT c.gabarit, COALESCE(r.vitesse_reglee_th, r.vitesse_max_th, 1) AS vit, COALESCE(r.vitesse_max_th, 1) AS vmax
+         FROM active_rentals r JOIN equipment_catalog c ON c.id = r.catalog_id
+         WHERE r.renter_id = $1 AND r.statut = 'EN_COURS' AND r.parcelle_index = $2 AND LOWER(r.categorie) LIKE '%forag%'`,
+        [userId, pIdx]
+    );
+
+    const compatibles = foreusesRes.rows.filter(f => {
+        const g = (f.gabarit || 'Petit').toLowerCase();
+        const cap = g.includes('g') ? maxG : (g === 'moyen' ? maxM : maxP);
+        return cap >= prof;
+    });
+
+    const nbAvant = Math.max(1, parseInt(p.forageNbForeuses, 10) || 1);
+    const nbApres = compatibles.length;
+    if (nbApres === 0) {
+        // Plus aucune foreuse compatible sur le secteur : le carottage est annulé / mis en pause
+        mine.parcelles[pIdx] = { ...p, enCoursForage: false, forageFinAt: null, forageTotalMs: null, forageNbForeuses: 0 };
+        await pool.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(mine.parcelles), userId]);
+        return;
+    }
+
+    const restantActuelMs = Math.max(60000, Number(p.forageFinAt) - Date.now());
+    const nouveauRestantMs = Math.max(60000, Math.round((restantActuelMs * nbAvant) / nbApres));
+    const ancienTotalMs = Math.max(restantActuelMs, Number(p.forageTotalMs) || restantActuelMs);
+    const dejaFaitMs = Math.max(0, ancienTotalMs - restantActuelMs);
+
+    mine.parcelles[pIdx] = {
+        ...p,
+        forageNbForeuses: nbApres,
+        forageTotalMs: dejaFaitMs + nouveauRestantMs,
+        forageFinAt: Date.now() + nouveauRestantMs
+    };
+    await pool.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(mine.parcelles), userId]);
+}
+
 router.post('/assign-sector', requireAuth, async (req, res) => {
     const { targetType, targetId, parcelleIndex } = req.body;
     const userId = req.session.userId;
@@ -1019,8 +1040,13 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
         const table = targetType === 'RENTAL' ? 'active_rentals' : 'player_fleet';
         const ownerCol = targetType === 'RENTAL' ? 'renter_id' : 'owner_id';
 
+        const prevRes = await pool.query(`SELECT parcelle_index, categorie FROM ${table} WHERE id = $1 AND ${ownerCol} = $2`, [targetId, userId]);
+        const prevIdx = prevRes.rows.length > 0 ? parseInt(prevRes.rows.at(0).parcelle_index, 10) : -1;
+        const estForeuse = (prevRes.rows.at(0)?.categorie || '').toLowerCase().includes('forag');
+
         if (pIdx === -1) {
             await pool.query(`UPDATE ${table} SET parcelle_index = -1 WHERE id = $1 AND ${ownerCol} = $2`, [targetId, userId]);
+            if (estForeuse && prevIdx >= 0) await recalculerCarottageSecteur(userId, prevIdx);
             return res.json({ success: true, message: `🅿️ Engin désaffecté et rapatrié au dépôt (à l'arrêt).` });
         }
 
@@ -1030,9 +1056,11 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
         const nomSecteur = pCible?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
 
         await pool.query(`UPDATE ${table} SET parcelle_index = $1 WHERE id = $2 AND ${ownerCol} = $3`, [pIdx, targetId, userId]);
+        if (estForeuse) {
+            if (prevIdx >= 0 && prevIdx !== pIdx) await recalculerCarottageSecteur(userId, prevIdx);
+            await recalculerCarottageSecteur(userId, pIdx);
+        }
         res.json({ success: true, message: `🗺️ Engin affecté au chantier ${nomSecteur} !` });
-    
-    
     } catch (err) {
         console.error('Erreur /assign-sector :', err);
         res.status(500).json({ error: 'Erreur affectation secteur' });
