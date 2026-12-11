@@ -160,8 +160,25 @@ async function chargerEtatJeu() {
         const resLinks = await fetch('/api/links');
         const dataLinks = await resLinks.json();
         const linkTchat = document.getElementById('link-tchatgc-game');
-        if (dataLinks.tchatgcUrl && linkTchat) {
-            linkTchat.href = dataLinks.tchatgcUrl;
+        if (linkTchat) {
+            if (dataLinks.tchatgcUrl) linkTchat.href = dataLinks.tchatgcUrl;
+            linkTchat.onclick = async (ev) => {
+                ev.preventDefault();
+                document.querySelectorAll('.gm-drop.open').forEach(d => d.classList.remove('open'));
+                const win = window.open('about:blank', '_blank');
+                try {
+                    const rSso = await fetch('/api/auth/tchat-sso');
+                    const dSso = await rSso.json();
+                    if (dSso.success && dSso.url) {
+                        if (win) win.location.href = dSso.url;
+                        else window.location.href = dSso.url;
+                        return;
+                    }
+                } catch (e) {}
+                const fallbackUrl = dataLinks.tchatgcUrl || 'https://onrender.com';
+                if (win) win.location.href = fallbackUrl;
+                else window.location.href = fallbackUrl;
+            };
         }
 
         setTxt('info-heure-cloture', `${CONFIG.heureClotureJour}h00`);
