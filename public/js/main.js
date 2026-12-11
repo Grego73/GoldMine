@@ -157,31 +157,16 @@ async function chargerEtatJeu() {
             if (btnAdm) btnAdm.style.display = 'inline-flex';
         }
 
-        const resLinks = await fetch('/api/links');
-        const dataLinks = await resLinks.json();
         const linkTchat = document.getElementById('link-tchatgc-game');
         if (linkTchat) {
             linkTchat.removeAttribute('target');
-            if (dataLinks.tchatgcUrl) linkTchat.href = dataLinks.tchatgcUrl;
+            linkTchat.href = '#';
             linkTchat.onclick = async (ev) => {
                 ev.preventDefault();
                 document.querySelectorAll('.gm-drop.open').forEach(d => d.classList.remove('open'));
                 selectionnerPole(null, false);
                 changerOnglet('tchat', linkTchat);
-
-                const iframe = document.getElementById('tchatgc-iframe');
-                const extBtn = document.getElementById('btn-tchat-external');
-                let targetUrl = dataLinks.tchatgcUrl || 'https://onrender.com';
-                try {
-                    const rSso = await fetch('/api/auth/tchat-sso');
-                    const dSso = await rSso.json();
-                    if (dSso.success && dSso.url) targetUrl = dSso.url;
-                } catch (e) {}
-
-                if (extBtn) extBtn.href = targetUrl;
-                if (iframe && iframe.src !== targetUrl) {
-                    iframe.src = targetUrl;
-                }
+                if (typeof chargerModuleChat === 'function') await chargerModuleChat();
             };
         }
 
