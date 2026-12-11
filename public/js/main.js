@@ -600,8 +600,15 @@ function selectionnerPole(poleKey, ouvrirPremier = true) {
     ['mine', 'exploitation', 'finance', 'monde'].forEach(k => {
         const btn = document.getElementById(`pole-btn-${k}`);
         if (btn) {
-            if (k === poleKey) btn.classList.add('yellow');
-            else btn.classList.remove('yellow');
+            if (k === poleKey) {
+                btn.style.background = 'linear-gradient(180deg, #fbbf24 0%, #d97706 100%)';
+                btn.style.color = '#141210';
+                btn.style.fontWeight = '800';
+            } else {
+                btn.style.background = 'transparent';
+                btn.style.color = '#d6d3d1';
+                btn.style.fontWeight = '700';
+            }
         }
         const sub = document.getElementById(`subnav-${k}`);
         if (sub) sub.style.display = (k === poleKey) ? 'flex' : 'none';
@@ -1329,8 +1336,22 @@ function majBadgeVipHeader() {
 function changerOnglet(nomOnglet, elMenu) {
     document.querySelectorAll('.tab-section').forEach(el => el.style.display = 'none');
     document.getElementById('tab-' + nomOnglet).style.display = 'block';
-    document.querySelectorAll('.mine-nav .item').forEach(el => el.classList.remove('active'));
-    if (elMenu && elMenu.classList.contains('item')) elMenu.classList.add('active');
+    document.querySelectorAll('.pole-subnav .item').forEach(el => {
+        el.classList.remove('active');
+        el.style.background = 'transparent';
+        el.style.color = '#a8a29e';
+        el.style.borderBottom = '2px solid transparent';
+        el.style.padding = '5px 12px';
+        el.style.borderRadius = '6px';
+        el.style.fontWeight = '600';
+    });
+    if (elMenu && elMenu.classList.contains('item')) {
+        elMenu.classList.add('active');
+        elMenu.style.background = '#292524';
+        elMenu.style.color = '#fbbf24';
+        elMenu.style.borderBottom = '2px solid #fbbf24';
+        elMenu.style.fontWeight = '800';
+    }
 
     const poleAssocie = POLE_PAR_ONGLET[nomOnglet];
     if (poleAssocie) {

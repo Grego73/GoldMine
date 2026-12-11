@@ -8,69 +8,61 @@
 </head>
 <body>
 
-<div class="mine-nav" style="display:block; padding:10px 0;">
-    <div class="ui container" style="display:flex; flex-direction:column; gap:10px;">
-        <!-- Ligne 1 : Logo, statut et utilitaires rassemblés au centre -->
-        <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:14px; padding-bottom:10px; border-bottom:1px solid #44403c;">
+<header style="background:#141210; border-bottom:2px solid #d97706; box-shadow:0 4px 20px rgba(0,0,0,0.75); position:sticky; top:0; z-index:100;">
+    <div class="ui container" style="padding-top:8px; padding-bottom:8px;">
+        <!-- Ligne 1 : Marque + 4 Pôles épurés + Actions rapides -->
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
             <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-weight:900; color:#fbbf24; font-size:1.15em; letter-spacing:0.5px;">⛏️ GOLD MINE</span>
-                <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#292524; border:1px solid #57534e; color:#a8a29e; padding:3px 10px; border-radius:999px; font-size:0.8em; font-weight:700;" title="Cliquer pour ouvrir l'Espace VIP">
+                <span style="font-weight:900; color:#fbbf24; font-size:1.12em; letter-spacing:0.6px;">⛏️ GOLD MINE</span>
+                <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#a8a29e; padding:2px 9px; border-radius:999px; font-size:0.76em; font-weight:700;" title="Ouvrir l'Espace VIP">
                     Statut Standard
                 </span>
             </div>
 
-            <span style="width:1px; height:18px; background:#44403c;"></span>
+            <!-- 4 Pôles principaux (style onglets sombres & or) -->
+            <nav style="display:flex; align-items:center; gap:4px; background:#1c1917; padding:4px; border-radius:8px; border:1px solid #292524;">
+                <button id="pole-btn-mine" onclick="selectionnerPole('mine')" style="cursor:pointer; border:none; border-radius:6px; padding:7px 14px; font-weight:800; font-size:0.9em; background:linear-gradient(180deg, #fbbf24 0%, #d97706 100%); color:#141210; transition:all 0.15s;">⛏️ Ma Mine</button>
+                <button id="pole-btn-exploitation" onclick="selectionnerPole('exploitation')" style="cursor:pointer; border:none; border-radius:6px; padding:7px 14px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1; transition:all 0.15s;">🏗️ Exploitation</button>
+                <button id="pole-btn-finance" onclick="selectionnerPole('finance')" style="cursor:pointer; border:none; border-radius:6px; padding:7px 14px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1; transition:all 0.15s;">💰 Finance & Or</button>
+                <button id="pole-btn-monde" onclick="selectionnerPole('monde')" style="cursor:pointer; border:none; border-radius:6px; padding:7px 14px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1; transition:all 0.15s;">🌍 Réseau & Monde</button>
+            </nav>
 
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800;" onclick="changerOnglet('vip', this); chargerModuleVip();">
-                    👑 Boutique VIP (<span id="nav-vip-tokens">0</span> 🪙)
+            <!-- Utilitaires compacts à droite -->
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800; padding:6px 10px;" onclick="changerOnglet('vip', this); chargerModuleVip();">
+                    👑 VIP (<span id="nav-vip-tokens">0</span> 🪙)
                 </button>
-                <span id="countdown-cloture" class="ui label" style="margin:0; font-size:0.82em;">⏳ Clôture : --h--</span>
-                <a href="/regles.html" class="item" style="padding:4px 8px;" title="Règles & Tutoriel">📖 Règles</a>
-                <a href="#" target="_blank" id="link-tchatgc-game" class="item" style="padding:4px 8px;" title="Salon de discussion">💬 Tchat</a>
+                <span id="countdown-cloture" style="background:#1c1917; border:1px solid #292524; color:#d6d3d1; padding:4px 8px; border-radius:6px; font-size:0.78em; font-weight:600;">⏳ --h--</span>
+                <a href="/regles.html" style="color:#a8a29e; font-size:0.85em; padding:4px 6px;" title="Règles & Tutoriel">📖 Règles</a>
+                <a href="#" target="_blank" id="link-tchatgc-game" style="color:#a8a29e; font-size:0.85em; padding:4px 6px;" title="Tchat">💬 Tchat</a>
                 <a href="/admin/index.html" id="btn-admin-link" class="ui orange mini button" style="display:none; margin:0;">🛡️ Admin</a>
-                <a class="item" onclick="deconnexion()" style="color:#f87171; padding:4px 8px;" title="Déconnexion">🚪 Quitter</a>
+                <a onclick="deconnexion()" style="cursor:pointer; color:#f87171; font-size:0.85em; padding:4px 6px;" title="Déconnexion">🚪 Quitter</a>
             </div>
         </div>
 
-        <!-- Ligne 2 : Les 4 grands pôles principaux -->
-        <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px;">
-            <button id="pole-btn-mine" class="ui small yellow button" style="margin:0;" onclick="selectionnerPole('mine')">⛏️ Ma Mine</button>
-            <button id="pole-btn-exploitation" class="ui small button" style="margin:0;" onclick="selectionnerPole('exploitation')">🏗️ Exploitation</button>
-            <button id="pole-btn-finance" class="ui small button" style="margin:0;" onclick="selectionnerPole('finance')">💰 Finance & Or</button>
-            <button id="pole-btn-monde" class="ui small button" style="margin:0;" onclick="selectionnerPole('monde')">🌍 Réseau & Monde</button>
-        </div>
-
-        <!-- Ligne 3 : Sous-menus dynamiques selon le pôle sélectionné -->
-        <div id="sub-nav-container" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; background:#141210; padding:6px 12px; border-radius:6px; border:1px solid #44403c;">
-            <!-- Pôle 1 : Ma Mine -->
+        <!-- Ligne 2 : Sous-onglets fins et centrés -->
+        <div id="sub-nav-container" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; margin-top:8px; padding-top:7px; border-top:1px solid #292524;">
             <div id="subnav-mine" class="pole-subnav" style="display:flex; gap:6px; flex-wrap:wrap;">
                 <a class="item active" data-tab="mine" onclick="changerOnglet('mine', this)">🏭 Fosse & Équipe</a>
                 <a class="item" id="nav-rh" data-tab="rh" onclick="changerOnglet('rh', this); chargerModuleRH();">👔 RH & Direction</a>
             </div>
-
-            <!-- Pôle 2 : Exploitation -->
             <div id="subnav-exploitation" class="pole-subnav" style="display:none; gap:6px; flex-wrap:wrap;">
                 <a class="item" data-tab="prospection" onclick="changerOnglet('prospection', this)">🗺️ Prospection & Chantiers</a>
                 <a class="item" id="nav-materiel" data-tab="materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel & Flotte</a>
                 <a class="item" id="nav-research" data-tab="research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 Laboratoire R&D</a>
             </div>
-
-            <!-- Pôle 3 : Finance & Or -->
             <div id="subnav-finance" class="pole-subnav" style="display:none; gap:6px; flex-wrap:wrap;">
                 <a class="item" data-tab="marche" onclick="changerOnglet('marche', this)">📈 Bourse & Cours</a>
                 <a class="item" data-tab="clients" onclick="changerOnglet('clients', this)">🤝 Acheteurs & Ventes</a>
                 <a class="item" id="nav-banque" data-tab="banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques & Épargne</a>
             </div>
-
-            <!-- Pôle 4 : Réseau & Monde -->
             <div id="subnav-monde" class="pole-subnav" style="display:none; gap:6px; flex-wrap:wrap;">
                 <a class="item" id="nav-consortium" data-tab="consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
                 <a class="item" data-tab="classement" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement & Panthéon</a>
             </div>
         </div>
     </div>
-</div>
+</header>
 
 <div class="status-bar" style="padding:8px 0;">
     <div class="ui container" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px;">
