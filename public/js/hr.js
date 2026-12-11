@@ -17,9 +17,14 @@ function rendreEffectifsTerrain(data) {
     const eff = data.effectifs;
     const req = data.requis;
     const t = data.tarifs;
+    const rep = data.repartition || {};
 
     const nbRoulants = req.nbRoulants !== undefined ? req.nbRoulants : req.nbEngins;
     const nbFixes = req.nbFixes !== undefined ? req.nbFixes : 0;
+
+    const repCond = rep.conducteurs || { affectes: Math.min(eff.conducteurs, req.conducteurs), chantier: 0, depot: 0, inactifs: Math.max(0, eff.conducteurs - req.conducteurs) };
+    const repMeca = rep.mecaniciens || { affectes: Math.min(eff.mecaniciens, req.mecaniciens), machines: 0, atelier: 0, inactifs: Math.max(0, eff.mecaniciens - req.mecaniciens) };
+    const repChef = rep.chefsEquipe || { affectes: Math.min(eff.chefsEquipe, req.chefsEquipe), inactifs: Math.max(0, eff.chefsEquipe - req.chefsEquipe) };
 
     const postes = [
         {
@@ -27,6 +32,9 @@ function rendreEffectifsTerrain(data) {
             titre: '🚜 Conducteurs d’Engins Roulants',
             actuel: eff.conducteurs,
             requis: req.conducteurs,
+            affectes: repCond.affectes,
+            inactifs: repCond.inactifs,
+            detailAffectation: `🗺️ ${repCond.chantier} sur chantier • 🅿️ ${repCond.depot} assignés engins au dépôt`,
             regle: `2 conducteurs requis par engin roulant (${nbRoulants} engin(s) : Foreuse, Grue, Bulldozer, Excavatrice, Camion, Chargeuse). Sans conducteur, l'engin reste à l'arrêt.`,
             cout: t.coutConducteur,
             salaire: t.salaireConducteurJour
@@ -36,6 +44,9 @@ function rendreEffectifsTerrain(data) {
             titre: '🔧 Mécaniciens (Usine & Atelier)',
             actuel: eff.mecaniciens,
             requis: req.mecaniciens,
+            affectes: repMeca.affectes,
+            inactifs: repMeca.inactifs,
+            detailAffectation: `🏭 ${repMeca.machines} sur machines fixes • 🧰 ${repMeca.atelier} en atelier roulants`,
             regle: `1 mécanicien requis par installation fixe (${nbFixes} : Trémie, Convoyeur, Traitement, Lavage) + 1 mécano d'atelier pour 3 engins roulants.`,
             cout: t.coutMecano,
             salaire: t.salaireMecanoJour
@@ -45,6 +56,9 @@ function rendreEffectifsTerrain(data) {
             titre: '👷 Chefs d’Équipe (Superviseurs)',
             actuel: eff.chefsEquipe,
             requis: req.chefsEquipe,
+            affectes: repChef.affectes,
+            inactifs: repChef.inactifs,
+            detailAffectation: `📋 Encadrent ${eff.conducteurs + eff.mecaniciens} ouvrier(s) actif(s)`,
             regle: '1 chef requis pour 1 à 8 ouvriers (conducteurs + mécanos), 2 chefs de 9 à 16, etc. Sinon -20% de production.',
             cout: t.coutChef,
             salaire: t.salaireChefJour
@@ -58,6 +72,21 @@ function rendreEffectifsTerrain(data) {
         const badge = ok
             ? `<span class="ui green label">✅ Effectif complet (${p.actuel} / ${p.requis})</span>`
             : `<span class="ui red label">⚠️ Sous-effectif (${p.actuel} / ${p.requis} requis)</span>`;
+
+        const coutInactifsJour = Math.round(p.inactifs * (parseFloat(p.salaire) || 0));
+        const encartStatut = `
+            <div style="background:#141210; border:1px solid #292524; border-radius:6px; padding:8px 10px; margin-bottom:10px; font-size:0.86em;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
+                    <span style="color:#34d399; font-weight:700;">🟢 En poste (affectés) :</span>
+                    <strong style="color:#34d399;">${p.affectes} / ${p.actuel}</strong>
+                </div>
+                <div style="color:#a8a29e; font-size:0.88em; margin-bottom:6px;">${p.detailAffectation}</div>
+                <div style="display:flex; justify-content:space-between; border-top:1px dashed #292524; padding-top:5px;">
+                    <span style="color:${p.inactifs > 0 ? '#fbbf24' : '#78716c'}; font-weight:700;">💤 Sans affectation (inactifs) :</span>
+                    <strong style="color:${p.inactifs > 0 ? '#fbbf24' : '#78716c'};">${p.inactifs}${p.inactifs > 0 ? ` (-${coutInactifsJour.toLocaleString()} €/j)` : ''}</strong>
+                </div>
+            </div>
+        `;
 
         const manque = Math.max(1, p.requis - p.actuel);
         const actionsHrHtml = estVipHr
@@ -76,8 +105,9 @@ function rendreEffectifsTerrain(data) {
                 <div>
                     <h4 style="color:#fbbf24; margin-bottom:8px;">${p.titre}</h4>
                     <div style="margin-bottom:10px;">${badge}</div>
-                    <p style="font-size:0.88em; color:#d6d3d1; margin-bottom:10px;">${p.regle}</p>
-                    <p style="font-size:0.85em; color:#a8a29e;">Recrutement : <strong>${Math.round(p.cout).toLocaleString()} €</strong> | Salaire : <strong>${Math.round(p.salaire).toLocaleString()} €/j</strong></p>
+                    ${encartStatut}
+                    <p style="font-size:0.86em; color:#d6d3d1; margin-bottom:8px;">${p.regle}</p>
+                    <p style="font-size:0.84em; color:#a8a29e;">Recrutement : <strong>${Math.round(p.cout).toLocaleString()} €</strong> | Salaire : <strong>${Math.round(p.salaire).toLocaleString()} €/j</strong></p>
                 </div>
                 ${actionsHrHtml}
             </div>

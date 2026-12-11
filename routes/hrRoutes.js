@@ -66,27 +66,50 @@ router.get('/', requireAuth, async (req, res) => {
         );
         const m = mineRes.rows.at(0);
 
-        // Engins actifs (propriété + locations en cours) séparés entre roulants et installations fixes
-        const fleetRes = await pool.query(`SELECT categorie FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF'`, [userId]);
-        const rentRes = await pool.query(`SELECT categorie FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS'`, [userId]);
+        // Engins actifs (propriété + locations en cours) séparés entre roulants et installations fixes, et chantier vs dépôt
+        const fleetRes = await pool.query(`SELECT categorie, parcelle_index FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF'`, [userId]);
+        const rentRes = await pool.query(`SELECT categorie, parcelle_index FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS'`, [userId]);
         const tousActifs = [...fleetRes.rows, ...rentRes.rows];
 
         const nbEngins = tousActifs.length;
-        const nbRoulants = tousActifs.filter(e => !estInstallationFixe(e.categorie)).length;
-        const nbFixes = tousActifs.filter(e => estInstallationFixe(e.categorie)).length;
+        const roulants = tousActifs.filter(e => !estInstallationFixe(e.categorie));
+        const fixes = tousActifs.filter(e => estInstallationFixe(e.categorie));
+        const nbRoulants = roulants.length;
+        const nbFixes = fixes.length;
+
+        const nbRoulantsChantier = roulants.filter(e => parseInt(e.parcelle_index, 10) >= 0).length;
+        const nbFixesChantier = fixes.filter(e => parseInt(e.parcelle_index, 10) >= 0).length;
 
         const condActuels = parseInt(m.conducteurs) || 0;
         const mecaActuels = parseInt(m.mecaniciens) || 0;
         const chefsActuels = parseInt(m.chefs_equipe) || 0;
 
+        const condParEngin = parseInt(cfg.conducteursRequisParEngin) || 2;
+        const engParMecano = parseInt(cfg.enginsParMecano) || 3;
+        const ouvrParChef = parseInt(cfg.ouvriersParChef) || 8;
+
         // 2 conducteurs par engin roulant | 1 mécanicien par installation fixe + 1 mécano pour 3 engins roulants
-        const condRequis = nbRoulants * (parseInt(cfg.conducteursRequisParEngin) || 2);
+        const condRequis = nbRoulants * condParEngin;
         const mecaFixesRequis = nbFixes;
-        const mecaAtelierRequis = nbRoulants > 0 ? Math.ceil(nbRoulants / (parseInt(cfg.enginsParMecano) || 3)) : 0;
+        const mecaAtelierRequis = nbRoulants > 0 ? Math.ceil(nbRoulants / engParMecano) : 0;
         const mecaRequis = mecaFixesRequis + mecaAtelierRequis;
 
         const totalOuvriers = condActuels + mecaActuels;
-        const chefsRequis = totalOuvriers > 0 ? Math.ceil(totalOuvriers / (parseInt(cfg.ouvriersParChef) || 8)) : 0;
+        const chefsRequis = totalOuvriers > 0 ? Math.ceil(totalOuvriers / ouvrParChef) : 0;
+
+        // Répartition détaillée : affectés sur engins/machines vs inactifs (surplus ou engins au dépôt)
+        const condAffectesTotal = Math.min(condActuels, condRequis);
+        const condSurChantier = Math.min(condAffectesTotal, nbRoulantsChantier * condParEngin);
+        const condAuDepot = Math.max(0, condAffectesTotal - condSurChantier);
+        const condInactifs = Math.max(0, condActuels - condAffectesTotal);
+
+        const mecaAffectesTotal = Math.min(mecaActuels, mecaRequis);
+        const mecaSurMachines = Math.min(mecaAffectesTotal, mecaFixesRequis);
+        const mecaEnAtelier = Math.max(0, mecaAffectesTotal - mecaSurMachines);
+        const mecaInactifs = Math.max(0, mecaActuels - mecaAffectesTotal);
+
+        const chefsAffectes = Math.min(chefsActuels, chefsRequis);
+        const chefsInactifs = Math.max(0, chefsActuels - chefsAffectes);
 
         const cadresRecrutes = Array.isArray(m.cadres) ? m.cadres : [];
 
@@ -101,9 +124,18 @@ router.get('/', requireAuth, async (req, res) => {
                 nbEngins,
                 nbRoulants,
                 nbFixes,
+                nbRoulantsChantier,
+                nbFixesChantier,
                 conducteurs: condRequis,
                 mecaniciens: mecaRequis,
                 chefsEquipe: chefsRequis
+            },
+            repartition: {
+                conducteurs: { affectes: condAffectesTotal, chantier: condSurChantier, depot: condAuDepot, inactifs: condInactifs },
+                mecaniciens: { affectes: mecaAffectesTotal, machines: mecaSurMachines, atelier: mecaEnAtelier, inactifs: mecaInactifs },
+                chefsEquipe: { affectes: chefsAffectes, inactifs: chefsInactifs },
+                totalAffectes: condAffectesTotal + mecaAffectesTotal + chefsAffectes,
+                totalInactifs: condInactifs + mecaInactifs + chefsInactifs
             },
             tarifs: {
                 coutConducteur: parseFloat(cfg.coutConducteur),
