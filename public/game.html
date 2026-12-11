@@ -8,30 +8,53 @@
 </head>
 <body>
 
-<header style="background:rgba(20, 18, 16, 0.96); backdrop-filter:blur(8px); border-bottom:2px solid #d97706; box-shadow:0 4px 20px rgba(0,0,0,0.8); position:sticky; top:0; z-index:200;">
+<header style="background:#141210; border-bottom:2px solid #d97706; box-shadow:0 4px 20px rgba(0,0,0,0.85); position:sticky; top:0; z-index:200;">
     <style>
         .gm-drop { position:relative; display:inline-block; }
-        .gm-drop-menu { display:none; position:absolute; top:100%; left:0; padding-top:6px; min-width:215px; z-index:300; }
-        .gm-drop-menu.right { left:auto; right:0; min-width:175px; }
-        .gm-drop-card { background:#1c1917; border:1px solid #d97706; border-radius:8px; padding:6px; box-shadow:0 12px 28px rgba(0,0,0,0.9); display:flex; flex-direction:column; gap:3px; }
-        .gm-drop:hover .gm-drop-menu, .gm-drop.open .gm-drop-menu { display:block; }
+        .gm-drop-menu { display:none; position:absolute; top:calc(100% + 6px); left:0; min-width:220px; z-index:300; }
+        .gm-drop-menu.right { left:auto; right:0; min-width:185px; }
+        .gm-drop.open .gm-drop-menu { display:block; }
+        .gm-drop-card { background:#1c1917; border:1px solid #d97706; border-radius:8px; padding:6px; box-shadow:0 12px 28px rgba(0,0,0,0.95); display:flex; flex-direction:column; gap:3px; }
         .gm-drop-card .item { display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:6px; color:#d6d3d1; font-size:0.9em; font-weight:600; cursor:pointer; text-decoration:none; white-space:nowrap; }
         .gm-drop-card .item:hover { background:#292524; color:#fbbf24; }
-        .gm-drop-card .item.active { background:rgba(251,191,36,0.14); color:#fbbf24; font-weight:800; }
+        .gm-drop-card .item.active { background:rgba(251,191,36,0.16); color:#fbbf24; font-weight:800; }
     </style>
-    <div class="ui container" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding-top:8px; padding-bottom:8px;">
-        <!-- Gauche : Logo + Statut VIP -->
-        <div style="display:flex; align-items:center; gap:8px;">
-            <span style="font-weight:900; color:#fbbf24; font-size:1.12em; letter-spacing:0.5px;">⛏️ GOLD MINE</span>
-            <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#a8a29e; padding:2px 9px; border-radius:999px; font-size:0.75em; font-weight:700;" title="Ouvrir l'Espace VIP">
-                Statut Standard
-            </span>
-        </div>
 
-        <!-- Centre : 4 Menus déroulants compacts -->
-        <nav style="display:flex; align-items:center; gap:4px; background:#1c1917; padding:4px; border-radius:8px; border:1px solid #292524;">
-            <div class="gm-drop" onclick="this.classList.toggle('open')">
-                <button id="pole-btn-mine" style="cursor:pointer; border:none; border-radius:6px; padding:7px 13px; font-weight:800; font-size:0.88em; background:linear-gradient(180deg, #fbbf24 0%, #d97706 100%); color:#141210;">⛏️ Ma Mine ▾</button>
+    <!-- Ligne 1 : Marque + Statut à gauche | Boutique VIP + Chrono + Menu Système à droite -->
+    <div style="background:#0c0a09; border-bottom:1px solid #292524; padding:5px 0;">
+        <div class="ui container" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-weight:900; color:#fbbf24; font-size:1.08em; letter-spacing:0.5px;">⛏️ GOLD MINE</span>
+                <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#a8a29e; padding:2px 9px; border-radius:999px; font-size:0.74em; font-weight:700;" title="Ouvrir l'Espace VIP">
+                    Statut Standard
+                </span>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:6px;">
+                <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800; padding:5px 10px;" onclick="changerOnglet('vip', this); chargerModuleVip();">
+                    👑 VIP (<span id="nav-vip-tokens">0</span> 🪙)
+                </button>
+                <span id="countdown-cloture" style="background:#1c1917; border:1px solid #292524; color:#d6d3d1; padding:4px 8px; border-radius:6px; font-size:0.78em; font-weight:600;">⏳ --h--</span>
+                <div class="gm-drop">
+                    <button type="button" onclick="basculerMenuDeroulant(event, this)" style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#e7e5e4; border-radius:6px; padding:4px 10px; font-weight:700; font-size:0.86em;">⚙️ Menu ▾</button>
+                    <div class="gm-drop-menu right">
+                        <div class="gm-drop-card">
+                            <a href="/regles.html" class="item">📖 Règles & Guide</a>
+                            <a href="#" target="_blank" id="link-tchatgc-game" class="item">💬 Tchat Joueurs</a>
+                            <a href="/admin/index.html" id="btn-admin-link" class="item" style="display:none; color:#fb923c;">🛡️ Administration</a>
+                            <a onclick="deconnexion()" class="item" style="color:#f87171;">🚪 Déconnexion</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ligne 2 : Les 4 pôles centrés (100% au clic, fermeture automatique) -->
+    <div class="ui container" style="display:flex; justify-content:center; padding-top:7px; padding-bottom:7px;">
+        <nav style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; background:#1c1917; padding:4px; border-radius:8px; border:1px solid #292524;">
+            <div class="gm-drop">
+                <button type="button" id="pole-btn-mine" onclick="basculerMenuDeroulant(event, this)" style="cursor:pointer; border:none; border-radius:6px; padding:7px 15px; font-weight:800; font-size:0.9em; background:linear-gradient(180deg, #fbbf24 0%, #d97706 100%); color:#141210;">⛏️ Ma Mine ▾</button>
                 <div class="gm-drop-menu">
                     <div id="subnav-mine" class="gm-drop-card pole-subnav">
                         <a class="item active" data-tab="mine" onclick="changerOnglet('mine', this)">🏭 Fosse & Équipe</a>
@@ -40,8 +63,8 @@
                 </div>
             </div>
 
-            <div class="gm-drop" onclick="this.classList.toggle('open')">
-                <button id="pole-btn-exploitation" style="cursor:pointer; border:none; border-radius:6px; padding:7px 13px; font-weight:700; font-size:0.88em; background:transparent; color:#d6d3d1;">🏗️ Exploitation ▾</button>
+            <div class="gm-drop">
+                <button type="button" id="pole-btn-exploitation" onclick="basculerMenuDeroulant(event, this)" style="cursor:pointer; border:none; border-radius:6px; padding:7px 15px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1;">🏗️ Exploitation ▾</button>
                 <div class="gm-drop-menu">
                     <div id="subnav-exploitation" class="gm-drop-card pole-subnav">
                         <a class="item" data-tab="prospection" onclick="changerOnglet('prospection', this)">🗺️ Prospection & Chantiers</a>
@@ -51,8 +74,8 @@
                 </div>
             </div>
 
-            <div class="gm-drop" onclick="this.classList.toggle('open')">
-                <button id="pole-btn-finance" style="cursor:pointer; border:none; border-radius:6px; padding:7px 13px; font-weight:700; font-size:0.88em; background:transparent; color:#d6d3d1;">💰 Finance & Or ▾</button>
+            <div class="gm-drop">
+                <button type="button" id="pole-btn-finance" onclick="basculerMenuDeroulant(event, this)" style="cursor:pointer; border:none; border-radius:6px; padding:7px 15px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1;">💰 Finance & Or ▾</button>
                 <div class="gm-drop-menu">
                     <div id="subnav-finance" class="gm-drop-card pole-subnav">
                         <a class="item" data-tab="marche" onclick="changerOnglet('marche', this)">📈 Bourse & Cours</a>
@@ -62,8 +85,8 @@
                 </div>
             </div>
 
-            <div class="gm-drop" onclick="this.classList.toggle('open')">
-                <button id="pole-btn-monde" style="cursor:pointer; border:none; border-radius:6px; padding:7px 13px; font-weight:700; font-size:0.88em; background:transparent; color:#d6d3d1;">🌍 Réseau & Monde ▾</button>
+            <div class="gm-drop">
+                <button type="button" id="pole-btn-monde" onclick="basculerMenuDeroulant(event, this)" style="cursor:pointer; border:none; border-radius:6px; padding:7px 15px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1;">🌍 Réseau & Monde ▾</button>
                 <div class="gm-drop-menu">
                     <div id="subnav-monde" class="gm-drop-card pole-subnav">
                         <a class="item" id="nav-consortium" data-tab="consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
@@ -72,25 +95,6 @@
                 </div>
             </div>
         </nav>
-
-        <!-- Droite : VIP + Chrono + Menu Système -->
-        <div style="display:flex; align-items:center; gap:6px;">
-            <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800; padding:6px 10px;" onclick="changerOnglet('vip', this); chargerModuleVip();">
-                👑 VIP (<span id="nav-vip-tokens">0</span> 🪙)
-            </button>
-            <span id="countdown-cloture" style="background:#1c1917; border:1px solid #292524; color:#d6d3d1; padding:5px 8px; border-radius:6px; font-size:0.78em; font-weight:600;">⏳ --h--</span>
-            <div class="gm-drop" onclick="this.classList.toggle('open')">
-                <button style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#e7e5e4; border-radius:6px; padding:5px 10px; font-weight:700; font-size:0.88em;">⚙️ ▾</button>
-                <div class="gm-drop-menu right">
-                    <div class="gm-drop-card">
-                        <a href="/regles.html" class="item">📖 Règles & Guide</a>
-                        <a href="#" target="_blank" id="link-tchatgc-game" class="item">💬 Tchat Joueurs</a>
-                        <a href="/admin/index.html" id="btn-admin-link" class="item" style="display:none; color:#fb923c;">🛡️ Administration</a>
-                        <a onclick="deconnexion()" class="item" style="color:#f87171;">🚪 Déconnexion</a>
-                    </div>
-                </div>
-            </div>
-        </div>
     </div>
 </header>
 

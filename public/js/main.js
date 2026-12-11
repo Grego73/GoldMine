@@ -596,6 +596,21 @@ const POLE_PAR_ONGLET = {
     classement: 'monde'
 };
 
+function basculerMenuDeroulant(ev, btn) {
+    if (ev) ev.stopPropagation();
+    const drop = btn.closest('.gm-drop');
+    if (!drop) return;
+    const etaitOuvert = drop.classList.contains('open');
+    document.querySelectorAll('.gm-drop.open').forEach(d => d.classList.remove('open'));
+    if (!etaitOuvert) drop.classList.add('open');
+}
+
+document.addEventListener('click', (ev) => {
+    if (!ev.target.closest('.gm-drop')) {
+        document.querySelectorAll('.gm-drop.open').forEach(d => d.classList.remove('open'));
+    }
+});
+
 function selectionnerPole(poleKey, ouvrirPremier = false) {
     ['mine', 'exploitation', 'finance', 'monde'].forEach(k => {
         const btn = document.getElementById(`pole-btn-${k}`);
