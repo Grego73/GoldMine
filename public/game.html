@@ -33,25 +33,44 @@
             </div>
         </div>
 
-        <!-- Ligne 2 : Onglets de navigation centrés et groupés -->
-        <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px;">
-            <a class="item active" onclick="changerOnglet('mine', this)">🏭 Fosse & Équipe</a>
-            <a class="item" id="nav-materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel</a>
-            <a class="item" id="nav-rh" onclick="changerOnglet('rh', this); chargerModuleRH();">👔 RH & Direction</a>
-            <a class="item" onclick="changerOnglet('prospection', this)">🗺️ Prospection</a>
-            <a class="item" id="nav-research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 R&D</a>
+        <!-- Ligne 2 : Les 4 grands pôles principaux -->
+        <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px;">
+            <button id="pole-btn-mine" class="ui small yellow button" style="margin:0;" onclick="selectionnerPole('mine')">⛏️ Ma Mine</button>
+            <button id="pole-btn-exploitation" class="ui small button" style="margin:0;" onclick="selectionnerPole('exploitation')">🏗️ Exploitation</button>
+            <button id="pole-btn-finance" class="ui small button" style="margin:0;" onclick="selectionnerPole('finance')">💰 Finance & Or</button>
+            <button id="pole-btn-monde" class="ui small button" style="margin:0;" onclick="selectionnerPole('monde')">🌍 Réseau & Monde</button>
+        </div>
 
-            <span style="width:1px; height:18px; background:#44403c; margin:0 6px;"></span>
+        <!-- Ligne 3 : Sous-menus dynamiques selon le pôle sélectionné -->
+        <div id="sub-nav-container" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; background:#141210; padding:6px 12px; border-radius:6px; border:1px solid #44403c;">
+            <!-- Pôle 1 : Ma Mine -->
+            <div id="subnav-mine" class="pole-subnav" style="display:flex; gap:6px; flex-wrap:wrap;">
+                <a class="item active" data-tab="mine" onclick="changerOnglet('mine', this)">🏭 Fosse & Équipe</a>
+                <a class="item" id="nav-rh" data-tab="rh" onclick="changerOnglet('rh', this); chargerModuleRH();">👔 RH & Direction</a>
+            </div>
 
-            <a class="item" onclick="changerOnglet('marche', this)">📈 Bourse & Cours</a>
-            <a class="item" onclick="changerOnglet('clients', this)">🤝 Acheteurs & Ventes</a>
-            <a class="item" id="nav-banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques</a>
-            <a class="item" id="nav-consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
-            <a class="item" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement</a>
+            <!-- Pôle 2 : Exploitation -->
+            <div id="subnav-exploitation" class="pole-subnav" style="display:none; gap:6px; flex-wrap:wrap;">
+                <a class="item" data-tab="prospection" onclick="changerOnglet('prospection', this)">🗺️ Prospection & Chantiers</a>
+                <a class="item" id="nav-materiel" data-tab="materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel & Flotte</a>
+                <a class="item" id="nav-research" data-tab="research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 Laboratoire R&D</a>
+            </div>
+
+            <!-- Pôle 3 : Finance & Or -->
+            <div id="subnav-finance" class="pole-subnav" style="display:none; gap:6px; flex-wrap:wrap;">
+                <a class="item" data-tab="marche" onclick="changerOnglet('marche', this)">📈 Bourse & Cours</a>
+                <a class="item" data-tab="clients" onclick="changerOnglet('clients', this)">🤝 Acheteurs & Ventes</a>
+                <a class="item" id="nav-banque" data-tab="banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques & Épargne</a>
+            </div>
+
+            <!-- Pôle 4 : Réseau & Monde -->
+            <div id="subnav-monde" class="pole-subnav" style="display:none; gap:6px; flex-wrap:wrap;">
+                <a class="item" id="nav-consortium" data-tab="consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
+                <a class="item" data-tab="classement" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement & Panthéon</a>
+            </div>
         </div>
     </div>
 </div>
-
 
 <div class="status-bar" style="padding:8px 0;">
     <div class="ui container" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px;">

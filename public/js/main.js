@@ -583,19 +583,57 @@ function rendreDetailFrais() {
     `;
 }
 
+const POLE_PAR_ONGLET = {
+    mine: 'mine',
+    rh: 'mine',
+    prospection: 'exploitation',
+    materiel: 'exploitation',
+    research: 'exploitation',
+    marche: 'finance',
+    clients: 'finance',
+    banque: 'finance',
+    consortium: 'monde',
+    classement: 'monde'
+};
+
+function selectionnerPole(poleKey, ouvrirPremier = true) {
+    ['mine', 'exploitation', 'finance', 'monde'].forEach(k => {
+        const btn = document.getElementById(`pole-btn-${k}`);
+        if (btn) {
+            if (k === poleKey) btn.classList.add('yellow');
+            else btn.classList.remove('yellow');
+        }
+        const sub = document.getElementById(`subnav-${k}`);
+        if (sub) sub.style.display = (k === poleKey) ? 'flex' : 'none';
+    });
+
+    const subContainer = document.getElementById('sub-nav-container');
+    if (subContainer) subContainer.style.display = poleKey ? 'flex' : 'none';
+
+    if (ouvrirPremier && poleKey) {
+        const premierLien = document.querySelector(`#subnav-${poleKey} .item`);
+        if (premierLien) premierLien.click();
+    }
+}
+
 function allerVersMissionTutoriel(ongletCible) {
     if (ongletCible === 'vip') {
+        selectionnerPole(null, false);
         changerOnglet('vip', document.getElementById('nav-vip'));
         if (typeof chargerModuleVip === 'function') chargerModuleVip();
         return;
     }
-    const navItems = Array.from(document.querySelectorAll('.mine-nav .item'));
-    const menuEl = navItems.find(el => (el.getAttribute('onclick') || '').includes(`'${ongletCible}'`)) || navItems.at(0);
+    const pole = POLE_PAR_ONGLET[ongletCible] || 'mine';
+    selectionnerPole(pole, false);
+    const menuEl = document.querySelector(`.pole-subnav .item[data-tab="${ongletCible}"]`);
 
     changerOnglet(ongletCible, menuEl);
-    if (ongletCible === 'materiel' && typeof chargerModuleMateriel === 'function') {
-        chargerModuleMateriel();
-    }
+    if (ongletCible === 'materiel' && typeof chargerModuleMateriel === 'function') chargerModuleMateriel();
+    if (ongletCible === 'rh' && typeof chargerModuleRH === 'function') chargerModuleRH();
+    if (ongletCible === 'research' && typeof chargerModuleResearch === 'function') chargerModuleResearch();
+    if (ongletCible === 'banque' && typeof chargerModuleBanque === 'function') chargerModuleBanque();
+    if (ongletCible === 'consortium' && typeof chargerModuleConsortium === 'function') chargerModuleConsortium();
+    if (ongletCible === 'classement' && typeof chargerClassement === 'function') chargerClassement();
 }
 
 function afficherTutoriel() {
@@ -1293,6 +1331,13 @@ function changerOnglet(nomOnglet, elMenu) {
     document.getElementById('tab-' + nomOnglet).style.display = 'block';
     document.querySelectorAll('.mine-nav .item').forEach(el => el.classList.remove('active'));
     if (elMenu && elMenu.classList.contains('item')) elMenu.classList.add('active');
+
+    const poleAssocie = POLE_PAR_ONGLET[nomOnglet];
+    if (poleAssocie) {
+        selectionnerPole(poleAssocie, false);
+    } else if (nomOnglet === 'vip') {
+        selectionnerPole(null, false);
+    }
     if (nomOnglet === 'marche') {
         dessinerGraphiqueCours(market.historique, 'chartCoursOr', '#fbbf24');
         const histCarb = (Array.isArray(market.historiqueCarburant) && market.historiqueCarburant.length > 0)
