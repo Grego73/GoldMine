@@ -20,6 +20,7 @@ const researchRoutes = require('./routes/researchRoutes');
 const cronRoutes = require('./routes/cronRoutes');
 const { router: vipRoutes, stripeWebhookHandler } = require('./routes/vipRoutes');
 const forumRoutes = require('./routes/forumRoutes');
+const chatRoutes = require('./routes/chatRoutes');
 const app = express();
 const PORT = process.env.PORT || 3000;
 let isMaintenance = true;
@@ -100,6 +101,7 @@ app.use('/api/research', researchRoutes);
 app.use('/api/cron', cronRoutes);
 app.use('/api/vip', vipRoutes);
 app.use('/api/forum', forumRoutes);
+app.use('/api/chat', chatRoutes);
 
 app.get('/api/health', async (req, res) => {
     try {
