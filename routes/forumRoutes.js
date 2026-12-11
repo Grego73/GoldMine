@@ -169,6 +169,10 @@ router.post('/topics/:id/moderate', requireAuth, async (req, res) => {
             await pool.query(`UPDATE forum_topics SET is_pinned = NOT is_pinned WHERE id = $1`, [topicId]);
             return res.json({ success: true, message: '📌 Épinglage mis à jour.' });
         }
+        if (action === 'LOCK' && isStaff) {
+            await pool.query(`UPDATE forum_topics SET statut = 'VERROUILLE' WHERE id = $1`, [topicId]);
+            return res.json({ success: true, message: '🔒 Sujet verrouillé (réponses fermées).' });
+        }
         if (action === 'DELETE' && isStaff) {
             await pool.query(`DELETE FROM forum_topics WHERE id = $1`, [topicId]);
             return res.json({ success: true, message: '🗑️ Sujet supprimé.' });

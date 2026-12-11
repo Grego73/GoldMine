@@ -517,6 +517,23 @@ async function initDB() {
             );
         `);
 
+        const checkForum = await client.query('SELECT COUNT(*) FROM forum_topics');
+        if (parseInt(checkForum.rows.at(0).count, 10) === 0) {
+            await client.query(`
+                INSERT INTO forum_topics (author_name, author_role, categorie, titre, contenu, statut, is_pinned)
+                VALUES
+                ('Direction Gold Mine', 'admin', 'GUIDE', '📖 Bienvenue & Guide de Démarrage du PDG',
+                 E'Bienvenue sur le Forum Officiel de Gold Mine !\n\n1. Commencez par affecter vos orpailleurs et vos premiers engins sur le Secteur A.\n2. Pour ouvrir un nouveau secteur : affectez au moins 1 Foreuse compatible sur la parcelle dans Prospection, puis lancez le Carottage (plus vous mettez de foreuses, plus le sondage est rapide).\n3. Une fois le filon découvert et ouvert, décapez le mort-terrain (Bulldozer + Excavatrice + Camion) puis activez les 7 maillons d’extraction.\n4. Pensez à recruter 2 conducteurs par engin roulant et 1 mécanicien par installation fixe dans l’onglet RH.',
+                 'VERROUILLE', TRUE),
+                ('Direction Gold Mine', 'admin', 'GUIDE', '⚙️ Équilibrer sa Chaîne de Production (7 Maillons)',
+                 E'Pour maximiser votre rendement d’or sans surconsommer de carburant ni user vos machines inutilement :\n\n• Chaque secteur en exploitation fonctionne sur 7 étapes : Excavation → Transport → Chargement → Trémie → Convoyeur → Traitement → Lavage.\n• Le débit réel de votre mine est limité par l’étape la plus faible (le maillon limitant).\n• Ajustez la cadence (t/h) de chaque machine dans le panneau Chantier du secteur pour aligner tous les maillons au même débit !',
+                 'VERROUILLE', TRUE),
+                ('Direction Gold Mine', 'admin', 'BUG', '🐛 Comment signaler un bug efficacement ?',
+                 E'Si vous rencontrez un problème en jeu, créez un nouveau sujet dans la rubrique "Signalement de Bug" en précisant :\n\n1. L’onglet ou le secteur concerné (ex: Prospection Secteur B, Bourse, RH...).\n2. L’action que vous veniez d’effectuer.\n3. Le message affiché ou le comportement constaté.\n\nL’équipe Admin passera le sujet en "✅ Résolu" dès que le correctif sera déployé !',
+                 'VERROUILLE', TRUE)
+            `);
+        }
+
         await client.query('COMMIT');
         console.log('✅ Structure PostgreSQL propre initialisée avec succès.');
     } catch (err) {

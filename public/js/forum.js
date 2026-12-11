@@ -55,6 +55,8 @@ async function chargerModuleForum(cat = forumFiltreCat) {
             const pinIcon = t.is_pinned ? '📌 ' : '';
             const statutBadge = t.statut === 'RESOLU'
                 ? '<span class="ui green mini label">✅ Résolu</span>'
+                : t.statut === 'VERROUILLE'
+                ? '<span class="ui orange mini label">🔒 Verrouillé</span>'
                 : '<span class="ui grey mini label">💬 Ouvert</span>';
             const dateMaj = new Date(t.last_reply_at || t.created_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
             return `
@@ -145,8 +147,15 @@ async function ouvrirSujetForum(topicId) {
             ? `<button class="ui mini button" onclick="modererSujetForum(${topic.id}, 'REOPEN')">🔓 Réouvrir</button>`
             : `<button class="ui mini green button" onclick="modererSujetForum(${topic.id}, 'RESOLVE')">✅ Marquer Résolu</button>`)
         : '';
+    const btnLock = isStaff
+        ? (topic.statut === 'VERROUILLE'
+            ? `<button class="ui mini green basic button" onclick="modererSujetForum(${topic.id}, 'REOPEN')">🔓 Déverrouiller</button>`
+            : `<button class="ui mini orange basic button" onclick="modererSujetForum(${topic.id}, 'LOCK')">🔒 Verrouiller</button>`)
+        : '';
+
     const btnStaff = isStaff
         ? `<button class="ui mini yellow basic button" onclick="modererSujetForum(${topic.id}, 'PIN')">📌 ${topic.is_pinned ? 'Désépingler' : 'Épingler'}</button>
+           ${btnLock}
            <button class="ui mini red button" onclick="if(confirm('Supprimer définitivement ce sujet ?')) modererSujetForum(${topic.id}, 'DELETE')">🗑️ Supprimer</button>`
         : '';
 
@@ -173,6 +182,7 @@ async function ouvrirSujetForum(topicId) {
                 <div style="margin-bottom:6px;">
                     <span class="ui ${meta.color} mini label">${meta.label}</span>
                     ${topic.statut === 'RESOLU' ? '<span class="ui green mini label">✅ Résolu</span>' : ''}
+                    ${topic.statut === 'VERROUILLE' ? '<span class="ui orange mini label">🔒 Verrouillé</span>' : ''}
                 </div>
                 <h3 style="color:#fbbf24; margin:6px 0;">${echapperHtmlForum(topic.titre)}</h3>
                 <div style="font-size:0.85em; color:#a8a29e; margin-bottom:10px;">
@@ -184,12 +194,15 @@ async function ouvrirSujetForum(topicId) {
             <h4 style="color:#fbbf24; margin-bottom:10px;">💬 Réponses (${posts.length})</h4>
             <div style="margin-bottom:16px;">${reponsesHtml}</div>
 
-            <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:12px;">
-                <textarea id="forum-reply-content" rows="3" maxlength="3000" placeholder="Écrire une réponse..." style="width:100%; padding:8px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px; margin-bottom:8px;"></textarea>
-                <div style="display:flex; justify-content:flex-end;">
-                    <button class="ui small yellow button" onclick="repondreSujetForum(${topic.id})">📤 Envoyer la réponse</button>
-                </div>
-            </div>
+            ${(topic.statut === 'VERROUILLE' && !isStaff)
+                ? `<div style="background:#1c1917; border:1px solid #78350f; border-radius:6px; padding:12px; color:#fb923c; text-align:center;">🔒 Ce sujet est verrouillé par l’équipe d’administration.</div>`
+                : `<div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:12px;">
+                     <textarea id="forum-reply-content" rows="3" maxlength="3000" placeholder="Écrire une réponse..." style="width:100%; padding:8px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px; margin-bottom:8px;"></textarea>
+                     <div style="display:flex; justify-content:flex-end;">
+                         <button class="ui small yellow button" onclick="repondreSujetForum(${topic.id})">📤 Envoyer la réponse</button>
+                     </div>
+                   </div>`
+            }
         </div>
     `;
 }
