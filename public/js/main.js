@@ -161,23 +161,27 @@ async function chargerEtatJeu() {
         const dataLinks = await resLinks.json();
         const linkTchat = document.getElementById('link-tchatgc-game');
         if (linkTchat) {
+            linkTchat.removeAttribute('target');
             if (dataLinks.tchatgcUrl) linkTchat.href = dataLinks.tchatgcUrl;
             linkTchat.onclick = async (ev) => {
                 ev.preventDefault();
                 document.querySelectorAll('.gm-drop.open').forEach(d => d.classList.remove('open'));
-                const win = window.open('about:blank', '_blank');
+                selectionnerPole(null, false);
+                changerOnglet('tchat', linkTchat);
+
+                const iframe = document.getElementById('tchatgc-iframe');
+                const extBtn = document.getElementById('btn-tchat-external');
+                let targetUrl = dataLinks.tchatgcUrl || 'https://onrender.com';
                 try {
                     const rSso = await fetch('/api/auth/tchat-sso');
                     const dSso = await rSso.json();
-                    if (dSso.success && dSso.url) {
-                        if (win) win.location.href = dSso.url;
-                        else window.location.href = dSso.url;
-                        return;
-                    }
+                    if (dSso.success && dSso.url) targetUrl = dSso.url;
                 } catch (e) {}
-                const fallbackUrl = dataLinks.tchatgcUrl || 'https://onrender.com';
-                if (win) win.location.href = fallbackUrl;
-                else window.location.href = fallbackUrl;
+
+                if (extBtn) extBtn.href = targetUrl;
+                if (iframe && iframe.src !== targetUrl) {
+                    iframe.src = targetUrl;
+                }
             };
         }
 
