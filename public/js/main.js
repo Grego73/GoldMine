@@ -1689,6 +1689,7 @@ function filtrerEtapeChantier(etapeKey) {
 function correspondEtapeEngin(categorie, etapeKey) {
     if (!etapeKey || etapeKey === 'TOUTES') return true;
     const cat = (categorie || '').toLowerCase();
+    if (etapeKey === 'Forage') return cat.includes('forag');
     if (etapeKey === 'Decapage') return cat.includes('décap') || cat.includes('decap');
     if (etapeKey === 'Transport') return cat.includes('transport');
     if (etapeKey === 'Chargement') return cat.includes('charg');
@@ -1723,7 +1724,9 @@ function rendreChantierSecteur(idx) {
 
     const st = calculerStatsSecteur(idx);
     const estEnRehab = p.estSondee && (p.enCoursRehab === true || (parseFloat(p.reserveReelle) || 0) <= 0);
-    const etapesAutorisees = (st.estEnDecapage || estEnRehab)
+    const etapesAutorisees = !p.estSondee
+        ? ['Forage']
+        : (st.estEnDecapage || estEnRehab)
         ? ['Decapage', 'Excavation', 'Transport']
         : ['Excavation', 'Transport', 'Chargement', 'Tremie', 'Convoyeur', 'Traitement', 'Lavage'];
 
@@ -1749,7 +1752,70 @@ function rendreChantierSecteur(idx) {
     const alertEl = document.getElementById('sector-bottleneck-alert');
     alertEl.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px;';
 
-    if (st.estEnDecapage) {
+    if (!p.estSondee) {
+        const prof = parseInt(p.profondeurMetres, 10) || 20;
+        const palierProf = (Math.min(10, Math.max(1, parseInt(etat.niveau, 10) || 1)) - 1) * (parseFloat(CONFIG.profondeurParNiveauMetres) || 100);
+        const maxP = (parseFloat(CONFIG.profondeurMaxForagePetit) || 20) + palierProf;
+        const maxM = (parseFloat(CONFIG.profondeurMaxForageMoyen) || 40) + palierProf;
+        const maxG = Math.min(1000, (parseFloat(CONFIG.profondeurMaxForageGeant) || 60) + palierProf);
+        const gabRequis = prof <= maxP ? `Petit (≤ ${maxP} m)` : prof <= maxM ? `Moyen (≤ ${maxM} m)` : `Géant (≤ ${maxG} m)`;
+
+        const foreusesSec = st.affectes.filter(e => (e.categorie || '').toLowerCase().includes('forag'));
+        const foreusesCompat = foreusesSec.filter(f => {
+            const g = (f.gabarit || 'Petit').toLowerCase();
+            const cap = g.includes('g') ? maxG : (g === 'moyen' ? maxM : maxP);
+            return cap >= prof;
+        });
+
+        const vitForage = Math.max(0.5, parseFloat(CONFIG.vitesseForageMetresHeure) || 5);
+        const hasGeo = Array.isArray(etat.cadres) && etat.cadres.includes('GEOLOGUE');
+        const estVipFor = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+        const multVipFor = estVipFor ? Math.max(0.2, 1 - (parseFloat(CONFIG.vipBonusVitesseForagePct) || 0.20)) : 1;
+        const diviseur = Math.max(1, foreusesCompat.length);
+        const dureeEstH = Math.max(1, +(((prof / vitForage) * multVipFor * (hasGeo ? 0.7 : 1)) / diviseur).toFixed(1));
+
+        let statutForageTxt = `À l'arrêt — Affectez au moins 1 foreuse ${gabRequis}`;
+        if (p.enCoursForage && p.forageFinAt && Date.now() < Number(p.forageFinAt)) {
+            const restMin = Math.max(1, Math.ceil((Number(p.forageFinAt) - Date.now()) / 60000));
+            statutForageTxt = `🛢️ Forage en cours (${foreusesCompat.length} foreuse(s) • fin dans ~${Math.floor(restMin / 60)}h${String(restMin % 60).padStart(2, '0')})`;
+        } else if (p.enAttenteNouveauFilon) {
+            statutForageTxt = `⏳ Nouveau filon en préparation`;
+        }
+
+        document.getElementById('sector-chantier-title').innerHTML = `
+            <div>🛢️ Carottage Géologique — ${p.nom} (${prof} m) | Pureté : <span style="color:#a8a29e;">❓ Inconnue</span> | Réserve : <span style="color:#a8a29e;">❓ Inconnue</span></div>
+            <div style="font-size:0.86em; color:#fb923c; margin-top:4px;">${statutForageTxt}</div>
+        `;
+
+        gridEl.innerHTML = `
+            <div style="background:#1c1917; padding:10px; border-radius:6px; border:1px solid #44403c; border-bottom:3px solid #38bdf8; text-align:center;">
+                <div style="font-size:0.8em; color:#a8a29e;">📏 Profondeur & Gabarit</div>
+                <div style="font-size:1.1em; font-weight:800; color:#38bdf8; margin:2px 0;">${prof} m</div>
+                <div style="font-size:0.78em; color:#d6d3d1;">Requis : ${gabRequis}</div>
+            </div>
+            <div style="background:#1c1917; padding:10px; border-radius:6px; border:1px solid #44403c; border-bottom:3px solid ${foreusesCompat.length > 0 ? '#34d399' : '#ef4444'}; text-align:center;">
+                <div style="font-size:0.8em; color:#a8a29e;">🛢️ Foreuses compatibles</div>
+                <div style="font-size:1.1em; font-weight:800; color:${foreusesCompat.length > 0 ? '#34d399' : '#f87171'}; margin:2px 0;">${foreusesCompat.length} active(s)</div>
+                <div style="font-size:0.78em; color:#d6d3d1;">Vitesse : ${diviseur}x</div>
+            </div>
+            <div style="background:#1c1917; padding:10px; border-radius:6px; border:1px solid #44403c; border-bottom:3px solid #fbbf24; text-align:center;">
+                <div style="font-size:0.8em; color:#a8a29e;">⏳ Durée estimée</div>
+                <div style="font-size:1.1em; font-weight:800; color:#fbbf24; margin:2px 0;">~${dureeEstH} h</div>
+                <div style="font-size:0.78em; color:#d6d3d1;">Coût : ${CONFIG.coutCarottage} €</div>
+            </div>
+        `;
+
+        if (p.enCoursForage) {
+            alertEl.innerHTML = `<span class="ui orange label">🛢️ Carottage en cours avec ${foreusesCompat.length} foreuse(s) — Ajoutez d'autres foreuses compatibles ci-dessous pour accélérer immédiatement le forage !</span>`;
+        } else if (foreusesCompat.length === 0) {
+            alertEl.innerHTML = `<span class="ui red label">⛔ Aucune foreuse ${gabRequis} affectée sur ${p.nom} : sélectionnez une foreuse compatible dans le tiroir ci-dessous.</span>`;
+        } else {
+            alertEl.innerHTML = `
+                <span class="ui green label">✅ ${foreusesCompat.length} foreuse(s) prête(s) sur ${p.nom} (durée estimée : ~${dureeEstH}h)</span>
+                <button class="ui mini orange button" onclick="actionMine('parcelle', ${p.id})">🛢️ Lancer le carottage (${CONFIG.coutCarottage} €)</button>
+            `;
+        }
+    } else if (st.estEnDecapage) {
         const rest = Math.round(parseFloat(p.sterilesRestants) || 0);
         const tot = Math.max(1, Math.round(parseFloat(p.sterilesTotal) || rest));
         const pct = Math.min(100, Math.round(((tot - rest) / tot) * 100));
