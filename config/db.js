@@ -25,8 +25,14 @@ async function initDB() {
                 verification_code VARCHAR(10),
                 reset_code VARCHAR(10),
                 is_banned BOOLEAN DEFAULT FALSE,
+                profile_region VARCHAR(80) DEFAULT '',
+                profile_motto VARCHAR(140) DEFAULT '',
+                profile_bio TEXT DEFAULT '',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_region VARCHAR(80) DEFAULT '';
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_motto VARCHAR(140) DEFAULT '';
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_bio TEXT DEFAULT '';
         `);
 
         // 2. Mines & Entreprises des PDG
@@ -533,6 +539,27 @@ async function initDB() {
                  'VERROUILLE', TRUE)
             `);
         }
+
+        // 22. Tchat Natif Intégré (Général, Alliance Consortium & Messages Privés)
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS game_chat_messages (
+                id SERIAL PRIMARY KEY,
+                canal_type VARCHAR(20) NOT NULL DEFAULT 'GENERAL',
+                consortium_id INTEGER REFERENCES consortiums(id) ON DELETE CASCADE DEFAULT NULL,
+                sender_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                sender_name VARCHAR(50) NOT NULL,
+                sender_role VARCHAR(20) DEFAULT 'player',
+                sender_tag VARCHAR(12) DEFAULT NULL,
+                sender_vip BOOLEAN DEFAULT FALSE,
+                recipient_id INTEGER REFERENCES users(id) ON DELETE CASCADE DEFAULT NULL,
+                recipient_name VARCHAR(50) DEFAULT NULL,
+                contenu TEXT NOT NULL,
+                is_read BOOLEAN DEFAULT FALSE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_game_chat_canal ON game_chat_messages (canal_type, consortium_id, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_game_chat_prive ON game_chat_messages (sender_id, recipient_id, id DESC);
+        `);
 
         await client.query('COMMIT');
         console.log('✅ Structure PostgreSQL propre initialisée avec succès.');

@@ -1,0 +1,281 @@
+const express = require('express');
+const router = express.Router();
+const { pool } = require('../config/db');
+
+function requireAuth(req, res, next) {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ error: 'Session expirée.' });
+    }
+    next();
+}
+
+// 1. RÉCUPÉRER LE CONTEXTE TCHAT (CONSORTIUM, LISTE PDG, CONNECTÉS, NON-LUS MP)
+router.get('/context', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    try {
+        await pool.query('UPDATE mines SET updated_at = CURRENT_TIMESTAMP WHERE user_id = $1', [userId]).catch(() => {});
+        const consRes = await pool.query(
+            `SELECT c.id, c.nom, c.tag FROM consortium_members cm JOIN consortiums c ON c.id = cm.consortium_id WHERE cm.user_id = $1`,
+            [userId]
+        );
+        const playersRes = await pool.query(
+            `SELECT u.id, u.username, u.role, c.tag AS consortium_tag,
+                    (m.vip_until IS NOT NULL AND m.vip_until > CURRENT_TIMESTAMP) AS is_vip,
+                    (m.updated_at IS NOT NULL AND m.updated_at > CURRENT_TIMESTAMP - INTERVAL '10 minutes') AS is_online
+             FROM users u
+             LEFT JOIN mines m ON m.user_id = u.id
+             LEFT JOIN consortium_members cm ON cm.user_id = u.id
+             LEFT JOIN consortiums c ON c.id = cm.consortium_id
+             WHERE u.is_banned = FALSE AND u.id <> $1
+             ORDER BY is_online DESC, u.username ASC`,
+            [userId]
+        );
+        const onlineRes = await pool.query(
+            `SELECT u.id, u.username, u.role, c.tag AS consortium_tag,
+                    (m.vip_until IS NOT NULL AND m.vip_until > CURRENT_TIMESTAMP) AS is_vip,
+                    (COALESCE(TRIM(u.profile_region), '') <> '' OR COALESCE(TRIM(u.profile_motto), '') <> '' OR COALESCE(TRIM(u.profile_bio), '') <> '') AS has_profile
+             FROM users u
+             JOIN mines m ON m.user_id = u.id
+             LEFT JOIN consortium_members cm ON cm.user_id = u.id
+             LEFT JOIN consortiums c ON c.id = cm.consortium_id
+             WHERE u.is_banned = FALSE AND m.updated_at > CURRENT_TIMESTAMP - INTERVAL '10 minutes'
+             ORDER BY u.username ASC`
+        );
+        const unreadRes = await pool.query(
+            `SELECT sender_id, sender_name, COUNT(*) AS nb
+             FROM game_chat_messages
+             WHERE canal_type = 'PRIVE' AND recipient_id = $1 AND is_read = FALSE
+             GROUP BY sender_id, sender_name`,
+            [userId]
+        );
+        res.json({
+            consortium: consRes.rows.at(0) || null,
+            players: playersRes.rows,
+            onlinePlayers: onlineRes.rows,
+            unreadBySender: unreadRes.rows
+        });
+    } catch (err) {
+        console.error('Erreur GET /chat/context :', err);
+        res.status(500).json({ error: 'Erreur chargement contexte tchat.' });
+    }
+});
+
+// 2. LIRE LES MESSAGES D'UN CANAL (GENERAL, ALLIANCE OU PRIVE)
+router.get('/messages', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const canal = (req.query.canal || 'GENERAL').toUpperCase();
+    const targetId = parseInt(req.query.targetId, 10) || 0;
+
+    try {
+        if (canal === 'ALLIANCE') {
+            const consRes = await pool.query('SELECT consortium_id FROM consortium_members WHERE user_id = $1', [userId]);
+            const consId = consRes.rows.at(0)?.consortium_id;
+            if (!consId) return res.json({ messages: [], noAlliance: true });
+
+            const msgRes = await pool.query(
+                `SELECT * FROM (
+                    SELECT * FROM game_chat_messages
+                    WHERE canal_type = 'ALLIANCE' AND consortium_id = $1
+                    ORDER BY id DESC LIMIT 60
+                 ) sub ORDER BY id ASC`,
+                [consId]
+            );
+            return res.json({ messages: msgRes.rows });
+        }
+
+        if (canal === 'PRIVE') {
+            if (targetId <= 0) return res.json({ messages: [] });
+            await pool.query(
+                `UPDATE game_chat_messages SET is_read = TRUE
+                 WHERE canal_type = 'PRIVE' AND sender_id = $1 AND recipient_id = $2 AND is_read = FALSE`,
+                [targetId, userId]
+            );
+            const msgRes = await pool.query(
+                `SELECT * FROM (
+                    SELECT * FROM game_chat_messages
+                    WHERE canal_type = 'PRIVE'
+                      AND ((sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1))
+                    ORDER BY id DESC LIMIT 60
+                 ) sub ORDER BY id ASC`,
+                [userId, targetId]
+            );
+            return res.json({ messages: msgRes.rows });
+        }
+
+        // GENERAL par défaut
+        const msgRes = await pool.query(
+            `SELECT * FROM (
+                SELECT * FROM game_chat_messages
+                WHERE canal_type = 'GENERAL'
+                ORDER BY id DESC LIMIT 60
+             ) sub ORDER BY id ASC`
+        );
+        res.json({ messages: msgRes.rows });
+    } catch (err) {
+        console.error('Erreur GET /chat/messages :', err);
+        res.status(500).json({ error: 'Erreur chargement messages.' });
+    }
+});
+
+// 3. ENVOYER UN MESSAGE
+router.post('/send', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const canal = ['GENERAL', 'ALLIANCE', 'PRIVE'].includes((req.body.canal || '').toUpperCase())
+        ? req.body.canal.toUpperCase()
+        : 'GENERAL';
+    const contenu = (req.body.contenu || '').trim().slice(0, 600);
+    const targetId = parseInt(req.body.targetId, 10) || 0;
+
+    if (!contenu) return res.status(400).json({ error: 'Message vide.' });
+
+    try {
+        const uRes = await pool.query(
+            `SELECT u.username, u.role, c.id AS consortium_id, c.tag AS consortium_tag,
+                    EXISTS(SELECT 1 FROM mines m WHERE m.user_id = u.id AND m.vip_until > CURRENT_TIMESTAMP) AS is_vip
+             FROM users u
+             LEFT JOIN consortium_members cm ON cm.user_id = u.id
+             LEFT JOIN consortiums c ON c.id = cm.consortium_id
+             WHERE u.id = $1`,
+            [userId]
+        );
+        const sender = uRes.rows.at(0);
+        if (!sender) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+
+        if (canal === 'ALLIANCE') {
+            if (!sender.consortium_id) {
+                return res.status(400).json({ error: 'Rejoignez ou fondez d’abord un Consortium pour écrire dans le salon d’alliance.' });
+            }
+            await pool.query(
+                `INSERT INTO game_chat_messages (canal_type, consortium_id, sender_id, sender_name, sender_role, sender_tag, sender_vip, contenu)
+                 VALUES ('ALLIANCE', $1, $2, $3, $4, $5, $6, $7)`,
+                [sender.consortium_id, userId, sender.username, sender.role, sender.consortium_tag, sender.is_vip, contenu]
+            );
+            return res.json({ success: true });
+        }
+
+        if (canal === 'PRIVE') {
+            const targetUsername = (req.body.targetUsername || '').trim();
+            let dest = null;
+            if (targetUsername) {
+                const destRes = await pool.query('SELECT id, username FROM users WHERE LOWER(username) = LOWER($1) AND is_banned = FALSE', [targetUsername]);
+                dest = destRes.rows.at(0);
+            } else if (targetId > 0) {
+                const destRes = await pool.query('SELECT id, username FROM users WHERE id = $1 AND is_banned = FALSE', [targetId]);
+                dest = destRes.rows.at(0);
+            }
+            if (!dest) return res.status(404).json({ error: 'PDG destinataire introuvable. Vérifiez l’orthographe du pseudo.' });
+            if (dest.id === userId) return res.status(400).json({ error: 'Vous ne pouvez pas vous envoyer un message privé à vous-même.' });
+
+            await pool.query(
+                `INSERT INTO game_chat_messages (canal_type, sender_id, sender_name, sender_role, sender_tag, sender_vip, recipient_id, recipient_name, contenu)
+                 VALUES ('PRIVE', $1, $2, $3, $4, $5, $6, $7, $8)`,
+                [userId, sender.username, sender.role, sender.consortium_tag, sender.is_vip, dest.id, dest.username, contenu]
+            );
+            return res.json({ success: true, recipient: { id: dest.id, username: dest.username } });
+        }
+
+        await pool.query(
+            `INSERT INTO game_chat_messages (canal_type, sender_id, sender_name, sender_role, sender_tag, sender_vip, contenu)
+             VALUES ('GENERAL', $1, $2, $3, $4, $5, $6)`,
+            [userId, sender.username, sender.role, sender.consortium_tag, sender.is_vip, contenu]
+        );
+        res.json({ success: true });
+    } catch (err) {
+        console.error('Erreur POST /chat/send :', err);
+        res.status(500).json({ error: 'Erreur envoi du message.' });
+    }
+});
+
+// 3B. PROFIL PUBLIC D'UN PDG
+router.get('/profile/:username', requireAuth, async (req, res) => {
+    const pseudo = (req.params.username || '').trim();
+    if (!pseudo) return res.status(400).json({ error: 'Pseudo manquant.' });
+    try {
+        const pRes = await pool.query(
+            `SELECT u.id, u.username, u.role, u.created_at,
+                    u.profile_region, u.profile_motto, u.profile_bio,
+                    m.jour, m.niveau, m.prestige_points, m.marketing_points, m.mineurs, m.foreuses,
+                    m.parcelles, m.updated_at,
+                    (m.vip_until IS NOT NULL AND m.vip_until > CURRENT_TIMESTAMP) AS is_vip,
+                    (m.updated_at IS NOT NULL AND m.updated_at > CURRENT_TIMESTAMP - INTERVAL '10 minutes') AS is_online,
+                    c.nom AS consortium_nom, c.tag AS consortium_tag,
+                    (SELECT COUNT(*) FROM player_fleet pf WHERE pf.owner_id = u.id) AS nb_engins
+             FROM users u
+             LEFT JOIN mines m ON m.user_id = u.id
+             LEFT JOIN consortium_members cm ON cm.user_id = u.id
+             LEFT JOIN consortiums c ON c.id = cm.consortium_id
+             WHERE LOWER(u.username) = LOWER($1) AND u.is_banned = FALSE`,
+            [pseudo]
+        );
+        const row = pRes.rows.at(0);
+        if (!row) return res.status(404).json({ error: 'Profil PDG introuvable.' });
+
+        const parcelles = Array.isArray(row.parcelles) ? row.parcelles : [];
+        const fossesActives = parcelles.filter((p, idx) => !p.enCoursRehab && (p.estOuverte || idx === 0) && (parseFloat(p.reserveReelle) || 0) > 0).length;
+        const region = (row.profile_region || '').trim();
+        const motto = (row.profile_motto || '').trim();
+        const bio = (row.profile_bio || '').trim();
+
+        res.json({
+            id: row.id,
+            username: row.username,
+            role: row.role,
+            createdAt: row.created_at,
+            jour: row.jour || 1,
+            niveau: row.niveau || 1,
+            prestigePoints: row.prestige_points || 0,
+            marketingPoints: Math.round(parseFloat(row.marketing_points) || 10),
+            mineurs: row.mineurs || 0,
+            nbEngins: parseInt(row.nb_engins, 10) || 0,
+            fossesActives,
+            isVip: Boolean(row.is_vip),
+            isOnline: Boolean(row.is_online),
+            consortiumNom: row.consortium_nom || null,
+            consortiumTag: row.consortium_tag || null,
+            region,
+            motto,
+            bio,
+            hasProfile: Boolean(region || motto || bio)
+        });
+    } catch (err) {
+        console.error('Erreur GET /chat/profile :', err);
+        res.status(500).json({ error: 'Erreur chargement du profil.' });
+    }
+});
+
+// 3C. ENREGISTRER SON PROPRE PROFIL PDG
+router.post('/profile', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const region = (req.body.region || '').trim().slice(0, 80);
+    const motto = (req.body.motto || '').trim().slice(0, 140);
+    const bio = (req.body.bio || '').trim().slice(0, 800);
+    try {
+        await pool.query(
+            `UPDATE users SET profile_region = $1, profile_motto = $2, profile_bio = $3 WHERE id = $4`,
+            [region, motto, bio, userId]
+        );
+        res.json({ success: true, message: '✅ Votre fiche profil PDG a bien été enregistrée.' });
+    } catch (err) {
+        console.error('Erreur POST /chat/profile :', err);
+        res.status(500).json({ error: 'Erreur lors de la sauvegarde du profil.' });
+    }
+});
+
+// 4. SUPPRIMER UN MESSAGE (MODÉRATION ADMIN)
+router.delete('/messages/:id', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const msgId = parseInt(req.params.id, 10);
+    try {
+        const uRes = await pool.query('SELECT role FROM users WHERE id = $1', [userId]);
+        const role = uRes.rows.at(0)?.role || 'player';
+        if (role !== 'admin' && role !== 'moderator') {
+            return res.status(403).json({ error: 'Réservé à la modération.' });
+        }
+        await pool.query('DELETE FROM game_chat_messages WHERE id = $1', [msgId]);
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ error: 'Erreur suppression message.' });
+    }
+});
+
+module.exports = router;
