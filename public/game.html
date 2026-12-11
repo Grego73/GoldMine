@@ -8,41 +8,47 @@
 </head>
 <body>
 
-<div class="mine-nav" style="display:flex; flex-direction:column; padding:8px 16px; gap:8px;">
-    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-bottom:8px; border-bottom:1px solid #44403c;">
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <span style="font-weight:900; color:#fbbf24; font-size:1.15em; letter-spacing:0.5px;">⛏️ GOLD MINE</span>
-            <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#292524; border:1px solid #57534e; color:#a8a29e; padding:3px 10px; border-radius:999px; font-size:0.8em; font-weight:700;" title="Cliquer pour ouvrir l'Espace VIP">
-                Statut Standard
-            </span>
+<div class="mine-nav" style="display:block; padding:10px 0;">
+    <div class="ui container" style="display:flex; flex-direction:column; gap:10px;">
+        <!-- Ligne 1 : Logo, statut et utilitaires rassemblés au centre -->
+        <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:14px; padding-bottom:10px; border-bottom:1px solid #44403c;">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-weight:900; color:#fbbf24; font-size:1.15em; letter-spacing:0.5px;">⛏️ GOLD MINE</span>
+                <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#292524; border:1px solid #57534e; color:#a8a29e; padding:3px 10px; border-radius:999px; font-size:0.8em; font-weight:700;" title="Cliquer pour ouvrir l'Espace VIP">
+                    Statut Standard
+                </span>
+            </div>
+
+            <span style="width:1px; height:18px; background:#44403c;"></span>
+
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800;" onclick="changerOnglet('vip', this); chargerModuleVip();">
+                    👑 Boutique VIP (<span id="nav-vip-tokens">0</span> 🪙)
+                </button>
+                <span id="countdown-cloture" class="ui label" style="margin:0; font-size:0.82em;">⏳ Clôture : --h--</span>
+                <a href="/regles.html" class="item" style="padding:4px 8px;" title="Règles & Tutoriel">📖 Règles</a>
+                <a href="#" target="_blank" id="link-tchatgc-game" class="item" style="padding:4px 8px;" title="Salon de discussion">💬 Tchat</a>
+                <a href="/admin/index.html" id="btn-admin-link" class="ui orange mini button" style="display:none; margin:0;">🛡️ Admin</a>
+                <a class="item" onclick="deconnexion()" style="color:#f87171; padding:4px 8px;" title="Déconnexion">🚪 Quitter</a>
+            </div>
         </div>
 
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800;" onclick="changerOnglet('vip', this); chargerModuleVip();">
-                👑 Boutique VIP (<span id="nav-vip-tokens">0</span> 🪙)
-            </button>
-            <span id="countdown-cloture" class="ui label" style="margin:0; font-size:0.82em;">⏳ Clôture : --h--</span>
-            <a href="/regles.html" class="item" title="Règles & Tutoriel">📖 Règles</a>
-            <a href="#" target="_blank" id="link-tchatgc-game" class="item" title="Salon de discussion">💬 Tchat</a>
-            <a href="/admin/index.html" id="btn-admin-link" class="ui orange mini button" style="display:none; margin:0;">🛡️ Admin</a>
-            <a class="item" onclick="deconnexion()" style="color:#f87171;" title="Déconnexion">🚪 Quitter</a>
+        <!-- Ligne 2 : Onglets de navigation centrés et groupés -->
+        <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px;">
+            <a class="item active" onclick="changerOnglet('mine', this)">🏭 Fosse & Équipe</a>
+            <a class="item" id="nav-materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel</a>
+            <a class="item" id="nav-rh" onclick="changerOnglet('rh', this); chargerModuleRH();">👔 RH & Direction</a>
+            <a class="item" onclick="changerOnglet('prospection', this)">🗺️ Prospection</a>
+            <a class="item" id="nav-research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 R&D</a>
+
+            <span style="width:1px; height:18px; background:#44403c; margin:0 6px;"></span>
+
+            <a class="item" onclick="changerOnglet('marche', this)">📈 Bourse & Cours</a>
+            <a class="item" onclick="changerOnglet('clients', this)">🤝 Acheteurs & Ventes</a>
+            <a class="item" id="nav-banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques</a>
+            <a class="item" id="nav-consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
+            <a class="item" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement</a>
         </div>
-    </div>
-
-    <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px;">
-        <a class="item active" onclick="changerOnglet('mine', this)">🏭 Fosse & Équipe</a>
-        <a class="item" id="nav-materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel</a>
-        <a class="item" id="nav-rh" onclick="changerOnglet('rh', this); chargerModuleRH();">👔 RH & Direction</a>
-        <a class="item" onclick="changerOnglet('prospection', this)">🗺️ Prospection</a>
-        <a class="item" id="nav-research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 R&D</a>
-
-        <span style="width:1px; height:18px; background:#44403c; margin:0 6px;"></span>
-
-        <a class="item" onclick="changerOnglet('marche', this)">📈 Bourse & Cours</a>
-        <a class="item" onclick="changerOnglet('clients', this)">🤝 Acheteurs & Ventes</a>
-        <a class="item" id="nav-banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques</a>
-        <a class="item" id="nav-consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
-        <a class="item" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement</a>
     </div>
 </div>
 
@@ -192,9 +198,19 @@
 
             <div id="sub-flotte" class="eq-subtab">
                 <h4 style="color:#fbbf24; margin-bottom:10px;">Mes Engins en Propriété</h4>
+                <div id="vip-bulk-fleet-bar" style="display:none; background:rgba(245,158,11,0.12); border:1px solid #b45309; border-radius:6px; padding:8px 12px; margin-bottom:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                    <span style="color:#fbbf24; font-weight:800; font-size:0.88em;">👑 Actions groupées VIP (<span id="vip-fleet-selected-count">0</span> sélectionné(s)) :</span>
+                    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                        <select id="vip-fleet-target-sector" style="padding:4px 8px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;"></select>
+                        <button class="ui mini yellow button" style="margin:0;" onclick="executerActionGroupeeVipFlotte('MOVE')">🚚 Affecter / Déplacer</button>
+                        <button class="ui mini blue button" style="margin:0;" onclick="executerActionGroupeeVipFlotte('REVISE')">🔧 Réviser</button>
+                        <button class="ui mini red button" style="margin:0;" onclick="executerActionGroupeeVipFlotte('FIX')">🚨 Réparer</button>
+                        <button class="ui mini orange button" style="margin:0;" onclick="executerActionGroupeeVipFlotte('SELL')">🏷️ Vendre en lot</button>
+                    </div>
+                </div>
                 <table class="ui table">
                     <thead>
-                        <tr><th>Engin</th><th>Rendement</th><th>Carburant</th><th>Usure</th><th>Statut</th><th>Actions</th></tr>
+                        <tr id="eq-my-fleet-thead-row"><th>Engin</th><th>Rendement</th><th>Carburant</th><th>Usure</th><th>Statut</th><th>Actions</th></tr>
                     </thead>
                     <tbody id="eq-my-fleet-tbody"></tbody>
                 </table>
