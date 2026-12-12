@@ -1,9 +1,10 @@
 const express = require('express');
 const session = require('express-session');
+const PgSession = require('connect-pg-simple')(session);
 const path = require('path');
 require('dotenv').config();
 
-const { initDB } = require('./config/db');
+const { pool, initDB } = require('./config/db');
 const { loadGameConfig } = require('./config/gameConfig');
 const LINKS = require('./config/links');
 const { APP_VERSION } = require('./config/version');
@@ -33,6 +34,11 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.use(session({
+    store: new PgSession({
+        pool,
+        tableName: 'user_sessions',
+        createTableIfMissing: true
+    }),
     secret: process.env.SESSION_SECRET || 'gold-mine-secret-key-2026',
     resave: false,
     saveUninitialized: false,
@@ -41,6 +47,19 @@ app.use(session({
         maxAge: 7 * 24 * 60 * 60 * 1000
     }
 }));
+
+const _lastPresencePing = new Map();
+app.use((req, res, next) => {
+    if (req.session && req.session.userId && req.path !== '/api/auth/logout') {
+        const uid = Number(req.session.userId);
+        const now = Date.now();
+        if (now - (_lastPresencePing.get(uid) || 0) > 20 * 1000) {
+            _lastPresencePing.set(uid, now);
+            pool.query('UPDATE users SET last_active_at = CURRENT_TIMESTAMP WHERE id = $1', [uid]).catch(() => {});
+        }
+    }
+    next();
+});
 
 app.use((req, res, next) => {
     if (req.path.endsWith('.html') || req.path === '/' || req.path.endsWith('.js')) {

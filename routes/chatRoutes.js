@@ -13,7 +13,7 @@ function requireAuth(req, res, next) {
 router.get('/context', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     try {
-        await pool.query('UPDATE mines SET updated_at = CURRENT_TIMESTAMP WHERE user_id = $1', [userId]).catch(() => {});
+        await pool.query('UPDATE users SET last_active_at = CURRENT_TIMESTAMP WHERE id = $1', [userId]).catch(() => {});
         const consRes = await pool.query(
             `SELECT c.id, c.nom, c.tag FROM consortium_members cm JOIN consortiums c ON c.id = cm.consortium_id WHERE cm.user_id = $1`,
             [userId]
@@ -21,7 +21,7 @@ router.get('/context', requireAuth, async (req, res) => {
         const playersRes = await pool.query(
             `SELECT u.id, u.username, u.role, c.tag AS consortium_tag,
                     (m.vip_until IS NOT NULL AND m.vip_until > CURRENT_TIMESTAMP) AS is_vip,
-                    (m.updated_at IS NOT NULL AND m.updated_at > CURRENT_TIMESTAMP - INTERVAL '10 minutes') AS is_online
+                    (u.last_active_at IS NOT NULL AND u.last_active_at > CURRENT_TIMESTAMP - INTERVAL '3 minutes') AS is_online
              FROM users u
              LEFT JOIN mines m ON m.user_id = u.id
              LEFT JOIN consortium_members cm ON cm.user_id = u.id
@@ -35,10 +35,10 @@ router.get('/context', requireAuth, async (req, res) => {
                     (m.vip_until IS NOT NULL AND m.vip_until > CURRENT_TIMESTAMP) AS is_vip,
                     (COALESCE(TRIM(u.profile_region), '') <> '' OR COALESCE(TRIM(u.profile_motto), '') <> '' OR COALESCE(TRIM(u.profile_bio), '') <> '') AS has_profile
              FROM users u
-             JOIN mines m ON m.user_id = u.id
+             LEFT JOIN mines m ON m.user_id = u.id
              LEFT JOIN consortium_members cm ON cm.user_id = u.id
              LEFT JOIN consortiums c ON c.id = cm.consortium_id
-             WHERE u.is_banned = FALSE AND m.updated_at > CURRENT_TIMESTAMP - INTERVAL '10 minutes'
+             WHERE u.is_banned = FALSE AND u.last_active_at IS NOT NULL AND u.last_active_at > CURRENT_TIMESTAMP - INTERVAL '3 minutes'
              ORDER BY u.username ASC`
         );
         const unreadRes = await pool.query(
@@ -197,7 +197,7 @@ router.get('/profile/:username', requireAuth, async (req, res) => {
                     m.jour, m.niveau, m.prestige_points, m.marketing_points, m.mineurs, m.foreuses,
                     m.parcelles, m.updated_at,
                     (m.vip_until IS NOT NULL AND m.vip_until > CURRENT_TIMESTAMP) AS is_vip,
-                    (m.updated_at IS NOT NULL AND m.updated_at > CURRENT_TIMESTAMP - INTERVAL '10 minutes') AS is_online,
+                    (u.last_active_at IS NOT NULL AND u.last_active_at > CURRENT_TIMESTAMP - INTERVAL '3 minutes') AS is_online,
                     c.nom AS consortium_nom, c.tag AS consortium_tag,
                     (SELECT COUNT(*) FROM player_fleet pf WHERE pf.owner_id = u.id) AS nb_engins
              FROM users u

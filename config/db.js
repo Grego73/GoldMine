@@ -28,11 +28,13 @@ async function initDB() {
                 profile_region VARCHAR(80) DEFAULT '',
                 profile_motto VARCHAR(140) DEFAULT '',
                 profile_bio TEXT DEFAULT '',
+                last_active_at TIMESTAMP DEFAULT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
             ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_region VARCHAR(80) DEFAULT '';
             ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_motto VARCHAR(140) DEFAULT '';
             ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_bio TEXT DEFAULT '';
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMP DEFAULT NULL;
         `);
 
         // 2. Mines & Entreprises des PDG

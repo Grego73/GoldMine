@@ -163,6 +163,7 @@ router.post('/login', async (req, res) => {
 
         req.session.user = { id: user.id, username: user.username, role: user.role };
         req.session.userId = user.id;
+        await pool.query('UPDATE users SET last_active_at = CURRENT_TIMESTAMP WHERE id = $1', [user.id]);
         await logJoueur(user.id, user.username, 'AUTH', 'Connexion au jeu');
 
         res.json({ success: true, user: req.session.user });
@@ -246,7 +247,11 @@ router.get('/tchat-sso', async (req, res) => {
     }
 });
 
-router.post('/logout', (req, res) => {
+router.post('/logout', async (req, res) => {
+    const uid = req.session?.userId || req.session?.user?.id;
+    if (uid) {
+        await pool.query('UPDATE users SET last_active_at = NULL WHERE id = $1', [uid]).catch(() => {});
+    }
     req.session.destroy();
     res.json({ success: true });
 });

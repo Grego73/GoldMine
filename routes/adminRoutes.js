@@ -599,6 +599,52 @@ router.get('/sales-recap', requireAdmin, async (req, res) => {
     }
 });
 
+// 6C. HISTORIQUE COMPLET DES TRANSACTIONS VIP & BOUTIQUE
+router.get('/vip-transactions', requireAdmin, async (req, res) => {
+    const username = (req.query.username || '').trim();
+    const typeTx = (req.query.type || '').trim().toUpperCase();
+    try {
+        const conditions = [];
+        const params = [];
+        if (username) {
+            params.push(`%${username}%`);
+            conditions.push(`u.username ILIKE $${params.length}`);
+        }
+        if (typeTx && typeTx !== 'ALL') {
+            params.push(typeTx);
+            conditions.push(`vt.type_tx = $${params.length}`);
+        }
+        const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+        const listRes = await pool.query(
+            `SELECT vt.id, vt.user_id, u.username, vt.type_tx, vt.stripe_session_id,
+                    vt.montant_euros, vt.jetons_delta, vt.details, vt.created_at
+             FROM vip_transactions vt
+             LEFT JOIN users u ON u.id = vt.user_id
+             ${whereSql}
+             ORDER BY vt.created_at DESC
+             LIMIT 250`,
+            params
+        );
+
+        const statsRes = await pool.query(
+            `SELECT COALESCE(SUM(montant_euros), 0) AS total_euros,
+                    COALESCE(SUM(CASE WHEN jetons_delta > 0 THEN jetons_delta ELSE 0 END), 0) AS total_jetons_credites,
+                    COALESCE(SUM(CASE WHEN jetons_delta < 0 THEN ABS(jetons_delta) ELSE 0 END), 0) AS total_jetons_depenses,
+                    COUNT(*) AS nb_total
+             FROM vip_transactions`
+        );
+
+        res.json({
+            transactions: listRes.rows,
+            stats: statsRes.rows.at(0) || { total_euros: 0, total_jetons_credites: 0, total_jetons_depenses: 0, nb_total: 0 }
+        });
+    } catch (err) {
+        console.error('Erreur admin /vip-transactions :', err);
+        res.status(500).json({ error: 'Erreur lecture historique VIP' });
+    }
+});
+
 // 7. VÉRIFICATION DE VERSION (SERVEUR ACTIF VS DERNIER COMMIT GITHUB)
 router.get('/version', requireAdmin, async (req, res) => {
     try {
