@@ -42,17 +42,30 @@ router.get('/context', requireAuth, async (req, res) => {
              ORDER BY u.username ASC`
         );
         const unreadRes = await pool.query(
-            `SELECT sender_id, sender_name, COUNT(*) AS nb
+            `SELECT sender_id, sender_name, COUNT(*) AS nb, MAX(id) AS last_id
              FROM game_chat_messages
              WHERE canal_type = 'PRIVE' AND recipient_id = $1 AND is_read = FALSE
              GROUP BY sender_id, sender_name`,
             [userId]
         );
+        const consRow = consRes.rows.at(0) || null;
+        let latestAllianceMsg = null;
+        if (consRow) {
+            const allRes = await pool.query(
+                `SELECT id, sender_id, sender_name FROM game_chat_messages
+                 WHERE canal_type = 'ALLIANCE' AND consortium_id = $1
+                 ORDER BY id DESC LIMIT 1`,
+                [consRow.id]
+            );
+            latestAllianceMsg = allRes.rows.at(0) || null;
+        }
         res.json({
-            consortium: consRes.rows.at(0) || null,
+            currentUserId: userId,
+            consortium: consRow,
             players: playersRes.rows,
             onlinePlayers: onlineRes.rows,
-            unreadBySender: unreadRes.rows
+            unreadBySender: unreadRes.rows,
+            latestAllianceMsg
         });
     } catch (err) {
         console.error('Erreur GET /chat/context :', err);

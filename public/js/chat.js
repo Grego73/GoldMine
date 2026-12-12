@@ -20,9 +20,16 @@ async function chargerModuleChat() {
         chatContextCache = await resCtx.json();
     }
 
+    if (chatCanalActif === 'ALLIANCE' && chatContextCache.latestAllianceMsg?.id) {
+        localStorage.setItem('gm_last_alliance_msg_id', String(chatContextCache.latestAllianceMsg.id));
+    }
+    const aAllianceNonLu = verifierNouveauMessageAlliance(chatContextCache);
+    majBadgeTchatMenu(chatContextCache);
+
     const totalMpNonLus = (chatContextCache.unreadBySender || []).reduce((acc, u) => acc + (parseInt(u.nb, 10) || 0), 0);
+    const badgeAllianceHtml = aAllianceNonLu ? ` <span class="ui red mini circular label" style="margin-left:4px;">!</span>` : '';
     const labelAlliance = chatContextCache.consortium
-        ? `🤝 Alliance [${echapperHtmlChat(chatContextCache.consortium.tag)}]`
+        ? `🤝 Alliance [${echapperHtmlChat(chatContextCache.consortium.tag)}]${badgeAllianceHtml}`
         : '🤝 Alliance (Aucune)';
 
     const joueurActifObj = (chatContextCache.players || []).find(p => Number(p.id) === Number(chatDestinataireId));
@@ -215,18 +222,83 @@ async function supprimerMessageChat(msgId) {
     if (res.ok) await rafraichirMessagesChat(false);
 }
 
+// 4B. BADGE NON-LU SUR LE BOUTON TCHAT + NOTIFICATIONS MP & ALLIANCE
+function verifierNouveauMessageAlliance(ctx) {
+    const last = ctx?.latestAllianceMsg;
+    if (!last || !last.id) return false;
+    if (Number(last.sender_id) === Number(ctx.currentUserId)) {
+        localStorage.setItem('gm_last_alliance_msg_id', String(last.id));
+        return false;
+    }
+    const vuId = parseInt(localStorage.getItem('gm_last_alliance_msg_id') || '0', 10);
+    return Number(last.id) > vuId;
+}
+
+function majBadgeTchatMenu(ctx) {
+    const btnTchat = document.getElementById('nav-tchat');
+    if (!btnTchat) return;
+    const totalMp = (ctx?.unreadBySender || []).reduce((acc, u) => acc + (parseInt(u.nb, 10) || 0), 0);
+    const allNonLu = verifierNouveauMessageAlliance(ctx);
+    const totalAlertes = totalMp + (allNonLu ? 1 : 0);
+
+    if (totalAlertes > 0) {
+        btnTchat.innerHTML = `💬 Tchat Joueurs <span style="display:inline-block; background:#ef4444; color:#ffffff; border-radius:999px; padding:1px 7px; font-size:0.8em; font-weight:900; margin-left:4px; box-shadow:0 0 8px rgba(239,68,68,0.8);">${totalAlertes}</span>`;
+    } else {
+        btnTchat.innerHTML = `💬 Tchat Joueurs`;
+    }
+}
+
+function notifierNouveauxMessagesChat(ctx) {
+    if (!ctx) return;
+    const tabTchat = document.getElementById('tab-tchat');
+    const tchatOuvert = tabTchat && tabTchat.style.display !== 'none';
+
+    const maxMpId = (ctx.unreadBySender || []).reduce((mx, u) => Math.max(mx, parseInt(u.last_id, 10) || 0), 0);
+    const prevMpId = window._lastNotifiedMpId;
+    if (prevMpId === undefined) {
+        window._lastNotifiedMpId = maxMpId;
+    } else if (maxMpId > prevMpId) {
+        window._lastNotifiedMpId = maxMpId;
+        const expediteur = (ctx.unreadBySender || []).find(u => parseInt(u.last_id, 10) === maxMpId);
+        if ((!tchatOuvert || chatCanalActif !== 'PRIVE') && typeof afficherToast === 'function') {
+            afficherToast(`✉️ Nouveau message privé reçu de ${expediteur?.sender_name || 'un PDG'} !`, false);
+        }
+    }
+
+    const lastAll = ctx.latestAllianceMsg;
+    if (lastAll && lastAll.id && Number(lastAll.sender_id) !== Number(ctx.currentUserId)) {
+        const prevAllId = window._lastNotifiedAllId;
+        const vuAllId = parseInt(localStorage.getItem('gm_last_alliance_msg_id') || '0', 10);
+        if (prevAllId === undefined) {
+            window._lastNotifiedAllId = Math.max(Number(lastAll.id), vuAllId);
+        } else if (Number(lastAll.id) > prevAllId && Number(lastAll.id) > vuAllId) {
+            window._lastNotifiedAllId = Number(lastAll.id);
+            if ((!tchatOuvert || chatCanalActif !== 'ALLIANCE') && typeof afficherToast === 'function') {
+                afficherToast(`🤝 Nouveau message d'Alliance [${ctx.consortium?.tag || ''}] de ${lastAll.sender_name} !`, false);
+            }
+        }
+    }
+}
+
 // 5. COMPTEUR CONNECTÉS EN BAS DE PAGE + FENÊTRE DES CONNECTÉS + ÉDITION PROFIL PDG
 async function rafraichirJoueursConnectesFooter() {
     const link = document.getElementById('online-count-link');
-    if (!link) return;
     try {
         const res = await fetch('/api/chat/context');
         if (!res.ok) return;
         const data = await res.json();
         chatContextCache = data;
-        const online = Array.isArray(data.onlinePlayers) ? data.onlinePlayers : [];
-        const nb = online.length;
-        link.innerText = `🟢 ${nb} connecté${nb > 1 ? 's' : ''}`;
+        const tabTchat = document.getElementById('tab-tchat');
+        if (tabTchat && tabTchat.style.display !== 'none' && chatCanalActif === 'ALLIANCE' && data.latestAllianceMsg?.id) {
+            localStorage.setItem('gm_last_alliance_msg_id', String(data.latestAllianceMsg.id));
+        }
+        majBadgeTchatMenu(data);
+        notifierNouveauxMessagesChat(data);
+        if (link) {
+            const online = Array.isArray(data.onlinePlayers) ? data.onlinePlayers : [];
+            const nb = online.length;
+            link.innerText = `🟢 ${nb} connecté${nb > 1 ? 's' : ''}`;
+        }
     } catch (e) {}
 }
 
@@ -470,5 +542,5 @@ async function demarrerMpDepuisProfil(userId, username) {
 
 document.addEventListener('DOMContentLoaded', () => {
     rafraichirJoueursConnectesFooter();
-    setInterval(rafraichirJoueursConnectesFooter, 30 * 1000);
+    setInterval(rafraichirJoueursConnectesFooter, 10 * 1000);
 });
