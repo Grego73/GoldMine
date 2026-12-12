@@ -415,7 +415,7 @@
         </div>
 
         <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:16px; background:#1c1917; padding:8px; border-radius:8px; border:1px solid #44403c;">
-            <button class="ui small yellow button sales-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletVentes('sub-vente-clients', this)">🤝 Clients Internationaux (4h)</button>
+            <button class="ui small yellow button sales-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletVentes('sub-vente-clients', this)">🤝 Clients Internationaux</button>
             <button class="ui small button sales-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletVentes('sub-vente-pdg', this)">🪙 Vente entre PDG</button>
             <button class="ui small button sales-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletVentes('sub-vente-promoteur', this)">🏛️ Promoteur Express</button>
         </div>
@@ -431,7 +431,7 @@
             <!-- PAGE 1 : LES CLIENTS -->
             <div id="sub-clients-liste" class="clients-subtab">
                 <div class="ui segment mine-card">
-                    <h3 class="ui dividing header mine-header">🤝 Acheteurs Internationaux (Clôture toutes les 4h)</h3>
+                    <h3 class="ui dividing header mine-header">🤝 Acheteurs Internationaux <span id="clients-cloture-countdown" style="font-size:0.86em; color:#34d399; font-weight:700; margin-left:6px;">(Prochaine clôture : --h00 • ⏳ --h--m--s)</span></h3>
                     <div style="margin-bottom:14px;">
                         <label>Marge de négociation demandée : <strong id="negoc-marge-label" style="color:#fbbf24;">0%</strong></label>
                         <input type="range" id="negoc-marge" min="-15" max="15" value="0" oninput="majSliderMarge()" style="width:100%;">

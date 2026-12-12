@@ -1621,8 +1621,16 @@ setInterval(() => {
         const diffMkt = Math.max(0, Math.floor((exp - now) / 1000));
         const mh = String(Math.floor(diffMkt / 3600)).padStart(2, '0');
         const mm = String(Math.floor((diffMkt % 3600) / 60)).padStart(2, '0');
+        const ms = String(diffMkt % 60).padStart(2, '0');
+        const heureClotureStr = exp.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h');
+
         const elMkt = document.getElementById('countdown-marche');
-        if (elMkt) elMkt.innerText = `Renouvellement dans ${mh}h${mm}`;
+        if (elMkt) elMkt.innerText = `Renouvellement à ${heureClotureStr} (dans ${mh}h${mm})`;
+
+        const elClientsCd = document.getElementById('clients-cloture-countdown');
+        if (elClientsCd) {
+            elClientsCd.innerText = `(Prochaine clôture : ${heureClotureStr} • ⏳ ${mh}h ${mm}m ${ms}s)`;
+        }
     }
 
     document.querySelectorAll('[id^="forage-timer-"]').forEach(el => {
