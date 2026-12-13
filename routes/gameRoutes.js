@@ -71,6 +71,10 @@ router.get('/state', requireAuth, async (req, res) => {
         const totalFleetCountRes = await pool.query('SELECT COUNT(*) FROM player_fleet WHERE owner_id = $1', [req.session.userId]);
         const nbTotalEngins = parseInt(totalFleetCountRes.rows.at(0).count) || 0;
 
+        await pool.query(
+            `UPDATE active_rentals SET statut = 'TERMINE', parcelle_index = -1 WHERE renter_id = $1 AND statut = 'EN_COURS' AND end_at <= NOW()`,
+            [req.session.userId]
+        );
         const fleetSectorRes = await pool.query(
             `SELECT id, owner_id, catalog_id, nom, categorie, gabarit, vitesse_min_th, vitesse_max_th,
                     vitesse_reglee_th, carburant_jour, usure_jour, usure_actuelle, pieces_panne,
@@ -81,7 +85,7 @@ router.get('/state', requireAuth, async (req, res) => {
              ORDER BY id ASC`,
             [req.session.userId]
         );
-        const rentalsSectorRes = await pool.query(`SELECT * FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' ORDER BY id ASC`, [req.session.userId]);
+        const rentalsSectorRes = await pool.query(`SELECT * FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND end_at > NOW() ORDER BY id ASC`, [req.session.userId]);
         const lastRapportRes = await pool.query(`
             SELECT details FROM player_logs
             WHERE user_id = $1
@@ -559,6 +563,10 @@ router.post('/action', requireAuth, async (req, res) => {
                 return res.status(400).json({ error: 'Seule une fosse ouverte et totalement épuisée (0 t) peut être réhabilitée.' });
             }
 
+            await client.query(
+                `UPDATE active_rentals SET statut = 'TERMINE', parcelle_index = -1 WHERE renter_id = $1 AND statut = 'EN_COURS' AND end_at <= NOW()`,
+                [userId]
+            );
             const fleetSecRes = await client.query(
                 `SELECT nom, categorie, statut FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2
                  UNION ALL
