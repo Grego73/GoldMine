@@ -810,7 +810,7 @@ function calculerStatsSecteur(idx) {
     }
 
     const totalTerreTh = estEnDecapage ? debitDecapage : +(debitChaine + debitMineurs).toFixed(2);
-    return { affectes, debits, counts, debitDecapage, estEnDecapage, debitChaine, debitMax, estEquilibre, debitMineurs, totalTerreTh, nbPannesSecteur, manqueEmployesSecteur };
+    return { affectes, debits, counts, debitDecapage, estEnDecapage, debitChaine, debitMax, estEquilibre, debitMineurs, totalTerreTh, nbPannesSecteur, manqueEmployesSecteur, ratioParEngin };
 }
 
 function formaterDateFinPrecise(finMs) {
@@ -2084,6 +2084,14 @@ function rendreChantierSecteur(idx) {
             const gabAffiche = e.gabarit || ((e.nom || '').toLowerCase().includes('60m') ? 'Géant' : (e.nom || '').toLowerCase().includes('40m') ? 'Moyen' : 'Petit');
             const badgeLoc = e.targetType === 'RENTAL' ? ' <span class="ui blue mini label">Loué</span>' : '';
             const estForeuseRow = (e.categorie || '').toLowerCase().includes('forag');
+            const ratioEq = st.ratioParEngin ? (st.ratioParEngin.get(`${e.targetType}:${e.id}`) ?? 1) : 1;
+            const catLowRow = (e.categorie || '').toLowerCase();
+            const estFixeRow = catLowRow.includes('trém') || catLowRow.includes('trem') || catLowRow.includes('convoy') || catLowRow.includes('traitement') || catLowRow.includes('lavage');
+            const badgeManqueEq = ratioEq <= 0
+                ? `<div style="margin-top:3px;"><span class="ui red mini label">${estFixeRow ? '⚠️ Sans mécano (0/1)' : '⚠️ Sans conducteur (0/2)'}</span></div>`
+                : ratioEq < 1
+                ? `<div style="margin-top:3px;"><span class="ui orange mini label">⚠️ Équipage partiel (1/2)</span></div>`
+                : '';
             const tdRegime = estForeuseRow
                 ? `<td><span class="ui orange mini label">🛢️ Sondage (m/h)</span>${badgeLoc}<br><small style="color:#a8a29e;">Gabarit ${gabAffiche}</small></td>`
                 : `<td>
@@ -2097,7 +2105,7 @@ function rendreChantierSecteur(idx) {
             return `
                 <tr>
                     ${tdCheck}
-                    <td><strong>${e.nom}</strong><br><small style="color:#a8a29e;">${e.categorie} (${e.gabarit || 'Moyen'})</small></td>
+                    <td><strong>${e.nom}</strong><br><small style="color:#a8a29e;">${e.categorie} (${e.gabarit || 'Moyen'})</small>${badgeManqueEq}</td>
                     ${tdRegime}
                     <td>Usure : <strong>${Math.round(e.usure_actuelle || 0)}%</strong></td>
                     <td>
