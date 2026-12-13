@@ -34,6 +34,9 @@ router.get('/users', requireAdmin, async (req, res) => {
     try {
         const result = await pool.query(`
             SELECT u.id, u.username, u.email, u.role, u.is_verified, u.is_banned,
+                   COALESCE(u.register_ip, '') AS register_ip,
+                   COALESCE(u.last_ip, '') AS last_ip,
+                   u.last_active_at, u.created_at,
                    m.jour, m.argent, m.stock_or, m.foreuses, m.marketing_points,
                    COALESCE(m.niveau, 1) AS niveau,
                    COALESCE(m.vip_tokens, 0) AS vip_tokens,
@@ -642,6 +645,49 @@ router.get('/vip-transactions', requireAdmin, async (req, res) => {
     } catch (err) {
         console.error('Erreur admin /vip-transactions :', err);
         res.status(500).json({ error: 'Erreur lecture historique VIP' });
+    }
+});
+
+// 6D. DÉTECTION DES MULTI-COMPTES (IP PARTAGÉES INSCRIPTION / CONNEXION)
+router.get('/multi-accounts', requireAdmin, async (req, res) => {
+    try {
+        const usersRes = await pool.query(`
+            SELECT u.id, u.username, u.email, u.role, u.is_banned,
+                   COALESCE(u.register_ip, '') AS register_ip,
+                   COALESCE(u.last_ip, '') AS last_ip,
+                   u.created_at, u.last_active_at,
+                   COALESCE(m.niveau, 1) AS niveau,
+                   COALESCE(m.argent, 0) AS argent,
+                   COALESCE(m.stock_or, 0) AS stock_or
+            FROM users u
+            LEFT JOIN mines m ON m.user_id = u.id
+            ORDER BY u.id ASC
+        `);
+
+        const mapParIp = new Map();
+        for (const u of usersRes.rows) {
+            const ips = new Set();
+            if (u.register_ip) ips.add(u.register_ip.trim());
+            if (u.last_ip) ips.add(u.last_ip.trim());
+            for (const ip of ips) {
+                if (!ip || ip === '127.0.0.1' || ip === '::1') continue;
+                if (!mapParIp.has(ip)) mapParIp.set(ip, []);
+                mapParIp.get(ip).push(u);
+            }
+        }
+
+        const suspects = [];
+        for (const [ip, comptes] of mapParIp.entries()) {
+            if (comptes.length >= 2) {
+                suspects.push({ ip, count: comptes.length, comptes });
+            }
+        }
+        suspects.sort((a, b) => b.count - a.count);
+
+        res.json({ suspects, totalSuspectGroups: suspects.length });
+    } catch (err) {
+        console.error('Erreur admin /multi-accounts :', err);
+        res.status(500).json({ error: 'Erreur analyse multi-comptes' });
     }
 });
 

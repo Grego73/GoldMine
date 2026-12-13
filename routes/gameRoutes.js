@@ -1145,6 +1145,19 @@ router.post('/gold-market/list', requireAuth, async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
+        const mktRes = await client.query('SELECT cours_or FROM market_state WHERE id = 1');
+        const coursOr = mktRes.rows.length > 0 ? parseFloat(mktRes.rows.at(0).cours_or) : (parseFloat(cfg.coursOrInitial) || 60);
+        const remiseMax = Math.max(0, Math.min(0.95, parseFloat(cfg.remiseMaxVenteOrPct) || 0.30));
+        const prixMinGr = +(coursOr * (1 - remiseMax)).toFixed(2);
+        const prixUnitaireReel = +(prix / qte).toFixed(2);
+
+        if (prixUnitaireReel < prixMinGr) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                error: `Prix trop bas : remise maximale autorisée de -${Math.round(remiseMax * 100)}% sous le cours officiel (${coursOr.toFixed(2)} €/g), soit minimum ${prixMinGr.toFixed(2)} €/g.`
+            });
+        }
+
         const mineRes = await client.query('SELECT stock_or FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
         const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         const stockOr = parseFloat(mineRes.rows.at(0).stock_or) || 0;

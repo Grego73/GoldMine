@@ -8,6 +8,14 @@ const { logJoueur } = require('../utils/logger');
 
 const router = express.Router();
 
+function extraireIpClient(req) {
+    const fwd = req.headers['x-forwarded-for'];
+    const raw = (typeof fwd === 'string' && fwd.length > 0)
+        ? fwd.split(',').at(0).trim()
+        : (req.ip || req.socket?.remoteAddress || '');
+    return raw.replace(/^::ffff:/, '').slice(0, 64);
+}
+
 // 0. TEXTE DE PRÉSENTATION DE L'ACCUEIL
 router.get('/welcome-text', async (req, res) => {
     try {
@@ -35,10 +43,11 @@ router.post('/register', async (req, res) => {
         const countRes = await client.query('SELECT COUNT(*) FROM users');
         const role = parseInt(countRes.rows.at(0).count) === 0 ? 'admin' : 'player';
         const codeValidation = genererCodeSecurite();
+        const clientIp = extraireIpClient(req);
 
         const userRes = await client.query(
-            'INSERT INTO users (username, email, password_hash, role, is_verified, verification_code) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, username, role',
-            [username.trim(), cleanEmail, hash, role, false, codeValidation]
+            'INSERT INTO users (username, email, password_hash, role, is_verified, verification_code, register_ip, last_ip) VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING id, username, role',
+            [username.trim(), cleanEmail, hash, role, false, codeValidation, clientIp]
         );
         const user = userRes.rows.at(0);
 
@@ -161,10 +170,17 @@ router.post('/login', async (req, res) => {
             );
         }
 
+        const loginIp = extraireIpClient(req);
         req.session.user = { id: user.id, username: user.username, role: user.role };
         req.session.userId = user.id;
-        await pool.query('UPDATE users SET last_active_at = CURRENT_TIMESTAMP WHERE id = $1', [user.id]);
-        await logJoueur(user.id, user.username, 'AUTH', 'Connexion au jeu');
+        await pool.query(
+            `UPDATE users SET last_active_at = CURRENT_TIMESTAMP,
+             last_ip = CASE WHEN $2 <> '' THEN $2 ELSE last_ip END,
+             register_ip = CASE WHEN COALESCE(register_ip, '') = '' AND $2 <> '' THEN $2 ELSE register_ip END
+             WHERE id = $1`,
+            [user.id, loginIp]
+        );
+        await logJoueur(user.id, user.username, 'AUTH', `Connexion au jeu (IP: ${loginIp || 'inconnue'})`);
 
         res.json({ success: true, user: req.session.user });
     } catch (err) {

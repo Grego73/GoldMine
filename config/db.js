@@ -29,12 +29,16 @@ async function initDB() {
                 profile_motto VARCHAR(140) DEFAULT '',
                 profile_bio TEXT DEFAULT '',
                 last_active_at TIMESTAMP DEFAULT NULL,
+                register_ip VARCHAR(64) DEFAULT '',
+                last_ip VARCHAR(64) DEFAULT '',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
             ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_region VARCHAR(80) DEFAULT '';
             ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_motto VARCHAR(140) DEFAULT '';
             ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_bio TEXT DEFAULT '';
             ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMP DEFAULT NULL;
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS register_ip VARCHAR(64) DEFAULT '';
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS last_ip VARCHAR(64) DEFAULT '';
         `);
 
         // 2. Mines & Entreprises des PDG
@@ -452,7 +456,8 @@ async function initDB() {
 
             INSERT INTO game_settings (key, value, label) VALUES
                 ('promoteurRachatMinPct', 0.70, 'Taux minimum de rachat immédiat du Promoteur (0.70 = 70% du cours)'),
-                ('promoteurRachatMaxPct', 0.95, 'Taux maximum de rachat immédiat du Promoteur (0.95 = 95% du cours)')
+                ('promoteurRachatMaxPct', 0.95, 'Taux maximum de rachat immédiat du Promoteur (0.95 = 95% du cours)'),
+                ('remiseMaxVenteOrPct', 0.30, 'Remise maximale autorisée sous le cours officiel lors de la vente d’or (0.30 = -30%)')
             ON CONFLICT (key) DO NOTHING;
         `);
 

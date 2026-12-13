@@ -57,6 +57,20 @@
         </table>
     </div>
 
+    <div class="ui segment mine-card" style="border-left: 4px solid #ef4444;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div>
+                <h3 class="ui header mine-header" style="margin:0;">🛡️ Détection Multi-Comptes (Adresses IP partagées)</h3>
+                <small style="color:#a8a29e;">Repère automatiquement les comptes ayant utilisé la même adresse IP lors de l'inscription ou d'une connexion.</small>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span id="admin-multi-badge" class="ui label">Analyse...</span>
+                <button class="ui mini red button" onclick="chargerMultiComptesAdmin()">🔄 Analyser</button>
+            </div>
+        </div>
+        <div id="admin-multi-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
+
     <div class="ui segment mine-card" style="border-left: 4px solid #fbbf24;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
             <div>
@@ -73,7 +87,7 @@
             <select id="admin-vip-filter-type" onchange="chargerHistoriqueVipAdmin()" style="padding:8px 10px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e;">
                 <option value="ALL">Toutes les opérations</option>
                 <option value="STRIPE">💳 Achats Stripe (€)</option>
-                <option value="DEPENSE">🛒 Dépenses Boutique VIP</option>
+                <option value="ACHAT_BOUTIQUE">🛒 Dépenses Boutique VIP</option>
                 <option value="CONVERSION_OR">🪙 Conversions Or → Jetons</option>
                 <option value="ADMIN">🛡️ Attributions Admin</option>
             </select>
@@ -184,6 +198,8 @@ function afficherFicheJoueurAdmin(userId) {
             <div><small style="color:#a8a29e;">Jetons VIP</small><div style="font-weight:800; color:#fbbf24;">🪙 ${parseInt(u.vip_tokens || 0, 10).toLocaleString()}</div></div>
             <div><small style="color:#a8a29e;">Pass VIP</small><div style="font-weight:700; color:${estVip ? '#34d399' : '#78716c'};">${vipFinStr}</div></div>
             <div><small style="color:#a8a29e;">Turbo 24h</small><div style="font-weight:700; color:${estTurbo ? '#fb923c' : '#78716c'};">${turboFinStr}</div></div>
+            <div><small style="color:#a8a29e;">IP Inscription</small><div style="font-family:monospace; font-size:0.88em; color:#38bdf8;">${u.register_ip || 'Non enregistrée'}</div></div>
+            <div><small style="color:#a8a29e;">Dernière IP</small><div style="font-family:monospace; font-size:0.88em; color:#38bdf8;">${u.last_ip || 'Non enregistrée'}</div></div>
         </div>
 
         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:12px;">
@@ -388,7 +404,7 @@ async function chargerHistoriqueVipAdmin() {
 
     const badgesType = {
         STRIPE: '<span class="ui green mini label">💳 Stripe</span>',
-        DEPENSE: '<span class="ui orange mini label">🛒 Boutique</span>',
+        ACHAT_BOUTIQUE: '<span class="ui orange mini label">🛒 Boutique</span>',
         CONVERSION_OR: '<span class="ui yellow mini label">🪙 Or → Jetons</span>',
         ADMIN: '<span class="ui blue mini label">🛡️ Admin</span>'
     };
@@ -413,8 +429,58 @@ async function chargerHistoriqueVipAdmin() {
     }).join('');
 }
 
+async function chargerMultiComptesAdmin() {
+    const box = document.getElementById('admin-multi-list');
+    const badge = document.getElementById('admin-multi-badge');
+    if (!box) return;
+
+    const res = await fetch('/api/admin/multi-accounts');
+    if (!res.ok) return;
+    const data = await res.json();
+    const suspects = Array.isArray(data.suspects) ? data.suspects : [];
+
+    if (badge) {
+        if (suspects.length > 0) {
+            badge.className = 'ui red label';
+            badge.innerText = `⚠️ ${suspects.length} IP suspecte(s)`;
+        } else {
+            badge.className = 'ui green label';
+            badge.innerText = '✅ Aucun doublon détecté';
+        }
+    }
+
+    if (suspects.length === 0) {
+        box.innerHTML = `<div style="background:#141210; border:1px solid #292524; border-radius:6px; padding:10px; color:#a8a29e; font-size:0.9em;">✅ Aucun groupe de comptes partageant une même adresse IP pour le moment.</div>`;
+        return;
+    }
+
+    box.innerHTML = suspects.map(grp => {
+        const lignes = (grp.comptes || []).map(c => `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 8px; background:#1c1917; border:1px solid #44403c; border-radius:4px;">
+                <div>
+                    <strong>#${c.id} ${c.username}</strong>
+                    <span style="color:#a8a29e; font-size:0.86em;">(${c.email} • Niv. ${c.niveau} • ${Math.round(c.argent || 0).toLocaleString()} € • ${Math.round(c.stock_or || 0).toLocaleString()} g)</span>
+                    ${c.is_banned ? '<span class="ui red mini label" style="margin-left:4px;">Banni</span>' : ''}
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button class="ui mini yellow button" onclick="afficherFicheJoueurAdmin(${c.id}); document.getElementById('admin-selected-user-card')?.scrollIntoView({ behavior: 'smooth' });">🔍 Inspecter</button>
+                    <button class="ui mini red button" onclick="basculerBan(${c.id}).then(() => chargerMultiComptesAdmin())">${c.is_banned ? 'Débannir' : 'Bannir'}</button>
+                </div>
+            </div>
+        `).join('');
+
+        return `
+            <div style="background:#141210; border:1px solid #991b1b; border-radius:8px; padding:12px;">
+                <div style="color:#f87171; font-weight:800; margin-bottom:8px;">🚨 IP Partagée : <code style="background:#292524; padding:2px 6px; border-radius:4px;">${grp.ip}</code> (${grp.count} comptes liés)</div>
+                <div style="display:flex; flex-direction:column; gap:6px;">${lignes}</div>
+            </div>
+        `;
+    }).join('');
+}
+
 chargerJoueurs();
 chargerHistoriqueVipAdmin();
+chargerMultiComptesAdmin();
 </script>
 </body>
 </html>

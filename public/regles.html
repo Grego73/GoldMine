@@ -14,11 +14,16 @@
     <a href="/game.html" class="item">🏭 Retour à ma Mine</a>
     <div class="right menu">
         <span id="app-version" class="ui label" style="margin-right:8px;"></span>
-        <a href="#" target="_blank" id="link-tchatgc-regles" class="ui blue mini button">💬 Ouvrir TchatGC</a>
+        <a href="/game.html" class="ui yellow mini button">💬 Tchat & Forum en jeu</a>
     </div>
 </div>
 
 <div class="ui container" style="margin-top: 25px; margin-bottom: 40px;">
+
+    <div style="background:rgba(245, 158, 11, 0.14); border:1px solid #d97706; border-left:5px solid #fbbf24; border-radius:8px; padding:12px 16px; margin-bottom:20px; color:#fef3c7;">
+        <strong style="color:#fbbf24;">⚠️ VERSION BÊTA — PHASE DE TEST :</strong>
+        <span>Gold Mine est actuellement en phase de test ouverte. Les données de jeu, soldes et classements peuvent être <strong>remis à zéro à tout moment</strong> lors des mises à jour.</span>
+    </div>
 
     <!-- 1. PRINCIPE GÉNÉRAL & HORLOGE TEMPS RÉEL -->
     <div class="ui segment mine-card">
@@ -41,10 +46,10 @@
             Votre domaine minier compte <strong>12 concessions (Secteurs A à L)</strong> dont la profondeur géologique augmente progressivement de <strong>10 m</strong> (Secteur A) jusqu'à <strong>60 m</strong> (Secteur L).
         </p>
         <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
-            <li><strong>Carottage géologique chronométré :</strong> Sonder un secteur vierge exige <strong>1 Foreuse (Forage) libre avec ses 2 conducteurs</strong> adaptée à sa profondeur : <strong>Petit</strong> (≤ 20 m), <strong>Moyen</strong> (≤ 40 m) ou <strong>Géant</strong> (≤ 60 m). Une même foreuse ne peut sonder qu'un seul secteur à la fois (<code>1h par tranche de 5 m</code>, <strong>-30 %</strong> avec le <em>Chef Géologue</em>).</li>
-            <li><strong>Ouverture ou Refus de fosse :</strong> Une fois sondé, vous visualisez les tonnes estimées à traiter et la pureté. Vous pouvez <strong>Ouvrir la fosse</strong> (<strong>30 %</strong> de la valeur estimée de l'or en place, plafonné à <strong>5 concessions actives simultanément</strong>) ou <strong>Refuser le filon</strong> (une nouvelle zone prospectable réapparaît après <strong>24h</strong>).</li>
-            <li><strong>Décapage obligatoire des terres stériles :</strong> Chaque fosse ouverte est recouverte de terres stériles (<strong>15 %</strong> de la réserve, min 50 t), évacuées par le trio synchronisé <strong>Bulldozer (Décapage) + Excavatrice (Excavation) + Camion benne (Transport)</strong>.</li>
-            <li><strong>Réhabilitation écologique chronométrée :</strong> Une fosse épuisée (<code>0 t</code>) ou en cours de réhabilitation ne compte plus dans le quota des 5 concessions actives. Rapatriez les anciens engins d'extraction/lavage et affectez le trio <strong>Bulldozer + Excavatrice + Camion benne</strong> pour niveler le remblai (<code>15 t/m</code> de profondeur). Une fois terminée, la parcelle redevient un <strong>nouveau filon vierge</strong> avec bonus de moral et de notoriété RSE.</li>
+            <li><strong>Carottage géologique multi-foreuses :</strong> Affectez une ou plusieurs <strong>Foreuses (Forage)</strong> compatibles avec la profondeur du secteur (<strong>Petit</strong> ≤ 20 m, <strong>Moyen</strong> ≤ 40 m, <strong>Géant</strong> ≤ 60 m au Niv. 1, +100 m par niveau géologique) avec <strong>2 conducteurs par foreuse</strong>. Plus vous affectez de foreuses sur le secteur, plus le forage est rapide (recalculé dynamiquement si vous ajoutez ou retirez une foreuse, <strong>-30 %</strong> avec le <em>Chef Géologue</em>).</li>
+            <li><strong>Ouverture ou Refus de fosse :</strong> Une fois sondé, vous visualisez les tonnes estimées à traiter et la pureté. Vous pouvez <strong>Ouvrir la fosse</strong> (<strong>30 %</strong> de la valeur estimée de l'or en place, plafonné à <strong>5 concessions actives simultanément</strong>, ou <strong>7</strong> avec le Pass VIP) ou <strong>Refuser le filon</strong> (une nouvelle zone prospectable réapparaît après <strong>24h</strong>).</li>
+            <li><strong>Décapage obligatoire des terres stériles :</strong> Chaque fosse ouverte est recouverte de terres stériles (augmentant avec la profondeur), évacuées par le trio synchronisé <strong>Bulldozer (Décapage) + Excavatrice (Excavation) + Camion benne (Transport)</strong>.</li>
+            <li><strong>Réhabilitation écologique chronométrée :</strong> Une fosse épuisée (<code>0 t</code>) ou en cours de réhabilitation ne compte plus dans le quota des concessions actives. Rapatriez vos engins d'extraction/lavage et affectez le trio <strong>Bulldozer + Excavatrice + Camion benne</strong> pour niveler le remblai (<code>15 t/m</code> de profondeur). Une fois terminée, la parcelle redevient un <strong>nouveau filon vierge</strong> avec bonus de moral et de notoriété RSE.</li>
         </ul>
     </div>
 
@@ -85,9 +90,10 @@
         <div class="ui segment mine-card">
             <h3 class="ui dividing header mine-header">📈 6. Bourse (Or, Carburant, Eau) & Carnet d'Ordres (4h)</h3>
             <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
-                <li><strong>Cours dynamiques :</strong> L'or (<code>35–110 €/g</code>), le carburant (<code>1,20–3,20 €/L</code>) et l'eau industrielle (<code>1,20–5,50 €/m³</code>, consommée au Lavage) évoluent toutes les 4h.</li>
-                <li><strong>Étude de marché :</strong> À partir de <strong>25 points de marketing</strong>, vous voyez la marge maximale acceptée par chaque client.</li>
-                <li><strong>Carnet d'ordres au prorata :</strong> Déposez vos offres de vente (<code>-15 %</code> à <code>+15 %</code>). Toutes les 4h, les offres acceptables sont réparties <strong>au prorata</strong> de la demande des acheteurs et le surplus non vendu est restitué dans votre coffre (redevance minière : 8 %, ou 6 % avec le DAF).</li>
+                <li><strong>Cours dynamiques (4h) :</strong> L'or (<code>35–110 €/g</code>), le carburant (<code>1,20–3,20 €/L</code>) et l'eau industrielle (<code>1,20–5,50 €/m³</code>, consommée au Lavage) s'actualisent à heures fixes (<code>00h, 04h, 08h, 12h, 16h, 20h</code>).</li>
+                <li><strong>1. Clients Internationaux (clôture 4h) :</strong> Déposez vos offres (<code>-15 %</code> à <code>+15 %</code> ; étude de marché débloquée à <strong>25 pts marketing</strong>). À la clôture 4h, les offres acceptées sont réparties <strong>au prorata</strong> de la demande et le surplus est restitué dans votre coffre.</li>
+                <li><strong>2. Vente entre PDG (Direct & Enchères) :</strong> Publiez vos lots d'or aux autres PDG (remise maximale autorisée de <strong>-30 % maximum</strong> sous le cours officiel de l'or ; commission 5 %).</li>
+                <li><strong>3. Promoteur Express (Immédiat) :</strong> Rachat instantané sans attente entre <strong>70 % et 95 %</strong> du cours officiel (taux renouvelé toutes les 4h, redevance minière 8 % ou 6 % avec le DAF).</li>
             </ul>
         </div>
 
@@ -160,31 +166,21 @@
         </table>
     </div>
 
-    <!-- 8. TCHATGC -->
+    <!-- 8. TCHAT INTÉGRÉ, FORUM, VIP & FAIR-PLAY -->
     <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">💬 10. Fonctionnement de TchatGC (Diplomatie & Négoce)</h2>
-        <p style="color:#d6d3d1; line-height:1.6;">
-            <strong>TchatGC</strong> est l'espace de discussion officiel relié à Gold Mine. Il vous permet d'échanger en direct avec les autres PDG du serveur :
-        </p>
-        <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
-            <li><strong>Négocier des locations & ventes :</strong> Convenez d'un tarif de location ou d'une mise aux enchères d'engin avec un autre joueur avant de publier l'offre sur la place de marché.</li>
-            <li><strong>Alliances & Informations :</strong> Partagez vos analyses sur le cours de l'or ou demandez conseil aux PDG expérimentés.</li>
-            <li><strong>Fair-play & Règles de bonne conduite :</strong> Le respect mutuel est obligatoire. Tout spam, insulte ou tentative d'arnaque hors des règles du jeu entraîne un bannissement du tchat et du jeu.</li>
+        <h2 class="ui dividing header mine-header">💬 10. Tchat Intégré, Forum, Espace VIP & Fair-Play</h2>
+        <ul style="color:#d6d3d1; line-height:1.8; padding-left:20px;">
+            <li><strong>Radio & Messagerie des PDG (💬 Tchat Joueurs) :</strong> Discutez directement dans le jeu sur le salon <strong>🌍 Général</strong>, le canal privé de votre <strong>🤝 Alliance [TAG]</strong> ou en <strong>✉️ Messages Privés</strong>. Cliquez sur <code>🟢 X connecté(s)</code> en bas de page pour voir les PDG en ligne, consulter leur fiche profil ou éditer la vôtre.</li>
+            <li><strong>Forum & Entraide (🏛️) :</strong> Consultez les guides officiels, posez vos questions d'optimisation et signalez les bugs directement à l'équipe d'administration.</li>
+            <li><strong>Espace VIP & Jetons (👑) :</strong> Obtenez des Jetons VIP en convertissant vos grammes d'or pur en jeu ou via la boutique sécurisée Stripe pour activer le <strong>Pass VIP 30 jours</strong> (+2 concessions actives, +20 % vitesse de forage, +10 % d'or, -15 % d'usure, variateur global et actions groupées) et des consommables d'atelier.</li>
+            <li><strong>Règles de Fair-Play & Anti Multi-Comptes :</strong> <strong>Un seul compte par joueur est autorisé.</strong> La création ou l'utilisation de multi-comptes (surveillée automatiquement par l'administration) ainsi que tout transfert abusif ou insulte entraînent le bannissement définitif des comptes concernés.</li>
         </ul>
         <div style="margin-top:16px;">
-            <a href="#" target="_blank" id="btn-join-tchatgc" class="ui blue button">💬 Rejoindre le salon TchatGC</a>
+            <a href="/game.html" class="ui yellow button">⛏️ Accéder à ma Mine</a>
         </div>
     </div>
 </div>
 
 <script src="/js/version.js"></script>
-<script>
-fetch('/api/links').then(r => r.json()).then(links => {
-    if (links.tchatgcUrl) {
-        document.getElementById('link-tchatgc-regles').href = links.tchatgcUrl;
-        document.getElementById('btn-join-tchatgc').href = links.tchatgcUrl;
-    }
-}).catch(() => {});
-</script>
 </body>
 </html>
