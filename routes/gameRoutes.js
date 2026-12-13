@@ -72,7 +72,7 @@ router.get('/state', requireAuth, async (req, res) => {
         const nbTotalEngins = parseInt(totalFleetCountRes.rows.at(0).count) || 0;
 
         await pool.query(
-            `UPDATE active_rentals SET statut = 'TERMINE', parcelle_index = -1 WHERE renter_id = $1 AND statut = 'EN_COURS' AND end_at <= NOW()`,
+            `UPDATE active_rentals SET statut = 'TERMINE', parcelle_index = -1 WHERE renter_id = $1 AND statut = 'EN_COURS' AND jours_restants <= 0`,
             [req.session.userId]
         );
         const fleetSectorRes = await pool.query(
@@ -85,7 +85,7 @@ router.get('/state', requireAuth, async (req, res) => {
              ORDER BY id ASC`,
             [req.session.userId]
         );
-        const rentalsSectorRes = await pool.query(`SELECT * FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND end_at > NOW() ORDER BY id ASC`, [req.session.userId]);
+        const rentalsSectorRes = await pool.query(`SELECT * FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND jours_restants > 0 ORDER BY id ASC`, [req.session.userId]);
         const lastRapportRes = await pool.query(`
             SELECT details FROM player_logs
             WHERE user_id = $1
@@ -564,13 +564,13 @@ router.post('/action', requireAuth, async (req, res) => {
             }
 
             await client.query(
-                `UPDATE active_rentals SET statut = 'TERMINE', parcelle_index = -1 WHERE renter_id = $1 AND statut = 'EN_COURS' AND end_at <= NOW()`,
+                `UPDATE active_rentals SET statut = 'TERMINE', parcelle_index = -1 WHERE renter_id = $1 AND statut = 'EN_COURS' AND jours_restants <= 0`,
                 [userId]
             );
             const fleetSecRes = await client.query(
                 `SELECT nom, categorie, statut FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2
                  UNION ALL
-                 SELECT nom, categorie, statut FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND end_at > NOW() AND parcelle_index = $2`,
+                 SELECT nom, categorie, statut FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND jours_restants > 0 AND parcelle_index = $2`,
                 [userId, id]
             );
 
