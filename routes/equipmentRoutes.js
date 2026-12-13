@@ -898,7 +898,7 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
             const maxParEtape = {};
             for (const e of engins) {
                 const et = detecterEtapeCategorie(e.categorie);
-                const vMax = parseFloat(e.vitesse_max_th) || 60;
+                const vMax = parseFloat(e.vitesse_max_th) || 5;
                 maxParEtape[et] = (maxParEtape[et] || 0) + vMax;
             }
             const valeurs = Object.values(maxParEtape);
@@ -936,19 +936,55 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
         for (const et of Object.keys(parEtape)) {
             const groupe = parEtape[et];
             nbRestants += groupe.length;
-            const sommeMaxGroupe = groupe.reduce((acc, item) => acc + (parseFloat(item.vitesse_max_th) || 60), 0) || 1;
-            const ratioGroupe = (mode === 'SYNC' || mode === 'BALANCE_SURPLUS')
-                ? Math.min(1, debitCibleParEtape / sommeMaxGroupe)
-                : (pct / 100);
 
-            for (const item of groupe) {
-                const vMin = parseFloat(item.vitesse_min_th) || 2;
-                const vMax = parseFloat(item.vitesse_max_th) || 60;
-                const vCible = (mode === 'SYNC' || mode === 'BALANCE_SURPLUS')
-                    ? Math.round(vMax * ratioGroupe)
-                    : Math.round(vMin + (vMax - vMin) * ratioGroupe);
-                const vClamped = Math.max(vMin, Math.min(vMax, vCible));
-                await client.query(`UPDATE ${item.table} SET vitesse_reglee_th = $1 WHERE id = $2`, [vClamped, item.id]);
+            if (mode === 'SYNC' || mode === 'BALANCE_SURPLUS') {
+                let resteCible = debitCibleParEtape;
+                const vitesses = groupe.map(item => {
+                    const vMin = parseFloat(item.vitesse_min_th) || 2;
+                    resteCible -= vMin;
+                    return vMin;
+                });
+                if (resteCible > 0) {
+                    const margeTotale = groupe.reduce((acc, item) => {
+                        const vMin = parseFloat(item.vitesse_min_th) || 2;
+                        const vMax = parseFloat(item.vitesse_max_th) || 5;
+                        return acc + Math.max(0, vMax - vMin);
+                    }, 0);
+                    if (margeTotale > 0) {
+                        for (let i = 0; i < groupe.length; i++) {
+                            const vMin = parseFloat(groupe.at(i).vitesse_min_th) || 2;
+                            const vMax = parseFloat(groupe.at(i).vitesse_max_th) || 5;
+                            const part = Math.round((resteCible * Math.max(0, vMax - vMin)) / margeTotale);
+                            vitesses[i] = Math.min(vMax, vMin + part);
+                        }
+                    }
+                }
+                let diff = Math.round(debitCibleParEtape - vitesses.reduce((a, b) => a + b, 0));
+                for (let i = 0; i < groupe.length && diff !== 0; i++) {
+                    const vMin = parseFloat(groupe.at(i).vitesse_min_th) || 2;
+                    const vMax = parseFloat(groupe.at(i).vitesse_max_th) || 5;
+                    if (diff > 0 && vitesses.at(i) < vMax) {
+                        const ajout = Math.min(diff, vMax - vitesses.at(i));
+                        vitesses[i] += ajout;
+                        diff -= ajout;
+                    } else if (diff < 0 && vitesses.at(i) > vMin) {
+                        const retrait = Math.min(-diff, vitesses.at(i) - vMin);
+                        vitesses[i] -= retrait;
+                        diff += retrait;
+                    }
+                }
+                for (let i = 0; i < groupe.length; i++) {
+                    await client.query(`UPDATE ${groupe.at(i).table} SET vitesse_reglee_th = $1 WHERE id = $2`, [vitesses.at(i), groupe.at(i).id]);
+                }
+            } else {
+                const ratioGroupe = pct / 100;
+                for (const item of groupe) {
+                    const vMin = parseFloat(item.vitesse_min_th) || 2;
+                    const vMax = parseFloat(item.vitesse_max_th) || 5;
+                    const vCible = Math.round(vMin + (vMax - vMin) * ratioGroupe);
+                    const vClamped = Math.max(vMin, Math.min(vMax, vCible));
+                    await client.query(`UPDATE ${item.table} SET vitesse_reglee_th = $1 WHERE id = $2`, [vClamped, item.id]);
+                }
             }
         }
 
