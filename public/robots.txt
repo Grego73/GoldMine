@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+
+Sitemap: https://goldmine-m1nl.onrender.com/sitemap.xml
