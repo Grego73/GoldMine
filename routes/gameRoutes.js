@@ -560,29 +560,33 @@ router.post('/action', requireAuth, async (req, res) => {
             }
 
             const fleetSecRes = await client.query(
-                `SELECT categorie, statut FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2
+                `SELECT nom, categorie, statut FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2
                  UNION ALL
-                 SELECT categorie, statut FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND parcelle_index = $2`,
+                 SELECT nom, categorie, statut FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND end_at > NOW() AND parcelle_index = $2`,
                 [userId, id]
             );
 
-            let nbDecap = 0, nbExcav = 0, nbTransp = 0, nbAutres = 0;
+            let nbDecap = 0, nbExcav = 0, nbTransp = 0;
+            const nomsBloquants = [];
             for (const item of fleetSecRes.rows) {
                 const cat = (item.categorie || '').toLowerCase();
-                if (cat.includes('décap') || cat.includes('decap')) nbDecap += 1;
-                else if (cat.includes('transport')) nbTransp += 1;
-                else if (!cat.includes('forag') && !cat.includes('levag') && !cat.includes('grue') &&
-                         !cat.includes('charg') && !cat.includes('trém') && !cat.includes('trem') &&
-                         !cat.includes('convoy') && !cat.includes('traitement') && !cat.includes('lavage')) {
+                if (cat.includes('forag') || cat.includes('levag') || cat.includes('grue')) {
+                    continue;
+                } else if (cat.includes('décap') || cat.includes('decap')) {
+                    nbDecap += 1;
+                } else if (cat.includes('transport')) {
+                    nbTransp += 1;
+                } else if (!cat.includes('charg') && !cat.includes('trém') && !cat.includes('trem') &&
+                           !cat.includes('convoy') && !cat.includes('traitement') && !cat.includes('lavage')) {
                     nbExcav += 1;
                 } else {
-                    nbAutres += 1;
+                    nomsBloquants.push(item.nom || item.categorie);
                 }
             }
 
-            if (nbAutres > 0) {
+            if (nomsBloquants.length > 0) {
                 await client.query('ROLLBACK');
-                return res.status(400).json({ error: `Rapatriez d'abord vos ${nbAutres} engin(s) d'extraction/lavage affecté(s) sur ${p.nom} avant de réhabiliter !` });
+                return res.status(400).json({ error: `Rapatriez d'abord ces engins d'extraction/lavage sur ${p.nom} : ${nomsBloquants.join(', ')}.` });
             }
             if (nbDecap < 1 || nbExcav < 1 || nbTransp < 1) {
                 await client.query('ROLLBACK');
