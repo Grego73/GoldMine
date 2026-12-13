@@ -937,7 +937,10 @@ function dessinerCarte() {
                         ${alertesTuile}
                     `;
                 } else {
-                    const badgeEquilibre = st.affectes.length === 0 && nbOrp === 0
+                    const resEpuis = (parseFloat(p.reserveReelle) || 0) <= 0;
+                    const badgeEquilibre = resEpuis
+                        ? `<span style="color:#34d399;">🌱 Prêt pour réhabilitation</span>`
+                        : st.affectes.length === 0 && nbOrp === 0
                         ? `<span style="color:#a8a29e;">Aucun engin</span>`
                         : st.debitChaine === 0 && nbOrp === 0
                         ? `<span style="color:#f87171;">⚠️ Chaîne incomplète</span>`
