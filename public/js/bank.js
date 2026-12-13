@@ -38,10 +38,14 @@ function rendreModuleBanque() {
 
     const offersGrid = document.getElementById('bank-offers-grid');
     if (offersGrid) {
+        const estVipBanque = Boolean(typeof etat !== 'undefined' && etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
         offersGrid.innerHTML = bankData.banques.map(b => {
             const tauxPct = (b.tauxBase * 100).toFixed(1).replace('.0', '');
             const maxEmpruntable = Math.floor(bankData.capaciteRestante / (1 + b.tauxBase));
             const optionsDuree = b.durees.map(d => `<option value="${d}">${d} jours</option>`).join('');
+            const btnMaxVipHtml = estVipBanque
+                ? `<button type="button" class="ui mini yellow button" style="margin:0; padding:6px 8px;" title="👑 Remplissage automatique VIP" onclick="document.getElementById('loan-amt-${b.code}').value = ${maxEmpruntable};" ${maxEmpruntable < 500 ? 'disabled' : ''}>👑 Max</button>`
+                : '';
 
             return `
                 <div class="ui inverted segment" style="display:flex; flex-direction:column; justify-content:space-between;">
@@ -56,8 +60,9 @@ function rendreModuleBanque() {
                         </p>
                     </div>
                     <div style="background:#141210; padding:10px; border-radius:6px; border:1px solid #44403c;">
-                        <div style="display:flex; gap:6px; margin-bottom:8px;">
-                            <input type="number" id="loan-amt-${b.code}" min="500" max="${maxEmpruntable}" step="500" value="${Math.min(5000, maxEmpruntable)}" style="width:120px; padding:5px;" placeholder="Montant (€)">
+                        <div style="display:flex; gap:6px; margin-bottom:8px; align-items:center;">
+                            <input type="number" id="loan-amt-${b.code}" min="500" max="${maxEmpruntable}" step="500" value="${Math.max(0, Math.min(5000, maxEmpruntable))}" style="width:110px; padding:5px;" placeholder="Montant (€)">
+                            ${btnMaxVipHtml}
                             <select id="loan-dur-${b.code}" style="padding:5px; flex:1;">
                                 ${optionsDuree}
                             </select>
