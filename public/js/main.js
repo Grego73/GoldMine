@@ -1935,9 +1935,15 @@ function rendreChantierSecteur(idx) {
                 </div>
             `;
         }).join('');
+        const nbEnginsExtractionRestants = st.counts.Chargement + st.counts.Tremie + st.counts.Convoyeur + st.counts.Traitement + st.counts.Lavage;
+        const aTrioRehab = st.counts.Decapage >= 1 && st.counts.Excavation >= 1 && st.counts.Transport >= 1;
         alertEl.innerHTML = p.enCoursRehab
             ? `<span class="ui teal label">🌱 Réhabilitation écologique en cours à ${st.debitDecapage} t/h — Alignez les 3 étapes (Bulldozer + Excavatrice + Camion benne) pour optimiser la vitesse !</span>`
-            : `<span class="ui blue label">🌱 Rapatriez tous les anciens engins d'extraction/lavage (listés ci-dessous) et affectez au moins 1 Bulldozer + 1 Excavatrice + 1 Camion benne pour lancer la réhabilitation !</span>`;
+            : nbEnginsExtractionRestants > 0
+            ? `<span class="ui red label">⚠️ Retirez encore les ${nbEnginsExtractionRestants} ancien(s) engin(s) d'extraction/lavage (Chargement, Trémie, Convoyeur, Traitement ou Lavage) avant de lancer la réhabilitation !</span>`
+            : !aTrioRehab
+            ? `<span class="ui orange label">🚜 Affectez au moins 1 Bulldozer + 1 Excavatrice + 1 Camion benne (avec leurs conducteurs) pour préparer la réhabilitation !</span>`
+            : `<span class="ui green label">✅ Équipe de réhabilitation prête (${st.debitDecapage} t/h) ! Cliquez sur « 🌱 Réhabiliter » sur la tuile de ${p.nom} pour lancer le nivellement.</span>`;
     } else {
         const resRestante = Math.max(0, parseFloat(p.reserveReelle) || 0);
         let tempsFinStr = 'À l’arrêt';
