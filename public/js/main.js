@@ -2142,9 +2142,29 @@ function rendreChantierSecteur(idx) {
     if (autres.length === 0) {
         availEl.innerHTML = `<span style="color:#a8a29e; font-size:0.9em;">Aucun engin disponible au dépôt${etapeChantierFiltre !== 'TOUTES' ? ' pour l’étape ' + etapeChantierFiltre : ''} (désaffectez un engin d’un autre secteur pour le rapatrier au dépôt).</span>`;
     } else {
-        availEl.innerHTML = autres.map(e => {
+        const barreVipDepot = estVipChantier ? `
+            <div style="width:100%; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; margin-bottom:8px; background:rgba(245,158,11,0.12); border:1px solid #b45309; border-radius:6px;">
+                <label style="display:flex; align-items:center; gap:6px; color:#fbbf24; font-weight:700; cursor:pointer; margin:0;">
+                    <input type="checkbox" id="vip-check-all-depot" onchange="toggleToutesCasesVipDepot(this.checked)">
+                    <span>👑 Tout sélectionner au dépôt (<span id="vip-depot-selected-count">0</span> / ${autres.length})</span>
+                </label>
+                <button class="ui mini green button" style="margin:0;" onclick="affecterSelectionVipDepot(${idx})">➕ Affecter la sélection à ${p.nom}</button>
+            </div>
+        ` : '';
+
+        availEl.innerHTML = barreVipDepot + autres.map(e => {
             const estFor = (e.categorie || '').toLowerCase().includes('forag');
             const infoCap = estFor ? `Gabarit ${e.gabarit || 'Moyen'}` : `${e.vitesse_reglee_th} t/h`;
+            if (estVipChantier) {
+                return `
+                    <div style="display:inline-flex; align-items:center; gap:6px; margin:2px; padding:4px 8px; background:#1c1917; border:1px solid #44403c; border-radius:5px;">
+                        <input type="checkbox" class="vip-depot-chk" data-type="${e.targetType}" data-id="${e.id}" onchange="majCompteurSelectionVipDepot()">
+                        <button class="ui mini blue button" style="margin:0;" onclick="affecterEnginSecteur('${e.targetType}', ${e.id}, ${idx})">
+                            ➕ ${e.nom} (${infoCap} • Usure ${Math.round(e.usure_actuelle || 0)}%)
+                        </button>
+                    </div>
+                `;
+            }
             return `
                 <button class="ui mini blue button" style="margin:2px;" onclick="affecterEnginSecteur('${e.targetType}', ${e.id}, ${idx})">
                     ➕ ${e.nom} (${infoCap} • Usure ${Math.round(e.usure_actuelle || 0)}%)
@@ -2258,6 +2278,44 @@ function majCompteurSelectionVipSecteur() {
     if (elCount) elCount.innerText = String(nbCoches);
     const chkAll = document.getElementById('vip-check-all-assigned');
     if (chkAll) chkAll.checked = checks.length > 0 && nbCoches === checks.length;
+}
+
+function toggleToutesCasesVipDepot(checked) {
+    document.querySelectorAll('.vip-depot-chk').forEach(chk => { chk.checked = checked; });
+    majCompteurSelectionVipDepot();
+}
+
+function majCompteurSelectionVipDepot() {
+    const checks = Array.from(document.querySelectorAll('.vip-depot-chk'));
+    const nbCoches = checks.filter(c => c.checked).length;
+    const elCount = document.getElementById('vip-depot-selected-count');
+    if (elCount) elCount.innerText = String(nbCoches);
+    const chkAll = document.getElementById('vip-check-all-depot');
+    if (chkAll) chkAll.checked = checks.length > 0 && nbCoches === checks.length;
+}
+
+async function affecterSelectionVipDepot(parcelleIndex) {
+    const selection = Array.from(document.querySelectorAll('.vip-depot-chk:checked'));
+    if (selection.length === 0) {
+        afficherToast('⚠️ Cochez au moins un engin au dépôt avant de lancer l’affectation groupée VIP.', true);
+        return;
+    }
+    let okCount = 0;
+    for (const chk of selection) {
+        const res = await fetch('/api/equipment/assign-sector', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                targetType: chk.getAttribute('data-type'),
+                targetId: parseInt(chk.getAttribute('data-id'), 10),
+                parcelleIndex: parseInt(parcelleIndex, 10)
+            })
+        });
+        const data = await res.json();
+        if (data.success) okCount += 1;
+    }
+    afficherToast(`👑 Affectation groupée VIP : ${okCount}/${selection.length} engin(s) affecté(s) au secteur.`, okCount === 0);
+    await chargerEtatJeu();
 }
 
 async function executerActionGroupeeVipSecteur(mode) {
