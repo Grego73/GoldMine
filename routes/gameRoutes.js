@@ -567,6 +567,12 @@ router.post('/action', requireAuth, async (req, res) => {
                 `UPDATE active_rentals SET statut = 'TERMINE', parcelle_index = -1 WHERE renter_id = $1 AND statut = 'EN_COURS' AND jours_restants <= 0`,
                 [userId]
             );
+            // Rapatrier automatiquement au dépôt les engins en panne restés sur cette fosse épuisée
+            await client.query(
+                `UPDATE player_fleet SET parcelle_index = -1 WHERE owner_id = $1 AND parcelle_index = $2 AND statut IN ('EN_PANNE', 'EN_REPARATION')`,
+                [userId, id]
+            );
+
             const fleetSecRes = await client.query(
                 `SELECT nom, categorie, statut FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2
                  UNION ALL
@@ -578,6 +584,7 @@ router.post('/action', requireAuth, async (req, res) => {
             const nomsBloquants = [];
             for (const item of fleetSecRes.rows) {
                 const cat = (item.categorie || '').toLowerCase();
+                const stTag = (item.statut && item.statut !== 'ACTIF') ? ` [${item.statut}]` : '';
                 if (cat.includes('forag') || cat.includes('levag') || cat.includes('grue')) {
                     continue;
                 } else if (cat.includes('décap') || cat.includes('decap')) {
@@ -588,13 +595,13 @@ router.post('/action', requireAuth, async (req, res) => {
                            !cat.includes('convoy') && !cat.includes('traitement') && !cat.includes('lavage')) {
                     nbExcav += 1;
                 } else {
-                    nomsBloquants.push(item.nom || item.categorie);
+                    nomsBloquants.push(`${item.nom || item.categorie}${stTag} (${p.nom})`);
                 }
             }
 
             if (nomsBloquants.length > 0) {
                 await client.query('ROLLBACK');
-                return res.status(400).json({ error: `Rapatriez d'abord ces engins d'extraction/lavage sur ${p.nom} : ${nomsBloquants.join(', ')}.` });
+                return res.status(400).json({ error: `Rapatriez d'abord ces engins bloquants sur ${p.nom} : ${nomsBloquants.join(', ')}.` });
             }
             if (nbDecap < 1 || nbExcav < 1 || nbTransp < 1) {
                 await client.query('ROLLBACK');
