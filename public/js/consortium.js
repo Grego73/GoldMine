@@ -298,6 +298,64 @@ async function contribuerMegaprojet() {
     }
 }
 
+async function donnerAuConsortium() {
+    const montant = parseFloat(document.getElementById('con-donate-amount')?.value) || 0;
+    const res = await fetch('/api/consortium/donate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ montant })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerModuleConsortium();
+    }
+}
+
+async function ameliorerNiveauConsortium() {
+    const res = await fetch('/api/consortium/upgrade', { method: 'POST' });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerModuleConsortium();
+}
+
+async function changerGradeConsortium(targetUserId, role) {
+    const res = await fetch('/api/consortium/promote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetUserId, role })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerModuleConsortium();
+}
+
+async function exclureMembreConsortium(targetUserId, username) {
+    if (!confirm(`Voulez-vous vraiment exclure ${username} du Consortium ?`)) return;
+    const res = await fetch('/api/consortium/kick', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetUserId })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerModuleConsortium();
+}
+
+async function editerDescriptionConsortium(actuelle) {
+    const description = prompt('Nouvelle devise / description du Consortium (300 caractères max) :', actuelle || '');
+    if (description === null) return;
+    const res = await fetch('/api/consortium/update-description', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerModuleConsortium();
+}
+
 async function dissoudreConsortium() {
     if (!confirm('⚠️ ATTENTION : Dissoudre définitivement ce Consortium ?\n\n• Tous les membres seront libérés.\n• La trésorerie et les niveaux du Consortium seront perdus.\n• Cette action est irréversible.')) return;
     const res = await fetch('/api/consortium/disband', { method: 'POST' });
@@ -305,6 +363,7 @@ async function dissoudreConsortium() {
     afficherToast(data.message || data.error, !data.success);
     if (data.success) await chargerModuleConsortium();
 }
+
 
 async function quitterConsortium() {
     if (!confirm('Voulez-vous vraiment quitter votre Consortium ?')) return;
