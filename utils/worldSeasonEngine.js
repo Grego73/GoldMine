@@ -98,11 +98,15 @@ async function lancerNouveauMonde(clientDb, cfg, motif = 'Saturation mondiale at
     const usersRes = await clientDb.query('SELECT id, username FROM users WHERE is_banned = FALSE');
 
     await clientDb.query('DELETE FROM market_sell_orders');
+    await clientDb.query('DELETE FROM gold_market_listings');
+    await clientDb.query('DELETE FROM consortium_project_boosts');
+    await clientDb.query('DELETE FROM consortium_projects');
     await clientDb.query('DELETE FROM market_auctions');
     await clientDb.query('DELETE FROM active_rentals');
     await clientDb.query('DELETE FROM player_fleet');
     await clientDb.query('DELETE FROM player_loans');
     await clientDb.query('DELETE FROM player_savings');
+
 
     for (const u of usersRes.rows) {
         const nouvellesParcelles = new Array(12).fill(null).map((_, idx) => {
