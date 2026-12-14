@@ -800,7 +800,9 @@ router.post('/sell-client', requireAuth, async (req, res) => {
     const userId = req.session.userId;
 
     const margeMax = parseFloat(cfg.margeNegociationMax) || 0.15;
-    const marge = Math.max(-margeMax, Math.min(margeMax, parseFloat(margeDemandee) || 0));
+    const remiseMaxPlancher = Math.max(0, Math.min(0.95, parseFloat(cfg.remiseMaxVenteOrPct) || 0.30));
+    const margeMinAutorisee = -Math.min(margeMax, remiseMaxPlancher);
+    const marge = Math.max(margeMinAutorisee, Math.min(margeMax, parseFloat(margeDemandee) || 0));
     const qte = Math.floor(parseFloat(quantiteGrammes) || 0);
 
     if (qte <= 0) return res.status(400).json({ error: 'Quantité invalide (minimum 1 g).' });
