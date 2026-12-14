@@ -187,7 +187,8 @@ function rendreInterfaceConsortium(data) {
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                     ${estChef ? `<button class="ui mini button" onclick="editerDescriptionConsortium('${(mc.description || '').replace(/'/g, "\\'")}')">✏️ Devise</button>` : ''}
-                    <button class="ui mini red button" onclick="quitterConsortium()">🚪 Quitter l'alliance</button>
+                    ${estFondateur ? `<button class="ui mini red button" onclick="dissoudreConsortium()">🗑️ Dissoudre l'alliance</button>` : ''}
+                    <button class="ui mini red basic button" onclick="quitterConsortium()">🚪 Quitter l'alliance</button>
                 </div>
             </div>
 
@@ -295,6 +296,14 @@ async function contribuerMegaprojet() {
         await chargerEtatJeu();
         await chargerModuleConsortium();
     }
+}
+
+async function dissoudreConsortium() {
+    if (!confirm('⚠️ ATTENTION : Dissoudre définitivement ce Consortium ?\n\n• Tous les membres seront libérés.\n• La trésorerie et les niveaux du Consortium seront perdus.\n• Cette action est irréversible.')) return;
+    const res = await fetch('/api/consortium/disband', { method: 'POST' });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerModuleConsortium();
 }
 
 async function quitterConsortium() {

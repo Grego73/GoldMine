@@ -651,5 +651,61 @@ router.post('/leave', requireAuth, async (req, res) => {
     }
 });
 
+// =========================================================================
+// 7. DISSOUDRE / SUPPRIMER DÉFINITIVEMENT LE CONSORTIUM (FONDATEUR)
+// =========================================================================
+router.post('/disband', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const meRes = await client.query(
+            `SELECT cm.consortium_id, cm.role, c.nom, c.tag
+             FROM consortium_members cm
+             JOIN consortiums c ON c.id = cm.consortium_id
+             WHERE cm.user_id = $1 FOR UPDATE OF c`,
+            [userId]
+        );
+        if (meRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Vous n’appartenez à aucun Consortium.' });
+        }
+        const { consortium_id: cid, role, nom, tag } = meRes.rows.at(0);
+        if (role !== 'FONDATEUR') {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'Seul le PDG Fondateur peut dissoudre définitivement le Consortium.' });
+        }
+
+        const memsRes = await client.query(
+            `SELECT u.id, u.username, u.email FROM consortium_members cm JOIN users u ON u.id = cm.user_id WHERE cm.consortium_id = $1`,
+            [cid]
+        );
+
+        await client.query('DELETE FROM consortiums WHERE id = $1', [cid]);
+
+        const uFounder = memsRes.rows.find(m => Number(m.id) === Number(userId));
+        if (uFounder) {
+            await client.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                [userId, uFounder.username, `🗑️ Consortium [${tag}] ${nom} dissous définitivement par son Fondateur.`]
+            );
+        }
+
+        await client.query('COMMIT');
+
+        for (const m of memsRes.rows) {
+            await synchroniserCompteTchatGC(m.id, m.username, m.email).catch(() => {});
+        }
+
+        res.json({ success: true, message: `🗑️ Le Consortium [${tag}] ${nom} a été dissous définitivement.` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /consortium/disband :', err);
+        res.status(500).json({ error: 'Erreur lors de la dissolution du Consortium.' });
+    } finally {
+        client.release();
+    }
+});
+
 module.exports = router;
 

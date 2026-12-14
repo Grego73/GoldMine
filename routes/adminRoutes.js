@@ -691,6 +691,57 @@ router.get('/multi-accounts', requireAdmin, async (req, res) => {
     }
 });
 
+// 6D. GESTION & SUPPRESSION DES CONSORTIUMS / ALLIANCES
+router.get('/consortiums', requireAdmin, async (req, res) => {
+    try {
+        const resCon = await pool.query(`
+            SELECT c.id, c.nom, c.tag, c.description, c.tresorerie, c.prestige_alliance,
+                   COALESCE(c.niveau_alliance, 1) AS niveau_alliance, c.created_at,
+                   u.username AS leader_name,
+                   (SELECT COUNT(*) FROM consortium_members cm WHERE cm.consortium_id = c.id) AS nb_membres
+            FROM consortiums c
+            LEFT JOIN users u ON u.id = c.leader_id
+            ORDER BY COALESCE(c.niveau_alliance, 1) DESC, c.prestige_alliance DESC, c.id DESC
+        `);
+        res.json(resCon.rows);
+    } catch (err) {
+        console.error('Erreur admin GET /consortiums :', err);
+        res.status(500).json({ error: 'Erreur lecture des Consortiums' });
+    }
+});
+
+router.delete('/consortiums/:id', requireAdmin, async (req, res) => {
+    const cid = parseInt(req.params.id, 10);
+    if (!cid || cid <= 0) return res.status(400).json({ error: 'ID Consortium invalide.' });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const conRes = await client.query('SELECT id, nom, tag FROM consortiums WHERE id = $1 FOR UPDATE', [cid]);
+        const con = conRes.rows.at(0);
+        if (!con) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Consortium introuvable.' });
+        }
+
+        await client.query('DELETE FROM consortiums WHERE id = $1', [cid]);
+        const adminName = req.session?.user?.username || 'Admin';
+        await client.query(
+            `INSERT INTO admin_logs (admin_username, action) VALUES ($1, $2)`,
+            [adminName, `🗑️ Suppression du Consortium [${con.tag}] ${con.nom} (#${cid})`]
+        );
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: `🗑️ Consortium [${con.tag}] ${con.nom} supprimé.` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur admin DELETE /consortiums/:id :', err);
+        res.status(500).json({ error: 'Erreur lors de la suppression du Consortium.' });
+    } finally {
+        client.release();
+    }
+});
+
 // 7. VÉRIFICATION DE VERSION (SERVEUR ACTIF VS DERNIER COMMIT GITHUB)
 router.get('/version', requireAdmin, async (req, res) => {
     try {

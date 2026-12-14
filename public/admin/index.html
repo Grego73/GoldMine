@@ -109,6 +109,33 @@
             </table>
         </div>
     </div>
+
+    <div class="ui segment mine-card" style="border-left: 4px solid #a855f7;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+                <h3 class="ui header mine-header" style="margin:0;">🤝 Gestion des Consortiums / Alliances</h3>
+                <small style="color:#a8a29e;">Liste des alliances actives sur le serveur avec possibilité de dissolution administrative.</small>
+            </div>
+            <button class="ui mini purple button" onclick="chargerConsortiumsAdmin()">🔄 Actualiser</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+            <table class="ui table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Alliance</th>
+                        <th>Fondateur</th>
+                        <th>Niveau</th>
+                        <th>Membres</th>
+                        <th>Coffre</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="admin-consortiums-tbody"></tbody>
+            </table>
+        </div>
+    </div>
 </div>
 
 <script src="/js/version.js"></script>
@@ -478,9 +505,52 @@ async function chargerMultiComptesAdmin() {
     }).join('');
 }
 
+async function chargerConsortiumsAdmin() {
+    const tbody = document.getElementById('admin-consortiums-tbody');
+    if (!tbody) return;
+    const res = await fetch('/api/admin/consortiums');
+    if (!res.ok) return;
+    const liste = await res.json();
+
+    if (!Array.isArray(liste) || liste.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucun Consortium actif actuellement.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = liste.map(c => {
+        const nomEsc = String(c.nom || '').replace(/'/g, "\\'");
+        const tagEsc = String(c.tag || '').replace(/'/g, "\\'");
+        return `
+            <tr>
+                <td>#${c.id}</td>
+                <td><span class="ui purple mini label">[${c.tag}]</span> <strong>${c.nom}</strong><br><small style="color:#a8a29e;">${c.description || ''}</small></td>
+                <td>${c.leader_name || '---'}</td>
+                <td><span class="ui yellow mini label">Niv. ${c.niveau_alliance || 1}</span> (${c.prestige_alliance || 0} pts)</td>
+                <td><strong>${c.nb_membres}</strong> PDG</td>
+                <td class="money-text">${Math.round(parseFloat(c.tresorerie) || 0).toLocaleString()} €</td>
+                <td><button class="ui mini red button" onclick="supprimerConsortiumAdmin(${c.id}, '${tagEsc}', '${nomEsc}')">🗑️ Supprimer</button></td>
+            </tr>
+        `;
+    }).join('');
+}
+
+async function supprimerConsortiumAdmin(id, tag, nom) {
+    if (!confirm(`⚠️ ADMINISTRATION : Supprimer définitivement le Consortium [${tag}] ${nom} (#${id}) ?\n\nTous ses membres seront libérés.`)) return;
+    const res = await fetch(`/api/admin/consortiums/${id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok && data.success) {
+        notifAdmin(data.message || 'Consortium supprimé.');
+        chargerConsortiumsAdmin();
+        chargerJoueurs();
+    } else {
+        notifAdmin(data.error || 'Erreur suppression Consortium', true);
+    }
+}
+
 chargerJoueurs();
 chargerHistoriqueVipAdmin();
 chargerMultiComptesAdmin();
+chargerConsortiumsAdmin();
 </script>
 </body>
 </html>
