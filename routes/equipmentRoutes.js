@@ -1092,10 +1092,39 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
             return res.json({ success: true, message: `🅿️ Engin désaffecté et rapatrié au dépôt (à l'arrêt).` });
         }
 
-        const mineRes = await pool.query('SELECT parcelles FROM mines WHERE user_id = $1', [userId]);
+        const mineRes = await pool.query('SELECT parcelles, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
         const parcelles = mineRes.rows.at(0)?.parcelles || [];
         const pCible = parcelles.at(pIdx);
         const nomSecteur = pCible?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
+
+        if (estForeuse && pCible) {
+            const cfg = getGameConfig();
+            const niv = Math.min(10, Math.max(1, parseInt(mineRes.rows.at(0)?.niveau, 10) || 1));
+            const palier = (niv - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
+            const maxP = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palier;
+            const maxM = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palier;
+            const maxG = Math.min(1000, (parseFloat(cfg.profondeurMaxForageGeant) || 60) + palier);
+            const prof = parseInt(pCible.profondeurMetres, 10) || 20;
+
+            const engInfoRes = targetType === 'RENTAL'
+                ? await pool.query('SELECT r.nom, c.gabarit FROM active_rentals r LEFT JOIN equipment_catalog c ON c.id = r.catalog_id WHERE r.id = $1', [targetId])
+                : await pool.query('SELECT nom, gabarit FROM player_fleet WHERE id = $1', [targetId]);
+            const engInfo = engInfoRes.rows.at(0) || {};
+            let g = (engInfo.gabarit || '').toLowerCase();
+            if (!g) {
+                const nomL = (engInfo.nom || '').toLowerCase();
+                if (nomL.includes('60m') || nomL.includes('géant') || nomL.includes('geant')) g = 'géant';
+                else if (nomL.includes('40m') || nomL.includes('moyen') || nomL.includes('hydraulique')) g = 'moyen';
+                else g = 'petit';
+            }
+            const capMax = g.includes('g') ? maxG : (g === 'moyen' ? maxM : maxP);
+            if (capMax < prof) {
+                const gabRequis = prof <= maxP ? `Petit (≤ ${maxP} m)` : prof <= maxM ? `Moyen (≤ ${maxM} m)` : `Géant (≤ ${maxG} m)`;
+                return res.status(400).json({
+                    error: `⛔ Foreuse incompatible : ${engInfo.nom || 'cette foreuse'} (max ${capMax} m) ne peut pas forer ${nomSecteur} (${prof} m). Gabarit requis : ${gabRequis}.`
+                });
+            }
+        }
 
         await pool.query(`UPDATE ${table} SET parcelle_index = $1 WHERE id = $2 AND ${ownerCol} = $3`, [pIdx, targetId, userId]);
         if (estForeuse) {
