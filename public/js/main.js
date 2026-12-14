@@ -166,11 +166,12 @@ async function chargerEtatJeu() {
         setTxt('btn-reparer', `Réviser (${CONFIG.coutRevision} €)`);
         setTxt('btn-prime', `Prime (${CONFIG.coutPrime} €)`);
         const estVipCfg = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
-        const maxActives = (parseInt(CONFIG.maxConcessionsActives, 10) || 5) + (estVipCfg ? (parseInt(CONFIG.vipBonusConcessions, 10) || 2) : 0);
+        const bonusVipConc = parseInt(CONFIG.vipBonusConcessions, 10) || 5;
+        const maxActives = parseInt(CONFIG.maxConcessionsActives, 10) || 5;
         const nbOuvertes = parcelles.filter((p, idx) => !p.enCoursRehab && (p.estOuverte || idx === 0 || idx === etat.parcelleActive) && (parseFloat(p.reserveReelle) || 0) > 0).length;
         const pctOuv = Math.round((parseFloat(CONFIG.tauxOuvertureFossePct) || 0.30) * 100);
         setTxt('btn-marketing', `Campagne Marketing +10 pts (${CONFIG.coutUniteMarketing} €)`);
-        setTxt('desc-prospection', `Carottage : ${CONFIG.coutCarottage} € | Ouverture fosse (décapage) : ${pctOuv}% de la valeur en or | Concessions ouvertes : ${nbOuvertes} / ${maxActives}${estVipCfg ? ' (👑 +2 VIP)' : ''}`);
+        setTxt('desc-prospection', `Carottage : ${CONFIG.coutCarottage} € | Ouverture fosse (décapage) : ${pctOuv}% de la valeur en or | Concessions ouvertes : ${nbOuvertes} / ${maxActives}${estVipCfg ? ` (👑 +${bonusVipConc} VIP)` : ''}`);
         setTxt('desc-taxe', `Redevance minière : ${Math.round(CONFIG.taxeMiniere * 100)}%`);
 
         const selectCadence = document.getElementById('cadence');
@@ -267,7 +268,7 @@ function majAffichage(logs = null) {
 
     let prodTotaleGh = 0;
     let nbFossesOuvertes = 0;
-    const maxFosses = (parseInt(CONFIG.maxConcessionsActives, 10) || 5) + (vipKpiActif ? (parseInt(CONFIG.vipBonusConcessions, 10) || 2) : 0);
+    const maxFosses = parseInt(CONFIG.maxConcessionsActives, 10) || 5;
     if (Array.isArray(parcelles)) {
         parcelles.forEach((sec, idx) => {
             const estOuv = !sec.enCoursRehab && (sec.estOuverte !== undefined ? sec.estOuverte : (idx === 0 || sec.id === etat.parcelleActive)) && (parseFloat(sec.reserveReelle) || 0) > 0;

@@ -488,7 +488,7 @@ async function initDB() {
                 ('vipCoutPass30jJetons', 150, 'Boutique VIP : Coût du Pass VIP 30 jours (Jetons)'),
                 ('vipBonusOrPct', 0.10, 'Pass VIP actif : Bonus rendement or (+10% = 0.10)'),
                 ('vipReductionUsurePct', 0.15, 'Pass VIP actif : Réduction usure engins (-15% = 0.15)'),
-                ('vipBonusConcessions', 2, 'Pass VIP actif : Concessions ouvertes supplémentaires (+2)'),
+                ('vipBonusConcessions', 5, 'Pass VIP actif : Concessions ouvertes supplémentaires (+5)'),
                 ('vipBonusVitesseForagePct', 0.20, 'Pass VIP actif : Gain de vitesse de carottage (+20% = 0.20)'),
                 ('vipReductionConsoPct', 0.05, 'Pass VIP actif : Réduction carburant et eau (-5% = 0.05)'),
                 ('vipCoutTurbo24hJetons', 60, 'Boutique VIP : Coût Booster Turbo Extraction 24h (Jetons)'),
