@@ -27,6 +27,8 @@
   - `utils/worldSeasonEngine.js` : Nettoyage complet de `gold_market_listings`, `consortium_project_boosts` et `consortium_projects` lors du lancement d'un Nouveau Monde.
   - `routes/gameRoutes.js`, `public/game.html` & `public/js/main.js` : Plancher de remise `-30 %` (`remiseMaxVenteOrPct`) verrouillé sur `/sell-client`, + refonte de l'onglet **🏆 Classement & Panthéon** en **4 sous-onglets triables par colonne (`↕`) avec recherche** (`Général & Fortune`, `Exploitation & R&D`, `Consortiums`, `Saison & Panthéon`).
   - `routes/vipRoutes.js` & `public/js/vip.js` : Affichage automatique de la carte de test officielle Stripe (`4242 4242 4242 4242`) dès que `STRIPE_SECRET_KEY` commence par `sk_test_`.
+  - `routes/forumRoutes.js` & `public/js/forum.js` : Nouvelle rubrique **🚀 Mises à jour (GitHub)** synchronisant automatiquement chaque commit GitHub (`LINKS.githubCommitApiUrl`) en sujet officiel épinglé, + correction des droits `isStaff`.
+  - `public/game.html` : Déplacement du bandeau **Carrière (10 missions) & Contrats Quotidiens** à l'intérieur de l'onglet **⛏️ Ma Mine (`#tab-mine`)** pour alléger tous les autres onglets.
 
 ## 3. Prochain Chantier Prioritaire : Blocage de Piste en Cas de Panne (`EN_PANNE`)
 - **Objectif Gameplay (Réalisme Logistique progressif) :**
