@@ -361,6 +361,80 @@ async function executerSynchronisationHorloge() {
             );
         }
 
+        // 0C. Finalisation immédiate à la seconde près des réhabilitations écologiques terminées
+        const rehabCheckRes = await client.query(`
+            SELECT m.user_id, m.niveau, m.moral, m.marketing_points, m.cadres, m.parcelles, u.username
+            FROM mines m JOIN users u ON u.id = m.user_id
+            WHERE u.is_banned = FALSE
+              AND EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(m.parcelles) AS elem
+                  WHERE (elem->>'enCoursRehab')::boolean IS TRUE
+              )
+            FOR UPDATE OF m
+        `);
+        for (const mr of rehabCheckRes.rows) {
+            const parcs = Array.isArray(mr.parcelles) ? [...mr.parcelles] : [];
+            const cadresR = Array.isArray(mr.cadres) ? mr.cadres : [];
+            const hasRSER = cadresR.includes('RSE');
+            const nivR = Math.max(1, parseInt(mr.niveau, 10) || 1);
+            const multResNivR = 1 + (nivR - 1) * 0.6;
+            let moralR = parseFloat(mr.moral) || 80;
+            let mktR = parseFloat(mr.marketing_points) || 10;
+            let modifie = false;
+            const secteursTermines = [];
+
+            for (let i = 0; i < parcs.length; i++) {
+                const p = parcs.at(i);
+                if (!p || !p.enCoursRehab) continue;
+                const finRehabMs = p.rehabFinAt ? new Date(p.rehabFinAt).getTime() : 0;
+                const remblaiRest = parseFloat(p.remblaiRestant) || 0;
+                if ((finRehabMs > 0 && Date.now() >= finRehabMs) || remblaiRest <= 0) {
+                    const prof = parseInt(p.profondeurMetres, 10) || 20;
+                    const gainMoral = parseFloat(cfg.bonusMoralRehabilitation) || 10;
+                    const gainMktBase = parseFloat(cfg.bonusMarketingRehabilitation) || 8;
+                    const gainMkt = hasRSER ? gainMktBase * 2 : gainMktBase;
+                    moralR = Math.min(100, moralR + gainMoral);
+                    mktR = +(mktR + gainMkt).toFixed(1);
+                    secteursTermines.push(p.nom || `Secteur ${i + 1}`);
+                    modifie = true;
+
+                    parcs[i] = {
+                        id: i,
+                        nom: p.nom,
+                        profondeurMetres: prof,
+                        reserveReelle: Math.round((Math.floor(Math.random() * 2500) + 900) * multResNivR),
+                        pureteReelle: +(Math.random() * 7.5 + 2.5).toFixed(1),
+                        estSondee: false,
+                        enCoursForage: false,
+                        forageFinAt: null,
+                        forageTotalMs: null,
+                        enCoursRehab: false,
+                        rehabFinAt: null,
+                        rehabTotalMs: null,
+                        remblaiTotal: 0,
+                        remblaiRestant: 0,
+                        estOuverte: false,
+                        estDecapee: false,
+                        sterilesTotal: 0,
+                        sterilesRestants: 0,
+                        estimationPurete: null,
+                        estimationReserve: null
+                    };
+                }
+            }
+
+            if (modifie) {
+                await client.query(
+                    `UPDATE mines SET parcelles = $1, moral = $2, marketing_points = $3 WHERE user_id = $4`,
+                    [JSON.stringify(parcs), moralR, mktR, mr.user_id]
+                );
+                await client.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`,
+                    [mr.user_id, mr.username, `🌱 Remise en état écologique terminée : ${secteursTermines.join(', ')} prêt(s) pour une nouvelle prospection !`]
+                );
+            }
+        }
+
         await client.query(`
             INSERT INTO market_state (id, cours_or, cours_carburant, cours_eau, last_market_tick, last_hourly_tick, last_daily_tick, last_weekly_tick)
             VALUES (1, $1, $2, $3, NOW() - INTERVAL '4 hours', NOW() - INTERVAL '1 hour', CURRENT_DATE, NOW())
@@ -628,9 +702,18 @@ async function executerSynchronisationHorloge() {
 
                     const d = debitsSecteur[idx] || { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
 
-                    // PHASE 0 : RÉHABILITATION ÉCOLOGIQUE EN COURS (Bulldozer + Excavatrice + Camion benne)
+                    // PHASE 0 : RÉHABILITATION ÉCOLOGIQUE EN COURS (Bulldozer + Excavatrice + Camion benne ou chrono)
                     if (p.enCoursRehab && (parseFloat(p.remblaiRestant) || 0) > 0) {
-                        const debitRehab = Math.min(d.Decapage, d.Excavation, d.Transport) * multProdChef;
+                        const finRMs = p.rehabFinAt ? new Date(p.rehabFinAt).getTime() : 0;
+                        const totRMs = Math.max(1000, parseInt(p.rehabTotalMs, 10) || 0);
+                        const remblaiTot = parseFloat(p.remblaiTotal) || parseFloat(p.remblaiRestant) || 0;
+                        let debitRehab = Math.min(d.Decapage, d.Excavation, d.Transport) * multProdChef;
+                        if (finRMs > 0 && totRMs > 0 && remblaiTot > 0) {
+                            const restRMs = Math.max(0, finRMs - Date.now());
+                            const cibleRestantChrono = +((restRMs / totRMs) * remblaiTot).toFixed(1);
+                            const deltaChrono = Math.max(0, (parseFloat(p.remblaiRestant) || 0) - cibleRestantChrono);
+                            debitRehab = Math.max(debitRehab, deltaChrono);
+                        }
                         if (debitRehab > 0) {
                             const remblaiEvacue = Math.min(parseFloat(p.remblaiRestant) || 0, debitRehab);
                             p.remblaiRestant = Math.max(0, +(parseFloat(p.remblaiRestant) - remblaiEvacue).toFixed(1));

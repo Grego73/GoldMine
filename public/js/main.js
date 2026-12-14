@@ -1005,24 +1005,40 @@ function dessinerCarte() {
                 if (p.enCoursRehab) {
                     const rest = Math.max(0, parseFloat(p.remblaiRestant) || 0);
                     const tot = Math.max(1, parseFloat(p.remblaiTotal) || rest);
-                    const debitRehabReel = +(st.debitDecapage * multChefCarte).toFixed(2);
-                    const restLive = Math.max(0, rest - debitRehabReel * heuresDejaEcoulees);
+                    const finRehabServeurMs = p.rehabFinAt ? new Date(p.rehabFinAt).getTime() : 0;
+                    const totRehabServeurMs = Math.max(1000, parseInt(p.rehabTotalMs, 10) || 0);
+                    const debitChrono = (finRehabServeurMs > 0 && totRehabServeurMs > 0) ? (tot / (totRehabServeurMs / 3600000)) : 0;
+                    const debitRehabReel = Math.max(+(st.debitDecapage * multChefCarte).toFixed(2), +debitChrono.toFixed(2));
+                    const restLive = finRehabServeurMs > 0
+                        ? Math.max(0, (Math.max(0, finRehabServeurMs - Date.now()) / Math.max(1000, totRehabServeurMs)) * tot)
+                        : Math.max(0, rest - debitRehabReel * heuresDejaEcoulees);
                     const pctRest = restLive <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((restLive / tot) * 100)));
-                    const secRest = debitRehabReel > 0 ? Math.ceil((restLive / debitRehabReel) * 3600) : 0;
-                    const finMs = debitRehabReel > 0 ? (Date.now() + secRest * 1000) : 0;
-                    const totMs = debitRehabReel > 0 ? Math.max(1000, (tot / debitRehabReel) * 3600 * 1000) : 1;
+                    const secRest = finRehabServeurMs > 0
+                        ? Math.max(0, Math.ceil((finRehabServeurMs - Date.now()) / 1000))
+                        : (debitRehabReel > 0 ? Math.ceil((restLive / debitRehabReel) * 3600) : 0);
+                    const finMs = finRehabServeurMs > 0 ? finRehabServeurMs : (debitRehabReel > 0 ? (Date.now() + secRest * 1000) : 0);
+                    const totMs = totRehabServeurMs > 0 ? totRehabServeurMs : (debitRehabReel > 0 ? Math.max(1000, (tot / debitRehabReel) * 3600 * 1000) : 1);
+
+                    if (restLive <= 0 && !window._reloadSecteurFinEnCours) {
+                        window._reloadSecteurFinEnCours = true;
+                        setTimeout(() => {
+                            chargerEtatJeu().finally(() => {
+                                setTimeout(() => { window._reloadSecteurFinEnCours = false; }, 4000);
+                            });
+                        }, 500);
+                    }
 
                     const hh = String(Math.floor(secRest / 3600)).padStart(2, '0');
                     const mm = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
                     const ss = String(secRest % 60).padStart(2, '0');
-                    const timerTxt = debitRehabReel > 0 ? `⏳ Fin dans ${hh}h ${mm}m ${ss}s` : 'Requis : 🚜 + ⛏️ + 🚛';
+                    const timerTxt = (finMs > 0 || debitRehabReel > 0) ? `⏳ Fin dans ${hh}h ${mm}m ${ss}s` : 'Requis : 🚜 + ⛏️ + 🚛';
 
                     blocEtat = `
-                        <div style="color:#34d399; font-weight:700; margin-top:2px;">🌱 Remblai : <span class="secteur-live-tonnes" data-tonnes="${rest}" data-debit="${debitRehabReel}" data-start="${ancreHeureBaseMs}">${Math.round(restLive).toLocaleString()}</span> / ${Math.round(tot).toLocaleString()} t</div>
+                        <div style="color:#34d399; font-weight:700; margin-top:2px;">🌱 Remblai : <span class="secteur-live-tonnes" data-tonnes="${restLive}" data-debit="${debitRehabReel}" data-start="${Date.now()}">${Math.round(restLive).toLocaleString()}</span> / ${Math.round(tot).toLocaleString()} t</div>
                         <div style="background:#292524; height:6px; border-radius:3px; margin:3px 0; overflow:hidden;">
                             <div class="secteur-live-bar" style="background:#10b981; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                         </div>
-                        <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:${debitRehabReel > 0 ? '#34d399' : '#f87171'}; font-weight:700;">${timerTxt}</div>
+                        <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:${(finMs > 0 || debitRehabReel > 0) ? '#34d399' : '#f87171'}; font-weight:700;">${timerTxt}</div>
                         <div style="font-size:0.84em; color:#a8a29e;">${formaterDateFinPrecise(finMs)}</div>
                         ${alertesTuile}
                     `;
@@ -1808,6 +1824,13 @@ setInterval(() => {
         if (finMs <= 0) return;
         const totMs = Math.max(1000, Number(el.getAttribute('data-tot')) || 3600000);
         const restMs = Math.max(0, finMs - Date.now());
+        if (restMs <= 0 && !window._reloadSecteurFinEnCours) {
+            window._reloadSecteurFinEnCours = true;
+            chargerEtatJeu().finally(() => {
+                setTimeout(() => { window._reloadSecteurFinEnCours = false; }, 3000);
+            });
+            return;
+        }
         const secRest = Math.ceil(restMs / 1000);
         const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
         const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
