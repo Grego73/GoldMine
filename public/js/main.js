@@ -1598,8 +1598,40 @@ async function chargerClassement() {
                 `).join('');
         }
     }
-}
 
+    const tbodyAlliance = document.getElementById('alliance-ranking-list');
+    if (tbodyAlliance) {
+        const resCon = await fetch('/api/consortium');
+        if (resCon.ok) {
+            const dataCon = await resCon.json();
+            const alliances = Array.isArray(dataCon.allConsortiums) ? dataCon.allConsortiums : [];
+            const myCid = dataCon.myConsortium ? Number(dataCon.myConsortium.consortium_id) : 0;
+
+            tbodyAlliance.innerHTML = alliances.length === 0
+                ? '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucun Consortium fondé sur ce serveur pour le moment.</td></tr>'
+                : alliances.map((c, idx) => {
+                    const estMonAlliance = myCid > 0 && Number(c.id) === myCid;
+                    const medaille = idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`;
+                    return `
+                        <tr style="${estMonAlliance ? 'background:rgba(168,85,247,0.14);' : ''}">
+                            <td><strong>${medaille}</strong></td>
+                            <td>
+                                <span class="ui purple mini label">[${c.tag}]</span>
+                                <strong style="${estMonAlliance ? 'color:#fbbf24;' : ''}">${c.nom}</strong>
+                                ${estMonAlliance ? '<span class="ui green mini label" style="margin-left:4px;">Mon Alliance</span>' : ''}
+                                ${c.description ? `<br><small style="color:#a8a29e;">${c.description}</small>` : ''}
+                            </td>
+                            <td><span class="ui yellow mini label">⭐ Niv. ${c.niveau_alliance || 1} / 5</span></td>
+                            <td>${c.leader_name || '---'}</td>
+                            <td><strong>${c.nb_membres}</strong> / ${c.max_membres || dataCon.maxMembres || 10}</td>
+                            <td class="money-text">${Math.round(parseFloat(c.tresorerie) || 0).toLocaleString()} €</td>
+                            <td><strong style="color:#fbbf24;">${parseInt(c.prestige_alliance, 10) || 0} pts</strong></td>
+                        </tr>
+                    `;
+                }).join('');
+        }
+    }
+}
 
 async function deconnexion() {
     await fetch('/api/auth/logout', { method: 'POST' });
