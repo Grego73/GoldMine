@@ -52,7 +52,7 @@ router.get('/users', requireAdmin, async (req, res) => {
     }
 });
 
-router.post('/give-money', requireAdmin, async (req, res) => {
+router.post('/give-money', requireAdmin, requireStrictAdmin, async (req, res) => {
     const { userId, amount, mode, goldAmount } = req.body;
     const uid = parseInt(userId, 10);
     if (isNaN(uid) || uid <= 0) return res.status(400).json({ error: 'ID joueur invalide' });
@@ -150,7 +150,7 @@ router.post('/vip-grant', requireAdmin, requireStrictAdmin, async (req, res) => 
             const gabarits = ['Petit', 'Moyen', 'Géant'];
             for (const fam of familles) {
                 for (const gab of gabarits) {
-                    const cle = `${fam}|${gab}`;
+                    const cle = `${fam}:${gab}`;
                     stock[cle] = (parseInt(stock[cle], 10) || 0) + 5;
                 }
             }
@@ -192,7 +192,7 @@ router.post('/vip-grant', requireAdmin, requireStrictAdmin, async (req, res) => 
     }
 });
 
-router.post('/toggle-ban', requireAdmin, async (req, res) => {
+router.post('/toggle-ban', requireAdmin, requireStrictAdmin, async (req, res) => {
     const { userId } = req.body;
     await pool.query('UPDATE users SET is_banned = NOT is_banned WHERE id = $1', [userId]);
     await logAdmin(req.adminUsername, `Bascule bannissement joueur #${userId}`);
@@ -340,7 +340,7 @@ router.get('/settings', requireAdmin, async (req, res) => {
     res.json(result.rows);
 });
 
-router.post('/settings', requireAdmin, async (req, res) => {
+router.post('/settings', requireAdmin, requireStrictAdmin, async (req, res) => {
     const { key, value, label } = req.body;
     if (!key || value === undefined) return res.status(400).json({ error: 'Clé et valeur requises' });
 
@@ -360,7 +360,7 @@ router.post('/settings', requireAdmin, async (req, res) => {
     res.json({ success: true });
 });
 
-router.post('/settings-bulk', requireAdmin, async (req, res) => {
+router.post('/settings-bulk', requireAdmin, requireStrictAdmin, async (req, res) => {
     const { items } = req.body;
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'Aucune donnée valide à importer.' });
@@ -710,7 +710,7 @@ router.get('/consortiums', requireAdmin, async (req, res) => {
     }
 });
 
-router.delete('/consortiums/:id', requireAdmin, async (req, res) => {
+router.delete('/consortiums/:id', requireAdmin, requireStrictAdmin, async (req, res) => {
     const cid = parseInt(req.params.id, 10);
     if (!cid || cid <= 0) return res.status(400).json({ error: 'ID Consortium invalide.' });
 
