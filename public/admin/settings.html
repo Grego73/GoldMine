@@ -65,10 +65,12 @@
         <!-- RECHERCHE & FILTRE RAPIDE -->
         <div class="ui inverted segment" style="margin-bottom: 16px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
             <input type="text" id="filter-settings-search" placeholder="🔍 Rechercher une variable (clé ou libellé)..." oninput="filtrerParametres()" style="flex:1; min-width:220px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:6px; padding:8px 12px;">
+            <button type="button" class="ui mini yellow basic button" onclick="toggleTousGroupesSettings(true)">📂 Tout ouvrir</button>
+            <button type="button" class="ui mini basic button" onclick="toggleTousGroupesSettings(false)">📁 Tout fermer</button>
             <span id="filter-settings-count" style="color:#a8a29e; font-size:0.88em;"></span>
         </div>
 
-        <div id="admin-settings-grid" class="ui three column grid"></div>
+        <div id="admin-settings-grid" style="display:flex; flex-direction:column; gap:12px;"></div>
 
     </div>
 </div>
@@ -198,6 +200,77 @@ async function chargerParametres() {
     calculerTempsEvolution();
 }
 
+const GROUPES_VARIABLES = [
+    {
+        id: 'vip',
+        titre: '👑 Espace VIP, Jetons & Boutique Stripe',
+        border: '#fbbf24',
+        match: (k) => k.startsWith('vip')
+    },
+    {
+        id: 'marche',
+        titre: '📈 Bourse, Cours (Or / Carburant / Eau), Clients & Promoteur',
+        border: '#34d399',
+        match: (k) => /cours|carburant|eau|marche|promoteur|remise|vente|negociation|taxe|marketing|etude|enchere|brocante|commission|loyer|location/i.test(k)
+    },
+    {
+        id: 'prospection',
+        titre: '🛢️ Concessions, Carottage, Décapage & Réhabilitation',
+        border: '#f97316',
+        match: (k) => /forage|profondeur|carottage|fosse|concession|parcelle|reserve|steriles|rehab|remblai|filon/i.test(k)
+    },
+    {
+        id: 'rh',
+        titre: '👷 Équipe, Orpaillage, Détecteurs, Salaires & Moral',
+        border: '#38bdf8',
+        match: (k) => /mineur|conducteur|mecano|chef|cadre|salaire|ouvrier|detecteur|moral|prime|trombinoscope/i.test(k)
+    },
+    {
+        id: 'materiel',
+        titre: '🚜 Matériel, Pièces Détachées, Usure & Réparations',
+        border: '#f87171',
+        match: (k) => /piece|reparation|usure|revision|foreuse|engin/i.test(k)
+    },
+    {
+        id: 'rd',
+        titre: '🔬 Laboratoire R&D & Consortiums / Alliances',
+        border: '#a78bfa',
+        match: (k) => /recherche|rd|consortium|megaprojet/i.test(k)
+    },
+    {
+        id: 'prestige',
+        titre: '🏆 Niveaux, Prestige, Saisons Mondiales & Tutoriel',
+        border: '#eab308',
+        match: (k) => /prestige|niveau|saturation|monde|tutoriel|evenement|cloture|heure/i.test(k)
+    },
+    {
+        id: 'autres',
+        titre: '⚙️ Autres Paramètres Généraux',
+        border: '#78716c',
+        match: () => true
+    }
+];
+
+window._settingsGroupOpen = window._settingsGroupOpen || { vip: true, marche: true, prospection: false, rh: false, materiel: false, rd: false, prestige: false, autres: false };
+
+function toggleGroupeSettings(id) {
+    window._settingsGroupOpen[id] = !window._settingsGroupOpen[id];
+    const body = document.getElementById(`grp-body-${id}`);
+    const arr = document.getElementById(`grp-arrow-${id}`);
+    if (body) body.style.display = window._settingsGroupOpen[id] ? 'grid' : 'none';
+    if (arr) arr.innerText = window._settingsGroupOpen[id] ? '▲ Replier' : '▼ Déplier';
+}
+
+function toggleTousGroupesSettings(ouvrir) {
+    for (const g of GROUPES_VARIABLES) {
+        window._settingsGroupOpen[g.id] = ouvrir;
+        const body = document.getElementById(`grp-body-${g.id}`);
+        const arr = document.getElementById(`grp-arrow-${g.id}`);
+        if (body) body.style.display = ouvrir ? 'grid' : 'none';
+        if (arr) arr.innerText = ouvrir ? '▲ Replier' : '▼ Déplier';
+    }
+}
+
 function filtrerParametres() {
     const q = (document.getElementById('filter-settings-search')?.value || '').toLowerCase().trim();
     const grid = document.getElementById('admin-settings-grid');
@@ -208,16 +281,44 @@ function filtrerParametres() {
 
     if (countEl) countEl.innerText = `${liste.length} / ${currentSettingsList.length} variables`;
 
-    grid.innerHTML = liste.map(s => `
-        <div class="ui inverted segment">
-            <div style="font-size:0.85em; color:#a8a29e; margin-bottom:4px;"><code>${s.key}</code></div>
-            <label style="display:block; color:#fbbf24; font-weight:bold; margin-bottom:8px;">${s.label}</label>
-            <div class="ui action input" style="width:100%;">
-                <input type="number" step="any" id="set-${s.key}" value="${s.value}" oninput="calculerTempsEvolution()">
-                <button class="ui yellow button" onclick="sauverParametre('${s.key}')">OK</button>
-            </div>
-        </div>
-    `).join('');
+    const buckets = {};
+    for (const g of GROUPES_VARIABLES) buckets[g.id] = [];
+
+    for (const s of liste) {
+        const grp = GROUPES_VARIABLES.find(g => g.match(s.key)) || GROUPES_VARIABLES.at(-1);
+        buckets[grp.id].push(s);
+    }
+
+    grid.innerHTML = GROUPES_VARIABLES
+        .filter(g => buckets[g.id].length > 0)
+        .map(g => {
+            const items = buckets[g.id];
+            const isOpen = q.length > 0 ? true : Boolean(window._settingsGroupOpen[g.id]);
+            const cartesHtml = items.map(s => `
+                <div class="ui inverted segment" style="margin:0; background:#141210; border:1px solid #292524;">
+                    <div style="font-size:0.82em; color:#a8a29e; margin-bottom:4px;"><code>${s.key}</code></div>
+                    <label style="display:block; color:#fbbf24; font-weight:bold; font-size:0.92em; margin-bottom:8px;">${s.label}</label>
+                    <div class="ui action input" style="width:100%;">
+                        <input type="number" step="any" id="set-${s.key}" value="${s.value}" oninput="calculerTempsEvolution()">
+                        <button class="ui yellow button" onclick="sauverParametre('${s.key}')">OK</button>
+                    </div>
+                </div>
+            `).join('');
+
+            return `
+                <div style="background:#1c1917; border:1px solid #44403c; border-left:4px solid ${g.border}; border-radius:8px; overflow:hidden;">
+                    <div onclick="toggleGroupeSettings('${g.id}')" style="cursor:pointer; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; background:#292524;">
+                        <div style="font-weight:800; color:#f5f5f4; font-size:1.02em;">
+                            ${g.titre} <span class="ui mini label" style="margin-left:8px;">${items.length}</span>
+                        </div>
+                        <span id="grp-arrow-${g.id}" style="color:#fbbf24; font-size:0.88em; font-weight:700;">${isOpen ? '▲ Replier' : '▼ Déplier'}</span>
+                    </div>
+                    <div id="grp-body-${g.id}" style="display:${isOpen ? 'grid' : 'none'}; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:10px; padding:12px;">
+                        ${cartesHtml}
+                    </div>
+                </div>
+            `;
+        }).join('');
 }
 
 async function importerEnMasse() {
