@@ -581,6 +581,18 @@ async function initDB() {
             `);
         }
 
+        // 21B. Missions de Carrière (1 à 10) & Contrats Quotidiens
+        await client.query(`
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS daily_missions_claimed TEXT DEFAULT '';
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('recompenseContratQuotidienBase', 4500, 'Prime de base d’un contrat quotidien (€, multipliée par le niveau)'),
+                ('bonusPrestigeContratQuotidien', 5, 'Points de Prestige gagnés par contrat quotidien validé'),
+                ('bonusPrestigeMissionCarriere', 25, 'Points de Prestige bonus sur les missions de carrière (étapes 6 à 10)'),
+                ('bonusJetonsMissionFinale', 50, 'Jetons VIP offerts à l’achèvement de la Mission 10 (Magnat de l’Or)')
+            ON CONFLICT (key) DO NOTHING;
+        `);
+
         // 22. Tchat Natif Intégré (Général, Alliance Consortium & Messages Privés)
         await client.query(`
             CREATE TABLE IF NOT EXISTS game_chat_messages (

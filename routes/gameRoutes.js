@@ -175,7 +175,20 @@ router.get('/state', requireAuth, async (req, res) => {
             [req.session.userId]
         );
 
-                const nivActuel = Math.max(1, parseInt(mine.niveau) || 1);
+        const conMemRes = await pool.query(
+            'SELECT consortium_id, contribution_euros FROM consortium_members WHERE user_id = $1',
+            [req.session.userId]
+        );
+        const dansConsortium = conMemRes.rows.length > 0;
+        const contribConsortium = dansConsortium ? (parseFloat(conMemRes.rows.at(0).contribution_euros) || 0) : 0;
+
+        const ventesTotalRes = await pool.query(
+            `SELECT COUNT(*) AS cnt FROM market_sell_orders WHERE user_id = $1 AND statut IN ('VENDU', 'PARTIEL')`,
+            [req.session.userId]
+        );
+        const nbVentesValidees = parseInt(ventesTotalRes.rows.at(0).cnt, 10) || 0;
+
+        const nivActuel = Math.max(1, parseInt(mine.niveau) || 1);
         const multNiv = 1; // Économie réaliste stable : la difficulté évolue par la profondeur (10m -> 1000m) et le mort-terrain
         const prestigePts = parseInt(mine.prestige_points) || 0;
         const coeffPalierSeuil = Math.pow(parseFloat(cfg.multiplicateurSeuilNiveau) || 2.5, nivActuel - 1);
@@ -189,6 +202,55 @@ router.get('/state', requireAuth, async (req, res) => {
             seuilPrestigeActuel: Math.round((parseFloat(cfg.seuilPrestigePatrimoine) || 10000000) * coeffPalierSeuil)
         };
 
+        const jourActuel = parseInt(mine.jour, 10) || 1;
+        const rawClaimed = String(mine.daily_missions_claimed || '');
+        const prefixeJour = `J${jourActuel}:`;
+        const claimedIds = rawClaimed.startsWith(prefixeJour)
+            ? rawClaimed.slice(prefixeJour.length).split(',').filter(Boolean).map(n => parseInt(n, 10))
+            : [];
+
+        const cibleOrJour = Math.max(15, Math.round(25 * nivActuel));
+        const primeQuotidienneBase = Math.round((parseFloat(cfg.recompenseContratQuotidienBase) || 4500) * nivActuel);
+        const prestigeQuotidien = parseInt(cfg.bonusPrestigeContratQuotidien, 10) || 5;
+
+        const dailyMissions = [
+            {
+                id: 1,
+                titre: `Quota d'Extraction (${cibleOrJour} g)`,
+                desc: `Extraire au moins ${cibleOrJour} g d'or brut aujourd'hui (Jour ${jourActuel}).`,
+                actuel: Math.round(orAujourdhui),
+                cible: cibleOrJour,
+                unite: 'g',
+                pret: orAujourdhui >= cibleOrJour,
+                reclame: claimedIds.includes(1),
+                gainEuros: primeQuotidienneBase,
+                gainPrestige: prestigeQuotidien
+            },
+            {
+                id: 2,
+                titre: 'Trésorerie & Négociation',
+                desc: 'Avoir au moins 1 offre de vente active ou finalisée sur le marché.',
+                actuel: ordersRes.rows.length + nbVentesValidees,
+                cible: 1,
+                unite: 'offre',
+                pret: (ordersRes.rows.length + nbVentesValidees) >= 1,
+                reclame: claimedIds.includes(2),
+                gainEuros: Math.round(primeQuotidienneBase * 0.9),
+                gainPrestige: prestigeQuotidien
+            },
+            {
+                id: 3,
+                titre: 'Maintenance & Moral d’Équipe',
+                desc: 'Maintenir l’usure moyenne sous 35 % et le moral d’équipe à 80 % ou plus.',
+                actuel: Math.round(parseFloat(mine.moral) || 0),
+                cible: 80,
+                unite: '% moral',
+                pret: (parseFloat(mine.usure) || 0) <= 35 && (parseFloat(mine.moral) || 0) >= 80,
+                reclame: claimedIds.includes(3),
+                gainEuros: Math.round(primeQuotidienneBase * 1.1),
+                gainPrestige: prestigeQuotidien
+            }
+        ];
 
         res.json({
             user: userRes.rows.at(0),
@@ -214,6 +276,9 @@ router.get('/state', requireAuth, async (req, res) => {
                 pendingEvent: mine.pending_event,
                 pendingOrders: ordersRes.rows,
                 tutorialStep: mine.tutorial_step || 1,
+                dansConsortium,
+                contribConsortium,
+                dailyMissions,
                 fraisSemaine: parseFloat(mine.frais_semaine_accumules) || 0,
                 factureEnAttente: parseFloat(mine.facture_en_attente) || 0,
                 detecteurNiveau: parseInt(mine.detecteur_niveau) || 0,
@@ -926,11 +991,13 @@ router.get('/ranking', requireAuth, async (req, res) => {
     }
 });
 
-// 6. VALIDATION D'UNE ÉTAPE DU TUTORIEL & VERSEMENT DE LA RÉCOMPENSE
+// 6. VALIDATION D'UNE ÉTAPE DES MISSIONS DE CARRIÈRE (1 À 10) & VERSEMENT DE LA RÉCOMPENSE
 router.post('/claim-tutorial', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     const cfg = getGameConfig();
-    const primeBase = parseFloat(cfg.recompenseTutorielEtape);
+    const primeBase = parseFloat(cfg.recompenseTutorielEtape) || 2500;
+    const bonusPrestigeBase = parseInt(cfg.bonusPrestigeMissionCarriere, 10) || 25;
+    const bonusJetonsFin = parseInt(cfg.bonusJetonsMissionFinale, 10) || 50;
 
     const client = await pool.connect();
     try {
@@ -940,16 +1007,16 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
         const mine = mineRes.rows.at(0);
         const step = parseInt(mine.tutorial_step) || 1;
 
-        if (step > 5) {
+        if (step > 10) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Vous avez déjà terminé toutes les missions du tutoriel !' });
+            return res.status(400).json({ error: 'Vous avez déjà terminé les 10 Missions de Carrière !' });
         }
 
         let conditionRemplie = false;
         let nomMission = '';
 
         if (step === 1) {
-            const nbSondees = mine.parcelles.filter(p => p.estSondee).length;
+            const nbSondees = (mine.parcelles || []).filter(p => p.estSondee).length;
             conditionRemplie = nbSondees >= 2;
             nomMission = 'Prospection géologique (2 secteurs sondés)';
         } else if (step === 2) {
@@ -965,7 +1032,30 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
         } else if (step === 5) {
             const venteRes = await client.query(`SELECT COUNT(*) FROM player_logs WHERE user_id = $1 AND category = 'FINANCE' AND (details LIKE '💰 Vente%' OR details LIKE '📋 Offre de vente déposée%')`, [userId]);
             conditionRemplie = parseInt(venteRes.rows.at(0).count) >= 1;
-            nomMission = 'Première offre de vente de lingots sur le marché';
+            nomMission = 'Première offre de vente d’or sur le marché';
+        } else if (step === 6) {
+            const fleetActRes = await client.query(`SELECT COUNT(*) FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index >= 0`, [userId]);
+            conditionRemplie = parseInt(fleetActRes.rows.at(0).count) >= 7;
+            nomMission = 'Chaîne industrielle complète (7 engins actifs sur chantier)';
+        } else if (step === 7) {
+            const cadres = Array.isArray(mine.cadres) ? mine.cadres : [];
+            const rdObj = (mine.research_levels && typeof mine.research_levels === 'object') ? mine.research_levels : {};
+            const totalRd = Object.values(rdObj).reduce((acc, v) => acc + (parseInt(v, 10) || 0), 0);
+            conditionRemplie = cadres.length >= 2 && totalRd >= 1;
+            nomMission = 'État-Major & Innovation (2 Cadres + 1 niveau R&D)';
+        } else if (step === 8) {
+            const nbOuvertes = (mine.parcelles || []).filter((p, idx) =>
+                !p.enCoursRehab && (p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || idx === mine.parcelle_active)) && (parseFloat(p.reserveReelle) || 0) > 0
+            ).length;
+            conditionRemplie = (parseInt(mine.niveau, 10) || 1) >= 2 || nbOuvertes >= 3;
+            nomMission = 'Expansion Géologique (Niveau 2 ou 3 concessions ouvertes)';
+        } else if (step === 9) {
+            const conRes = await client.query('SELECT contribution_euros FROM consortium_members WHERE user_id = $1', [userId]);
+            conditionRemplie = conRes.rows.length > 0 && (parseFloat(conRes.rows.at(0).contribution_euros) || 0) >= 50000;
+            nomMission = 'Alliance & Coopération (Membre d’un Consortium avec 50 000 € de contribution)';
+        } else if (step === 10) {
+            conditionRemplie = (parseFloat(mine.argent) || 0) >= 500000 && (parseInt(mine.prestige_points, 10) || 0) >= 200;
+            nomMission = 'Magnat de l’Or (500 000 € en trésorerie & 200 pts de Prestige)';
         }
 
         if (!conditionRemplie) {
@@ -973,15 +1063,27 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Objectif de la mission non encore atteint !' });
         }
 
-        const multiplicateurs = [1, 1, 1.5, 1.5, 2.5];
+        const multiplicateurs = [1, 1, 1.5, 1.5, 2.5, 5, 8, 12, 20, 40];
         const gain = Math.round(primeBase * (multiplicateurs.at(step - 1) || 1));
+        const gainPrestige = step >= 6 ? bonusPrestigeBase * (step - 5) : 0;
+        const gainJetons = step === 10 ? bonusJetonsFin : 0;
 
         await client.query(
-            'UPDATE mines SET argent = argent + $1, tutorial_step = $2 WHERE user_id = $3',
-            [gain, step + 1, userId]
+            `UPDATE mines
+             SET argent = argent + $1,
+                 prestige_points = COALESCE(prestige_points, 0) + $2,
+                 vip_tokens = COALESCE(vip_tokens, 0) + $3,
+                 tutorial_step = $4
+             WHERE user_id = $5`,
+            [gain, gainPrestige, gainJetons, step + 1, userId]
         );
 
-        const msg = `🎓 Tutoriel Étape ${step}/5 validée (${nomMission}) : +${gain.toLocaleString()} € !`;
+        const extras = [
+            gainPrestige > 0 ? `+${gainPrestige} pts Prestige` : '',
+            gainJetons > 0 ? `+${gainJetons} 🪙 Jetons VIP` : ''
+        ].filter(Boolean).join(' • ');
+
+        const msg = `🎓 Mission Carrière ${step}/10 validée (${nomMission}) : +${gain.toLocaleString()} €${extras ? ` (${extras})` : ''} !`;
         await client.query(
             `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'TUTORIEL', $3)`,
             [userId, userRes.rows.at(0).username, msg]
@@ -992,11 +1094,110 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur claim-tutorial :', err);
-        res.status(500).json({ error: 'Erreur lors de la validation du tutoriel' });
+        res.status(500).json({ error: 'Erreur lors de la validation de la mission' });
     } finally {
         client.release();
     }
 });
+
+// 6B. VALIDATION D'UN CONTRAT QUOTIDIEN DU JOUR (1 À 3)
+router.post('/claim-daily', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const missionId = parseInt(req.body.missionId, 10);
+    if (![1, 2, 3].includes(missionId)) return res.status(400).json({ error: 'Contrat quotidien invalide.' });
+
+    const cfg = getGameConfig();
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const mineRes = await client.query('SELECT * FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const mine = mineRes.rows.at(0);
+        const nivActuel = Math.max(1, parseInt(mine.niveau, 10) || 1);
+        const jourActuel = parseInt(mine.jour, 10) || 1;
+
+        const prefixeJour = `J${jourActuel}:`;
+        const rawClaimed = String(mine.daily_missions_claimed || '');
+        const claimedIds = rawClaimed.startsWith(prefixeJour)
+            ? rawClaimed.slice(prefixeJour.length).split(',').filter(Boolean).map(n => parseInt(n, 10))
+            : [];
+
+        if (claimedIds.includes(missionId)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Ce contrat quotidien a déjà été encaissé aujourd’hui !' });
+        }
+
+        let pret = false;
+        let labelContrat = '';
+        const primeBase = Math.round((parseFloat(cfg.recompenseContratQuotidienBase) || 4500) * nivActuel);
+        let gainEuros = primeBase;
+
+        if (missionId === 1) {
+            const lastRapportRes = await client.query(`
+                SELECT details FROM player_logs
+                WHERE user_id = $1 AND category = 'MINE' AND details LIKE '📊 Rapport du Jour %'
+                ORDER BY created_at DESC LIMIT 1
+            `, [userId]);
+            const ordresAujRes = await client.query(`
+                SELECT COALESCE(SUM(quantite_grammes), 0) AS total_offert
+                FROM market_sell_orders
+                WHERE user_id = $1 AND created_at >= CURRENT_DATE
+            `, [userId]);
+            let stockDebutJour = 0;
+            if (lastRapportRes.rows.length > 0) {
+                const mStock = lastRapportRes.rows.at(0).details.match(/Stock coffre\s+([\d\s\u00a0\u202f]+)\s*g/i);
+                if (mStock) stockDebutJour = parseFloat(mStock.at(1).replace(/[\s\u00a0\u202f]/g, '')) || 0;
+            }
+            const totalOffertAuj = parseFloat(ordresAujRes.rows.at(0).total_offert) || 0;
+            const orAuj = Math.max(0, (parseFloat(mine.stock_or) || 0) + totalOffertAuj - stockDebutJour);
+            const cibleOr = Math.max(15, Math.round(25 * nivActuel));
+            pret = orAuj >= cibleOr;
+            labelContrat = `Quota d'Extraction (${cibleOr} g)`;
+        } else if (missionId === 2) {
+            const ordRes = await client.query(
+                `SELECT COUNT(*) AS cnt FROM market_sell_orders WHERE user_id = $1 AND statut IN ('EN_ATTENTE', 'VENDU', 'PARTIEL')`,
+                [userId]
+            );
+            pret = (parseInt(ordRes.rows.at(0).cnt, 10) || 0) >= 1;
+            gainEuros = Math.round(primeBase * 0.9);
+            labelContrat = 'Trésorerie & Négociation';
+        } else if (missionId === 3) {
+            pret = (parseFloat(mine.usure) || 0) <= 35 && (parseFloat(mine.moral) || 0) >= 80;
+            gainEuros = Math.round(primeBase * 1.1);
+            labelContrat = 'Maintenance & Moral d’Équipe';
+        }
+
+        if (!pret) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Objectif du contrat quotidien non encore atteint !' });
+        }
+
+        const nouveauxClaimed = [...claimedIds, missionId];
+        const nouvelleValeurClaimed = `${prefixeJour}${nouveauxClaimed.join(',')}`;
+        const gainPrestige = parseInt(cfg.bonusPrestigeContratQuotidien, 10) || 5;
+
+        await client.query(
+            `UPDATE mines SET argent = argent + $1, prestige_points = COALESCE(prestige_points, 0) + $2, daily_missions_claimed = $3 WHERE user_id = $4`,
+            [gainEuros, gainPrestige, nouvelleValeurClaimed, userId]
+        );
+
+        const msg = `📋 Contrat Quotidien J${jourActuel} validé (${labelContrat}) : +${gainEuros.toLocaleString()} € & +${gainPrestige} pts Prestige !`;
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'TUTORIEL', $3)`,
+            [userId, userRes.rows.at(0).username, msg]
+        );
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: msg });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /claim-daily :', err);
+        res.status(500).json({ error: 'Erreur validation contrat quotidien' });
+    } finally {
+        client.release();
+    }
+});
+
 // 7. HISTORIQUE DES VENTES PAR CATÉGORIE (CLIENTS / PDG / PROMOTEUR, PAGINÉ PAR 30)
 router.get('/sales-logs', requireAuth, async (req, res) => {
     try {

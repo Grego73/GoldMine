@@ -650,21 +650,51 @@ function allerVersMissionTutoriel(ongletCible) {
     if (ongletCible === 'forum' && typeof chargerModuleForum === 'function') chargerModuleForum();
 }
 
+window._dailyMissionsOpen = false;
+
+function toggleContratsQuotidiens() {
+    window._dailyMissionsOpen = !window._dailyMissionsOpen;
+    afficherTutoriel();
+}
+
+async function reclamerContratQuotidien(missionId) {
+    const res = await fetch('/api/game/claim-daily', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ missionId })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerEtatJeu();
+}
+
 function afficherTutoriel() {
     const banner = document.getElementById('tutorial-banner');
     if (!banner) return;
 
-    const step = parseInt(etat.tutorialStep) || 1;
-    if (step > 5) {
-        banner.style.display = 'none';
-        return;
-    }
+    const step = parseInt(etat.tutorialStep, 10) || 1;
+    const dailies = Array.isArray(etat.dailyMissions) ? etat.dailyMissions : [];
+    const nbDailiesDone = dailies.filter(d => d.reclame).length;
+    const nbDailiesReady = dailies.filter(d => d.pret && !d.reclame).length;
 
-    const primeBase = parseFloat(CONFIG.recompenseTutorielEtape) || 0;
-    const mults = [1, 1, 1.5, 1.5, 2.5];
+    const primeBase = parseFloat(CONFIG.recompenseTutorielEtape) || 2500;
+    const bonusPrestigeBase = parseInt(CONFIG.bonusPrestigeMissionCarriere, 10) || 25;
+    const bonusJetonsFin = parseInt(CONFIG.bonusJetonsMissionFinale, 10) || 50;
+    const mults = [1, 1, 1.5, 1.5, 2.5, 5, 8, 12, 20, 40];
     const gain = Math.round(primeBase * (mults.at(step - 1) || 1));
+    const gainPrestige = step >= 6 ? bonusPrestigeBase * (step - 5) : 0;
+    const gainJetons = step === 10 ? bonusJetonsFin : 0;
 
     const nbSondees = Array.isArray(parcelles) ? parcelles.filter(p => p.estSondee).length : 0;
+    const nbEnginsActifs = Array.isArray(etat.fleetAll)
+        ? etat.fleetAll.filter(f => f.statut === 'ACTIF' && parseInt(f.parcelle_index, 10) >= 0).length
+        : 0;
+    const cadres = Array.isArray(etat.cadres) ? etat.cadres : [];
+    const rdObj = (etat.researchLevels && typeof etat.researchLevels === 'object') ? etat.researchLevels : {};
+    const totalRd = Object.values(rdObj).reduce((acc, v) => acc + (parseInt(v, 10) || 0), 0);
+    const nbOuvertes = Array.isArray(parcelles)
+        ? parcelles.filter((p, idx) => !p.enCoursRehab && (p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || idx === etat.parcelleActive)) && (parseFloat(p.reserveReelle) || 0) > 0).length
+        : 0;
 
     const missions = [
         {
@@ -676,48 +706,131 @@ function afficherTutoriel() {
         {
             titre: 'Renforcer l’équipe',
             desc: 'Recrutez au moins 1 mineur supplémentaire (objectif : 6 mineurs actifs).',
-            pret: (parseInt(etat.mineurs) || 0) >= 6,
+            pret: (parseInt(etat.mineurs, 10) || 0) >= 6,
             onglet: 'mine'
         },
         {
             titre: 'Équiper la flotte',
             desc: 'Achetez un 2e engin neuf dans Matériel (objectif : 2 engins en flotte).',
-            pret: (parseInt(etat.foreuses) || 0) >= 2,
+            pret: (parseInt(etat.foreuses, 10) || 0) >= 2,
             onglet: 'materiel'
         },
         {
             titre: 'Notoriété commerciale',
-            desc: 'Lancez une campagne marketing dans Bourse & Clients (objectif : 20 pts).',
+            desc: 'Lancez une campagne marketing dans Acheteurs & Ventes (objectif : 20 pts).',
             pret: (parseFloat(etat.marketingPoints) || 0) >= 20,
-            onglet: 'marche'
+            onglet: 'clients'
         },
         {
             titre: 'Première offre de vente d’or',
             desc: 'Déposez une offre de vente à un acheteur international dans Acheteurs & Ventes.',
             pret: (Array.isArray(etat.pendingOrders) && etat.pendingOrders.length > 0) || (Array.isArray(etat.logs) && etat.logs.some(l => (l.details || '').includes('Vente de ') || (l.details || '').includes('Offre de vente déposée'))),
             onglet: 'clients'
+        },
+        {
+            titre: 'Chaîne industrielle complète',
+            desc: `Déployez au moins 7 engins actifs sur vos chantiers (actuel : ${nbEnginsActifs}/7).`,
+            pret: nbEnginsActifs >= 7,
+            onglet: 'prospection'
+        },
+        {
+            titre: 'État-Major & Innovation R&D',
+            desc: `Recrutez 2 Cadres de Direction (${cadres.length}/2) et débloquez 1 niveau R&D (${totalRd}/1).`,
+            pret: cadres.length >= 2 && totalRd >= 1,
+            onglet: 'rh'
+        },
+        {
+            titre: 'Expansion Géologique',
+            desc: `Passez au Niveau 2 (200 m) ou exploitez 3 concessions ouvertes simultanément (${nbOuvertes}/3).`,
+            pret: (parseInt(etat.niveau, 10) || 1) >= 2 || nbOuvertes >= 3,
+            onglet: 'prospection'
+        },
+        {
+            titre: 'Alliance & Coopération',
+            desc: `Rejoignez ou fondez un Consortium et contribuez à hauteur de 50 000 € (${Math.round(etat.contribConsortium || 0).toLocaleString()} €).`,
+            pret: Boolean(etat.dansConsortium) && (parseFloat(etat.contribConsortium) || 0) >= 50000,
+            onglet: 'consortium'
+        },
+        {
+            titre: 'Magnat de l’Or',
+            desc: `Accumulez 500 000 € en trésorerie et 200 pts de Prestige (${parseInt(etat.prestigePoints, 10) || 0}/200 pts).`,
+            pret: (parseFloat(etat.argent) || 0) >= 500000 && (parseInt(etat.prestigePoints, 10) || 0) >= 200,
+            onglet: 'mine'
         }
-
     ];
 
-    const m = missions.at(step - 1);
-    document.getElementById('tuto-badge').innerText = `🎓 Tutoriel ${step} / 5`;
-    document.getElementById('tuto-title').innerText = `${m.titre} — Récompense : +${gain.toLocaleString()} €`;
-    document.getElementById('tuto-desc').innerText = m.desc;
+    const recompenseExtras = [
+        gainPrestige > 0 ? `+${gainPrestige} pts Prestige` : '',
+        gainJetons > 0 ? `+${gainJetons} 🪙 VIP` : ''
+    ].filter(Boolean).join(' • ');
 
-    const btnAction = document.getElementById('btn-tuto-action');
-    if (btnAction) {
-        if (m.pret) {
-            btnAction.className = 'ui green button';
-            btnAction.innerText = '🎁 Valider & Encaisser';
-            btnAction.onclick = () => reclamerTutoriel();
-        } else {
-            btnAction.className = 'ui yellow button';
-            btnAction.innerText = '👉 Voir';
-            btnAction.onclick = () => allerVersMissionTutoriel(m.onglet);
-        }
-    }
+    const headerCarriereHtml = step <= 10
+        ? (() => {
+            const m = missions.at(step - 1);
+            const btnHtml = m.pret
+                ? `<button class="ui green button" onclick="reclamerTutoriel()">🎁 Valider & Encaisser</button>`
+                : `<button class="ui yellow button" onclick="allerVersMissionTutoriel('${m.onglet}')">👉 Voir</button>`;
+            return `
+                <div>
+                    <span class="ui yellow label">🎓 Mission Carrière ${step} / 10</span>
+                    <strong style="color:#fbbf24; margin-left:8px; font-size:1.05em;">${m.titre} — +${gain.toLocaleString()} €${recompenseExtras ? ` (${recompenseExtras})` : ''}</strong>
+                    <p style="color:#d6d3d1; margin-top:6px; margin-bottom:0;">${m.desc}</p>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <button type="button" class="ui ${nbDailiesReady > 0 ? 'green' : 'teal'} button" onclick="toggleContratsQuotidiens()">
+                        📋 Contrats du Jour (${nbDailiesDone}/3)${nbDailiesReady > 0 ? ` • 🎁 ${nbDailiesReady} prêt(s)` : ''} ${window._dailyMissionsOpen ? '▲' : '▼'}
+                    </button>
+                    <a href="/regles.html" class="ui blue button">📖 Guide</a>
+                    ${btnHtml}
+                </div>
+            `;
+        })()
+        : `
+            <div>
+                <span class="ui green label">🏆 Carrière Accomplie (10/10)</span>
+                <strong style="color:#fbbf24; margin-left:8px; font-size:1.05em;">Contrats Quotidiens du Jour ${etat.jour}</strong>
+                <p style="color:#d6d3d1; margin-top:4px; margin-bottom:0;">Complétez vos 3 objectifs quotidiens chaque jour pour gagner des primes et des points de Prestige.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="button" class="ui ${nbDailiesReady > 0 ? 'green' : 'teal'} button" onclick="toggleContratsQuotidiens()">
+                    📋 Contrats du Jour (${nbDailiesDone}/3)${nbDailiesReady > 0 ? ` • 🎁 ${nbDailiesReady} prêt(s)` : ''} ${window._dailyMissionsOpen ? '▲' : '▼'}
+                </button>
+                <a href="/regles.html" class="ui blue button">📖 Guide</a>
+            </div>
+        `;
 
+    const dailiesBoxHtml = (window._dailyMissionsOpen || step > 10) && dailies.length > 0
+        ? `<div style="margin-top:12px; padding-top:12px; border-top:1px solid #44403c; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px;">
+            ${dailies.map(d => {
+                const pct = Math.min(100, Math.round((Math.min(d.actuel, d.cible) / Math.max(1, d.cible)) * 100));
+                const actionBtn = d.reclame
+                    ? `<span class="ui green mini label">✅ Encaissé aujourd'hui</span>`
+                    : d.pret
+                    ? `<button class="ui mini green button" style="margin:0;" onclick="reclamerContratQuotidien(${d.id})">🎁 Encaisser (+${d.gainEuros.toLocaleString()} € & +${d.gainPrestige} pts)</button>`
+                    : `<span style="font-size:0.84em; color:#a8a29e;">Progression : <strong style="color:#fbbf24;">${d.actuel} / ${d.cible} ${d.unite}</strong> (${pct}%)</span>`;
+                return `
+                    <div style="background:#141210; border:1px solid ${d.pret && !d.reclame ? '#10b981' : '#292524'}; border-radius:6px; padding:10px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                            <strong style="color:#fbbf24; font-size:0.95em;">📋 ${d.titre}</strong>
+                            <span style="color:#34d399; font-weight:700; font-size:0.84em;">+${d.gainEuros.toLocaleString()} € • +${d.gainPrestige} pts</span>
+                        </div>
+                        <p style="font-size:0.84em; color:#d6d3d1; margin:0 0 8px 0;">${d.desc}</p>
+                        <div style="background:#292524; height:6px; border-radius:3px; overflow:hidden; margin-bottom:8px;">
+                            <div style="background:${d.reclame || d.pret ? '#10b981' : '#fbbf24'}; width:${d.reclame ? 100 : pct}%; height:100%;"></div>
+                        </div>
+                        <div>${actionBtn}</div>
+                    </div>
+                `;
+            }).join('')}
+           </div>`
+        : '';
+
+    banner.innerHTML = `
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+            ${headerCarriereHtml}
+        </div>
+        ${dailiesBoxHtml}
+    `;
     banner.style.display = 'block';
 }
 
@@ -727,7 +840,6 @@ async function reclamerTutoriel() {
     afficherToast(data.message || data.error, !data.success);
     if (data.success) await chargerEtatJeu();
 }
-
 function calculerStatsSecteur(idx) {
     const p = parcelles.at(idx);
     const fleetAll = [
