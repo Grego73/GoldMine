@@ -134,18 +134,61 @@ function rendreInterfaceConsortium(data) {
             const boosts = Array.isArray(data.activeProjectBoosts) ? data.activeProjectBoosts : [];
             const dispoFleet = Array.isArray(data.myAvailableFleet) ? data.myAvailableFleet : [];
 
+            const etapes = Array.isArray(data.etapesMegaprojet) && data.etapesMegaprojet.length > 0
+                ? data.etapesMegaprojet
+                : [
+                    { num: 1, nom: 'Forage & Reconnaissance', slots: 2, categories: ['Forage'], labelCategories: 'Foreuse (Forage)' },
+                    { num: 2, nom: 'Décapage & Terrassement', slots: 2, categories: ['Décapage', 'Excavation'], labelCategories: 'Bulldozer (Décapage) ou Excavatrice' },
+                    { num: 3, nom: 'Extraction & Logistique', slots: 3, categories: ['Transport', 'Chargement', 'Convoyeur'], labelCategories: 'Camion (Transport), Chargeuse ou Convoyeur' },
+                    { num: 4, nom: 'Traitement & Raffinage', slots: 3, categories: ['Trémie', 'Traitement', 'Lavage'], labelCategories: 'Trémie, Traitement ou Lavage' }
+                ];
+
+            let cumul = 0;
+            let etapeActive = null;
+            const etapesHtml = etapes.map(et => {
+                const debut = cumul;
+                cumul += et.slots;
+                const remplis = Math.max(0, Math.min(et.slots, boosts.length - debut));
+                const estTerminee = remplis >= et.slots;
+                const estEnCours = !estTerminee && boosts.length >= debut;
+                if (estEnCours) etapeActive = et;
+                const bord = estTerminee ? '#10b981' : estEnCours ? '#fbbf24' : '#292524';
+                const badge = estTerminee ? '✅' : estEnCours ? '🔧' : '🔒';
+                return `
+                    <div style="background:#1c1917; border:1px solid ${bord}; border-radius:6px; padding:7px 9px; font-size:0.82em;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; font-weight:700; color:${estTerminee ? '#34d399' : estEnCours ? '#fbbf24' : '#a8a29e'};">
+                            <span>${badge} Étape ${et.num} : ${et.nom}</span>
+                            <span>${remplis}/${et.slots}</span>
+                        </div>
+                        <div style="color:#d6d3d1; margin-top:2px;">Requis : <strong>${et.labelCategories}</strong></div>
+                    </div>
+                `;
+            }).join('');
+
             const boostsListHtml = boosts.length === 0
                 ? '<small style="color:#a8a29e;">Aucun engin de soutien déployé pour le moment.</small>'
-                : boosts.map(b => `<span style="background:#141210; border:1px solid #0284c7; border-radius:4px; padding:3px 8px; font-size:0.84em; color:#38bdf8;">🚜 ${b.engin_nom} (${b.username})</span>`).join(' ');
+                : boosts.map(b => {
+                    const estAMoi = Number(b.user_id) === Number(data.currentUserId);
+                    const btnRetirer = estAMoi
+                        ? `<button type="button" onclick="retirerEnginMegaprojet(${b.fleet_id})" title="Rapatrier cet engin dans votre dépôt" style="cursor:pointer; margin-left:6px; background:#7f1d1d; color:#fecaca; border:1px solid #ef4444; border-radius:4px; padding:1px 6px; font-size:0.85em; font-weight:700;">↩️ Retirer</button>`
+                        : '';
+                    return `<span style="display:inline-flex; align-items:center; background:#141210; border:1px solid ${estAMoi ? '#fbbf24' : '#0284c7'}; border-radius:4px; padding:3px 8px; font-size:0.84em; color:${estAMoi ? '#fbbf24' : '#38bdf8'};">🚜 ${b.engin_nom} (${b.username})${btnRetirer}</span>`;
+                }).join(' ');
 
-            const selectEnginHtml = (boosts.length < 10 && dispoFleet.length > 0)
+            const enginsCompatibles = etapeActive
+                ? dispoFleet.filter(f => (etapeActive.categories || []).some(req => (f.categorie || '').toLowerCase().includes(req.toLowerCase())))
+                : [];
+
+            const selectEnginHtml = !etapeActive
+                ? `<div style="font-size:0.84em; color:#34d399; font-weight:700; margin-top:8px;">✅ Toutes les étapes techniques du chantier sont équipées au maximum (10/10 engins) !</div>`
+                : enginsCompatibles.length > 0
                 ? `<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;">
                     <select id="con-deploy-fleet-id" style="padding:7px 10px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
-                        ${dispoFleet.map(f => `<option value="${f.id}">${f.nom} (${f.categorie} • ${f.gabarit || 'Moyen'})</option>`).join('')}
+                        ${enginsCompatibles.map(f => `<option value="${f.id}">${f.nom} (${f.categorie} • ${f.gabarit || 'Moyen'})</option>`).join('')}
                     </select>
-                    <button class="ui small blue button" style="margin:0;" onclick="deployerEnginMegaprojet()">🚜 Déployer sur le chantier (-${redEnginPct}% temps)</button>
+                    <button class="ui small blue button" style="margin:0;" onclick="deployerEnginMegaprojet()">🚜 Déployer sur Étape ${etapeActive.num} (-${redEnginPct}% temps)</button>
                    </div>`
-                : `<div style="font-size:0.83em; color:#a8a29e; margin-top:6px;">${boosts.length >= 10 ? '✅ Capacité maximale de soutien atteinte (10/10 engins).' : 'ℹ️ Mettez un engin au dépôt (non affecté à un secteur) pour pouvoir le prêter au chantier.'}</div>`;
+                : `<div style="font-size:0.83em; color:#fbbf24; margin-top:8px;">⚠️ Étape ${etapeActive.num} (${etapeActive.nom}) requiert : <strong>${etapeActive.labelCategories}</strong> disponible au dépôt.</div>`;
 
             blocProjetHtml = `
                 <div style="background:#1c1917; border:1px solid #38bdf8; border-radius:8px; padding:14px; margin-bottom:14px;">
@@ -162,8 +205,11 @@ function rendreInterfaceConsortium(data) {
                             <div id="con-project-bar" style="background:#38bdf8; width:${pctTravaux}%; height:100%; transition:width 0.5s linear;"></div>
                         </div>
                     </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:6px; margin-top:8px;">
+                        ${etapesHtml}
+                    </div>
                     <div style="background:#141210; border:1px solid #292524; border-radius:6px; padding:10px; margin-top:8px;">
-                        <strong style="color:#fbbf24; font-size:0.9em; display:block; margin-bottom:6px;">🚜 Engins de soutien déployés (restitués automatiquement à la livraison) :</strong>
+                        <strong style="color:#fbbf24; font-size:0.9em; display:block; margin-bottom:6px;">🚜 Engins de soutien déployés (retirables à tout moment ou restitués à la livraison) :</strong>
                         <div style="display:flex; flex-wrap:wrap; gap:6px;">${boostsListHtml}</div>
                         ${selectEnginHtml}
                     </div>
@@ -436,6 +482,20 @@ async function contribuerOrMegaprojet() {
 async function deployerEnginMegaprojet() {
     const fleetId = parseInt(document.getElementById('con-deploy-fleet-id')?.value, 10) || 0;
     const res = await fetch('/api/consortium/deploy-machine', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fleetId })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerModuleConsortium();
+    }
+}
+
+async function retirerEnginMegaprojet(fleetId) {
+    const res = await fetch('/api/consortium/recall-machine', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fleetId })

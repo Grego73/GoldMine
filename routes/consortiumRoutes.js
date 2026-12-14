@@ -19,6 +19,19 @@ const CATALOGUE_MEGAPROJETS = [
     { titre: 'Cratère Tectonique — Noyau Aurifère (1 500 m)', profondeur: 1500, objectif: 100000000, prestige: 3000, dureeHeures: 12, multOr: 35 }
 ];
 
+const ETAPES_CHANTIER_MEGAPROJET = [
+    { num: 1, nom: 'Forage & Reconnaissance', slots: 2, categories: ['Forage'], labelCategories: 'Foreuse (Forage)' },
+    { num: 2, nom: 'Décapage & Terrassement', slots: 2, categories: ['Décapage', 'Excavation'], labelCategories: 'Bulldozer (Décapage) ou Excavatrice' },
+    { num: 3, nom: 'Extraction & Logistique', slots: 3, categories: ['Transport', 'Chargement', 'Convoyeur'], labelCategories: 'Camion (Transport), Chargeuse ou Convoyeur' },
+    { num: 4, nom: 'Traitement & Raffinage', slots: 3, categories: ['Trémie', 'Traitement', 'Lavage'], labelCategories: 'Trémie, Traitement ou Lavage' }
+];
+
+function correspondCategorieEtapeMegaprojet(catEngin, etapeObj) {
+    if (!etapeObj || !Array.isArray(etapeObj.categories)) return true;
+    const c = (catEngin || '').toLowerCase();
+    return etapeObj.categories.some(reqCat => c.includes(reqCat.toLowerCase()));
+}
+
 async function finaliserMegaprojetsTermines(cfg) {
     const partCoffrePct = parseFloat(cfg.partTresorerieMegaprojetPct) || 0.15;
     const pretsRes = await pool.query(`
@@ -273,6 +286,7 @@ router.get('/', requireAuth, async (req, res) => {
             reductionTempsParEnginPct: parseFloat(cfg.reductionTempsMegaprojetParEnginPct) || 0.06,
             bonusOrMegaprojetBase: parseFloat(cfg.bonusOrMegaprojetGrammesBase) || 150,
             catalogueMegaprojets: CATALOGUE_MEGAPROJETS,
+            etapesMegaprojet: ETAPES_CHANTIER_MEGAPROJET,
             myConsortium,
             allianceStats,
             members,
@@ -874,7 +888,7 @@ router.post('/deploy-machine', requireAuth, async (req, res) => {
         }
 
         const enginRes = await client.query(
-            `SELECT id, nom, statut, COALESCE(parcelle_index, -1) AS parcelle_index FROM player_fleet WHERE id = $1 AND owner_id = $2 FOR UPDATE`,
+            `SELECT id, nom, categorie, statut, COALESCE(parcelle_index, -1) AS parcelle_index FROM player_fleet WHERE id = $1 AND owner_id = $2 FOR UPDATE`,
             [fleetId, userId]
         );
         if (enginRes.rows.length === 0) {
@@ -885,6 +899,24 @@ router.post('/deploy-machine', requireAuth, async (req, res) => {
         if (engin.statut !== 'ACTIF' || parseInt(engin.parcelle_index, 10) >= 0) {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Seul un engin actif disponible au dépôt (non affecté à un secteur) peut être déployé.' });
+        }
+
+        const nbActuel = parseInt(proj.boost_engins_count, 10) || 0;
+        let cumulSlots = 0;
+        let etapeActuelle = ETAPES_CHANTIER_MEGAPROJET.at(-1);
+        for (const et of ETAPES_CHANTIER_MEGAPROJET) {
+            cumulSlots += et.slots;
+            if (nbActuel < cumulSlots) {
+                etapeActuelle = et;
+                break;
+            }
+        }
+
+        if (!correspondCategorieEtapeMegaprojet(engin.categorie, etapeActuelle)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                error: `Étape ${etapeActuelle.num}/4 (${etapeActuelle.nom}) en cours : déployez un engin de type ${etapeActuelle.labelCategories} !`
+            });
         }
 
         const finActuelleMs = new Date(proj.construction_fin_at).getTime();
@@ -910,14 +942,92 @@ router.post('/deploy-machine', requireAuth, async (req, res) => {
         const uRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         const uname = uRes.rows.at(0)?.username || 'PDG';
         const minGagnes = Math.max(1, Math.round(gainMs / 60000));
-        await logConsortium(client, cid, uname, `🚜 ${uname} a déployé "${engin.nom}" sur le chantier (-${minGagnes} min de travaux, +${bonusContrib.toLocaleString()} € de part).`);
+        await logConsortium(client, cid, uname, `🚜 [Étape ${etapeActuelle.num}/4 : ${etapeActuelle.nom}] ${uname} a déployé "${engin.nom}" (-${minGagnes} min, +${bonusContrib.toLocaleString()} € de part).`);
 
         await client.query('COMMIT');
-        res.json({ success: true, message: `🚜 ${engin.nom} déployé sur le chantier ! Durée réduite de ${minGagnes} min (restitué automatiquement à la livraison).` });
+        res.json({ success: true, message: `🚜 ${engin.nom} déployé sur l'Étape ${etapeActuelle.num} (${etapeActuelle.nom}) ! Durée réduite de ${minGagnes} min.` });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur POST /consortium/deploy-machine :', err);
         res.status(500).json({ error: 'Erreur déploiement engin sur mégaprojet' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 5-QUATER. RETIRER SON PROPRE ENGIN DU CHANTIER À TOUT MOMENT
+// =========================================================================
+router.post('/recall-machine', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const fleetId = parseInt(req.body.fleetId, 10);
+    if (!fleetId) return res.status(400).json({ error: 'Engin invalide.' });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const memRes = await client.query('SELECT consortium_id FROM consortium_members WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (memRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'Vous n’êtes membre d’aucun Consortium.' });
+        }
+        const cid = memRes.rows.at(0).consortium_id;
+
+        const projRes = await client.query(
+            `SELECT * FROM consortium_projects WHERE consortium_id = $1 AND statut = 'EN_CONSTRUCTION' FOR UPDATE`,
+            [cid]
+        );
+        if (projRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Aucun chantier en cours.' });
+        }
+        const proj = projRes.rows.at(0);
+
+        const boostRes = await client.query(
+            `SELECT cpb.id, cpb.reduction_pct, pf.nom AS engin_nom
+             FROM consortium_project_boosts cpb
+             JOIN player_fleet pf ON pf.id = cpb.fleet_id
+             WHERE cpb.project_id = $1 AND cpb.fleet_id = $2 AND cpb.user_id = $3 FOR UPDATE OF cpb`,
+            [proj.id, fleetId, userId]
+        );
+        if (boostRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Cet engin n’est pas déployé par vous sur ce chantier.' });
+        }
+        const boost = boostRes.rows.at(0);
+
+        const redPct = Math.max(0.01, Math.min(0.25, parseFloat(boost.reduction_pct) || 0.06));
+        const finActuelleMs = new Date(proj.construction_fin_at).getTime();
+        const restantMs = Math.max(60000, finActuelleMs - Date.now());
+        const ajoutMs = Math.round(restantMs * (redPct / Math.max(0.1, 1 - redPct)));
+        const nouvelleFinAt = new Date(finActuelleMs + ajoutMs);
+        const retraitContrib = Math.round(parseFloat(proj.objectif_euros) * 0.01);
+
+        await client.query('DELETE FROM consortium_project_boosts WHERE id = $1', [boost.id]);
+        await client.query(`UPDATE player_fleet SET statut = 'ACTIF', parcelle_index = -1 WHERE id = $1`, [fleetId]);
+        await client.query(
+            `UPDATE consortium_projects
+             SET construction_fin_at = $1, boost_engins_count = GREATEST(0, COALESCE(boost_engins_count, 0) - 1)
+             WHERE id = $2`,
+            [nouvelleFinAt, proj.id]
+        );
+        await client.query(
+            `UPDATE consortium_project_contributions
+             SET montant_euros = GREATEST(0, montant_euros - $1)
+             WHERE project_id = $2 AND user_id = $3`,
+            [retraitContrib, proj.id, userId]
+        );
+
+        const uRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const uname = uRes.rows.at(0)?.username || 'PDG';
+        await logConsortium(client, cid, uname, `↩️ ${uname} a retiré "${boost.engin_nom}" du chantier.`);
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: `↩️ ${boost.engin_nom} rapatrié dans votre dépôt !` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /consortium/recall-machine :', err);
+        res.status(500).json({ error: 'Erreur retrait engin du chantier' });
     } finally {
         client.release();
     }
