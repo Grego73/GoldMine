@@ -25,30 +25,39 @@ function rendreInterfaceConsortium(data) {
         const bonusCarbNiv = Math.round((data.bonusCarbParNiveauPct || 0.02) * 100);
         const pendingIds = Array.isArray(data.myPendingAppIds) ? data.myPendingAppIds : [];
         const listeHtml = (data.allConsortiums || []).length === 0
-            ? '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucun Consortium fondé pour le moment. Soyez le premier !</td></tr>'
-            : data.allConsortiums.map(c => {
+            ? '<div style="text-align:center; color:#a8a29e; padding:18px;">Aucun Consortium fondé pour le moment. Soyez le premier !</div>'
+            : `<div style="display:flex; flex-direction:column; gap:10px;">` + data.allConsortiums.map(c => {
                 const ouvert = c.recrutement_ouvert !== false;
                 const dejaPostule = pendingIds.includes(Number(c.id));
                 const btnAction = ouvert
-                    ? `<button class="ui mini green button" onclick="rejoindreConsortium(${c.id})">🤝 Rejoindre</button>`
+                    ? `<button class="ui small green button" style="margin:0; white-space:nowrap;" onclick="rejoindreConsortium(${c.id})">🤝 Rejoindre</button>`
                     : dejaPostule
-                    ? `<span class="ui orange mini label">⏳ Candidature envoyée</span>`
-                    : `<button class="ui mini blue button" onclick="postulerConsortium(${c.id}, '${String(c.nom || '').replace(/'/g, "\\'")}')">📨 Postuler</button>`;
+                    ? `<span class="ui orange label" style="margin:0; white-space:nowrap;">⏳ Candidature envoyée</span>`
+                    : `<button class="ui small blue button" style="margin:0; white-space:nowrap;" onclick="postulerConsortium(${c.id}, '${String(c.nom || '').replace(/'/g, "\\'")}')">📨 Postuler</button>`;
                 return `
-                <tr>
-                    <td><span class="ui purple label">[${c.tag}]</span> <strong>${c.nom}</strong> ${ouvert ? '' : '<span class="ui orange mini label">🔒 Sur candidature</span>'}<br><small style="color:#a8a29e;">${c.description || ''}</small></td>
-                    <td><span class="ui yellow mini label">Niv. ${c.niveau_alliance || 1}</span></td>
-                    <td>${c.leader_name || '---'}</td>
-                    <td>${c.nb_membres} / ${c.max_membres || data.maxMembres}</td>
-                    <td><strong style="color:#fbbf24;">${c.prestige_alliance} pts</strong></td>
-                    <td>${btnAction}</td>
-                </tr>
-            `;
-            }).join('');
+                    <div style="background:#141210; border:1px solid #44403c; border-radius:8px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                        <div style="flex:1; min-width:220px;">
+                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+                                <span class="ui purple mini label" style="margin:0;">[${c.tag}]</span>
+                                <strong style="color:#f5f5f4; font-size:1.05em;">${c.nom}</strong>
+                                <span class="ui yellow mini label" style="margin:0;">⭐ Niv. ${c.niveau_alliance || 1}</span>
+                                ${ouvert ? '<span class="ui green mini basic label" style="margin:0;">🔓 Ouvert</span>' : '<span class="ui orange mini label" style="margin:0;">🔒 Sur candidature</span>'}
+                            </div>
+                            ${c.description ? `<div style="color:#a8a29e; font-size:0.88em; margin-bottom:6px; font-style:italic;">« ${c.description} »</div>` : ''}
+                            <div style="display:flex; flex-wrap:wrap; gap:12px; font-size:0.85em; color:#d6d3d1;">
+                                <span>👑 Fondateur : <strong>${c.leader_name || '---'}</strong></span>
+                                <span>👥 Membres : <strong>${c.nb_membres} / ${c.max_membres || data.maxMembres}</strong></span>
+                                <span>🏆 Prestige : <strong style="color:#fbbf24;">${c.prestige_alliance} pts</strong></span>
+                            </div>
+                        </div>
+                        <div>${btnAction}</div>
+                    </div>
+                `;
+            }).join('') + `</div>`;
 
         container.innerHTML = `
-            <div class="ui two column grid">
-                <div class="ui segment mine-card">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:16px; align-items:start;">
+                <div class="ui segment mine-card" style="margin:0;">
                     <h3 class="ui dividing header mine-header">🏛️ Fonder un Consortium Minier</h3>
                     <p style="color:#d6d3d1;">Regroupez plusieurs PDG pour débloquer des <strong>bonus passifs permanents (+${bonusOrNiv}% Or et -${bonusCarbNiv}% Carburant par niveau d'Alliance)</strong> et financer des <strong>mégaprojets coopératifs (600 m à 1 500 m)</strong>.</p>
                     <p style="color:#fbbf24; font-weight:700;">Coût de création : ${Math.round(data.coutCreation).toLocaleString()} €</p>
@@ -69,14 +78,9 @@ function rendreInterfaceConsortium(data) {
                     </div>
                 </div>
 
-                <div class="ui segment mine-card">
+                <div class="ui segment mine-card" style="margin:0;">
                     <h3 class="ui dividing header mine-header">🌐 Alliances Actives sur le Monde</h3>
-                    <table class="ui table">
-                        <thead>
-                            <tr><th>Consortium</th><th>Niveau</th><th>Fondateur</th><th>Membres</th><th>Prestige</th><th>Action</th></tr>
-                        </thead>
-                        <tbody>${listeHtml}</tbody>
-                    </table>
+                    ${listeHtml}
                 </div>
             </div>
         `;
