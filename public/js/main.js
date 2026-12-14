@@ -1782,17 +1782,33 @@ function rendreChantierSecteur(idx) {
         ...(Array.isArray(etat.fleetAll) ? etat.fleetAll : []).map(f => ({ ...f, targetType: 'FLEET' })),
         ...(Array.isArray(etat.rentalsAll) ? etat.rentalsAll : []).map(r => ({ ...r, targetType: 'RENTAL' }))
     ];
+    const profSecteurCible = parseInt(p.profondeurMetres, 10) || 20;
+    const palierProfDepot = (Math.min(10, Math.max(1, parseInt(etat.niveau, 10) || 1)) - 1) * (parseFloat(CONFIG.profondeurParNiveauMetres) || 100);
+    const maxForP = (parseFloat(CONFIG.profondeurMaxForagePetit) || 20) + palierProfDepot;
+    const maxForM = (parseFloat(CONFIG.profondeurMaxForageMoyen) || 40) + palierProfDepot;
+    const maxForG = Math.min(1000, (parseFloat(CONFIG.profondeurMaxForageGeant) || 60) + palierProfDepot);
+
     const autres = fleetAll
         .filter(e => {
             const pIdx = (e.parcelle_index === null || e.parcelle_index === undefined) ? -1 : parseInt(e.parcelle_index, 10);
             if (!isNaN(pIdx) && pIdx >= 0) return false;
+            if ((e.categorie || '').toLowerCase().includes('forag')) {
+                let g = (e.gabarit || '').toLowerCase();
+                if (!g) {
+                    const nomL = (e.nom || '').toLowerCase();
+                    if (nomL.includes('60m') || nomL.includes('géant') || nomL.includes('geant')) g = 'géant';
+                    else if (nomL.includes('40m') || nomL.includes('moyen') || nomL.includes('hydraulique')) g = 'moyen';
+                    else g = 'petit';
+                }
+                const capMax = g.includes('g') ? maxForG : (g === 'moyen' ? maxForM : maxForP);
+                if (capMax < profSecteurCible) return false;
+            }
             if (etapeChantierFiltre !== 'TOUTES') {
                 return correspondEtapeEngin(e.categorie, etapeChantierFiltre);
             }
             return etapesAutorisees.some(et => correspondEtapeEngin(e.categorie, et));
         })
         .sort((a, b) => (parseFloat(b.vitesse_reglee_th) || 0) - (parseFloat(a.vitesse_reglee_th) || 0));
-
 
     panel.style.display = 'block';
     const gridEl = document.getElementById('sector-debits-grid');

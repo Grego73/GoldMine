@@ -781,10 +781,9 @@ async function executerSynchronisationHorloge() {
             await client.query(`UPDATE market_state SET last_weekly_tick = $1 WHERE id = 1`, [nouveauTickSemaine]);
         }
 
-        // D. BANQUES : ÉCHÉANCES QUOTIDIENNES & ÉPARGNES À TERME (1 FOIS PAR 24H)
-        const msJourBanque = 24 * 3600 * 1000;
-        const baseTickBanque = new Date(mkt.last_daily_tick || mkt.last_hourly_tick).getTime();
-        const joursBanquePasses = Math.floor((Date.now() - baseTickBanque) / msJourBanque);
+        // D. BANQUES : ÉCHÉANCES QUOTIDIENNES & ÉPARGNES À TERME (1 FOIS PAR JOUR PARIS)
+        const dateParisRes = await client.query(`SELECT ((NOW() AT TIME ZONE 'Europe/Paris')::DATE - COALESCE(last_daily_tick::DATE, (NOW() AT TIME ZONE 'Europe/Paris')::DATE)) AS diff_jours FROM market_state WHERE id = 1`);
+        const joursBanquePasses = Math.max(0, parseInt(dateParisRes.rows.at(0)?.diff_jours, 10) || 0);
 
         if (joursBanquePasses >= 1) {
             // 0. Rapport quotidien d'exploitation dans le journal radio
@@ -855,7 +854,7 @@ async function executerSynchronisationHorloge() {
                 }
             }
 
-            await client.query(`UPDATE market_state SET last_daily_tick = CURRENT_DATE WHERE id = 1`);
+            await client.query(`UPDATE market_state SET last_daily_tick = (NOW() AT TIME ZONE 'Europe/Paris')::DATE WHERE id = 1`);
         }
 
         // E. VÉRIFICATION SATURATION MONDIALE & BASCULEMENT COLLECTIF NOUVEAU MONDE
@@ -1028,7 +1027,7 @@ async function forcerCycleQuotidien() {
         }
         trace.push(`📈 ${savingsRes.rows.length} placement(s) d'épargne vérifié(s).`);
 
-        await client.query(`UPDATE market_state SET last_daily_tick = CURRENT_DATE WHERE id = 1`);
+        await client.query(`UPDATE market_state SET last_daily_tick = (NOW() AT TIME ZONE 'Europe/Paris')::DATE WHERE id = 1`);
         await client.query('COMMIT');
         return { success: true, trace };
     } catch (err) {
