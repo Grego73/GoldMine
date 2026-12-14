@@ -46,8 +46,14 @@ async function chargerModuleVip() {
         </div>
     `).join('');
 
+    const bandeauCarteTest = data.stripeTestMode
+        ? `<div style="background:rgba(56,189,248,0.12); border:1px solid #0284c7; border-left:4px solid #38bdf8; border-radius:6px; padding:10px 14px; margin-bottom:14px; color:#e0f2fe; font-size:0.9em;">
+            🧪 <strong>Mode Test Bêta actif (aucun débit réel) :</strong> utilisez la carte officielle Stripe <code style="background:#0c0a09; color:#fbbf24; padding:2px 7px; border-radius:4px; font-weight:800;">4242 4242 4242 4242</code> • Date d'expiration : <strong>12/28</strong> (ou toute date future) • CVC : <strong>123</strong> (3 chiffres au choix).
+           </div>`
+        : '';
+
     const alerteStripe = data.stripeConfigured
-        ? `<span style="color:#34d399; font-size:0.88em;">🔒 Paiement sécurisé par <strong>Stripe</strong> (CB, Apple Pay, Google Pay) — Crédit instantané.</span>`
+        ? `${bandeauCarteTest}<span style="color:#34d399; font-size:0.88em;">🔒 Paiement sécurisé par <strong>Stripe</strong> (CB, Apple Pay, Google Pay) — Crédit instantané.</span>`
         : `<span style="color:#fb923c; font-size:0.88em;">⚠️ Paiement Stripe en cours de configuration par l'administrateur (utilisez la conversion d'or ci-dessous en attendant).</span>`;
 
     const blocConversionOr = b.grammesOrParJeton > 0
