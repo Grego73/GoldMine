@@ -29,24 +29,44 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
         targetEl.parentNode.insertBefore(toolbar, targetEl);
     }
 
-    const nbPannesFlotte = (zone === 'flotte' && eqData && Array.isArray(eqData.myFleet))
-        ? eqData.myFleet.filter(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION').length
-        : 0;
+    let sourceListe = [];
+    if (eqData) {
+        if (zone === 'flotte') sourceListe = Array.isArray(eqData.myFleet) ? eqData.myFleet : [];
+        else if (zone === 'boutique' || zone === 'location') sourceListe = Array.isArray(eqData.catalog) ? eqData.catalog : [];
+        else if (zone === 'brocante') sourceListe = Array.isArray(eqData.auctions) ? eqData.auctions : [];
+    }
+
+    const compterCat = (catId) => {
+        if (zone === 'concession') {
+            if (!eqData || !eqData.piecesStock) return 0;
+            const entries = Object.entries(eqData.piecesStock);
+            if (catId === 'TOUS') return entries.reduce((acc, pair) => acc + (parseInt(pair.at(1), 10) || 0), 0);
+            return entries
+                .filter(pair => pair.at(0).startsWith(`${catId}:`))
+                .reduce((acc, pair) => acc + (parseInt(pair.at(1), 10) || 0), 0);
+        }
+        if (catId === 'TOUS') return sourceListe.length;
+        if (catId === 'PANNES') return sourceListe.filter(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION').length;
+        if (catId === 'INACTIFS') return sourceListe.filter(f => f.statut !== 'ACTIF' || parseInt(f.parcelle_index, 10) < 0).length;
+        return sourceListe.filter(f => f.categorie === catId).length;
+    };
+
+    const nbPannesFlotte = zone === 'flotte' ? compterCat('PANNES') : 0;
 
     const categories = [
-        { id: 'TOUS', label: '🌐 Tous' },
-        { id: 'Forage', label: '🛢️ Forage' },
-        { id: 'Levage', label: '🏗️ Levage' },
-        { id: 'Décapage', label: '🚜 Décapage' },
-        { id: 'Excavation', label: '⛏️ Excavation' },
-        { id: 'Transport', label: '🚛 Transport' },
-        { id: 'Chargement', label: '🏗️ Chargement' },
-        { id: 'Trémie', label: '📥 Trémie' },
-        { id: 'Convoyeur', label: '➿ Convoyeur' },
-        { id: 'Traitement', label: '⚙️ Traitement' },
-        { id: 'Lavage', label: '💧 Lavage' },
+        { id: 'TOUS', label: `🌐 Tous (${compterCat('TOUS')})` },
+        { id: 'Forage', label: `🛢️ Forage (${compterCat('Forage')})` },
+        { id: 'Levage', label: `🏗️ Levage (${compterCat('Levage')})` },
+        { id: 'Décapage', label: `🚜 Décapage (${compterCat('Décapage')})` },
+        { id: 'Excavation', label: `⛏️ Excavation (${compterCat('Excavation')})` },
+        { id: 'Transport', label: `🚛 Transport (${compterCat('Transport')})` },
+        { id: 'Chargement', label: `🏗️ Chargement (${compterCat('Chargement')})` },
+        { id: 'Trémie', label: `📥 Trémie (${compterCat('Trémie')})` },
+        { id: 'Convoyeur', label: `➿ Convoyeur (${compterCat('Convoyeur')})` },
+        { id: 'Traitement', label: `⚙️ Traitement (${compterCat('Traitement')})` },
+        { id: 'Lavage', label: `💧 Lavage (${compterCat('Lavage')})` },
         ...(zone === 'flotte' ? [
-            { id: 'INACTIFS', label: '🅿️ Inactif(s)' },
+            { id: 'INACTIFS', label: `🅿️ Inactif(s) (${compterCat('INACTIFS')})` },
             { id: 'PANNES', label: `🚨 En panne (${nbPannesFlotte})` }
         ] : [])
     ];
