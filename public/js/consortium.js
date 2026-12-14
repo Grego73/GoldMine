@@ -87,8 +87,8 @@ function rendreInterfaceConsortium(data) {
     const stats = data.allianceStats || { niveau: 1, maxMembres: data.maxMembres, bonusOrPct: 0.02, bonusCarbPct: 0.02, coutProchainNiveau: 250000 };
     const estFondateur = mc.role === 'FONDATEUR';
     const estChef = estFondateur || mc.role === 'OFFICIER';
-    const projetActif = (data.projects || []).find(p => p.statut === 'EN_COURS');
-    const projetsTermines = (data.projects || []).filter(p => p.statut !== 'EN_COURS');
+    const projetActif = (data.projects || []).find(p => p.statut === 'EN_COURS' || p.statut === 'EN_CONSTRUCTION');
+    const projetsTermines = (data.projects || []).filter(p => p.statut !== 'EN_COURS' && p.statut !== 'EN_CONSTRUCTION');
 
     let blocProjetHtml = '';
     if (projetActif) {
@@ -97,52 +97,115 @@ function rendreInterfaceConsortium(data) {
         const pct = Math.min(100, Math.round((act / obj) * 100));
         const reste = Math.max(0, obj - act);
         const bonusCoffre = Math.round(obj * (data.partTresoreriePct || 0.15));
+        const recompenseOr = Math.round(parseFloat(projetActif.recompense_or_grammes) || 0);
+        const bonusDonOrPct = Math.round((data.bonusDonOrMegaprojetPct || 0.10) * 100);
+        const coursOrValo = ((parseFloat(data.coursOr) || 60) * (1 + (data.bonusDonOrMegaprojetPct || 0.10))).toFixed(2);
 
         const contribsHtml = (data.activeProjectContribs || []).length > 0
             ? `<div style="margin-top:10px; padding-top:8px; border-top:1px solid #292524; font-size:0.86em; color:#d6d3d1;">
                 <strong style="color:#fbbf24;">📊 Parts des investisseurs sur ce chantier :</strong>
                 <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:5px;">
                     ${data.activeProjectContribs.map(c => {
-                        const partPct = act > 0 ? Math.round((parseFloat(c.montant_euros) / act) * 100) : 0;
-                        const gainEstime = act > 0 ? Math.round((parseFloat(c.montant_euros) / obj) * parseFloat(projetActif.recompense_totale)) : 0;
-                        return `<span style="background:#141210; border:1px solid #44403c; border-radius:4px; padding:3px 8px;">${c.username} : <strong>${Math.round(c.montant_euros).toLocaleString()} €</strong> (${partPct}% → ~${gainEstime.toLocaleString()} €)</span>`;
+                        const totalParts = Math.max(obj, (data.activeProjectContribs || []).reduce((s, x) => s + (parseFloat(x.montant_euros) || 0), 0));
+                        const ratio = (parseFloat(c.montant_euros) || 0) / totalParts;
+                        const partPct = Math.round(ratio * 100);
+                        const gainEstime = Math.round(ratio * parseFloat(projetActif.recompense_totale));
+                        const orEstime = Math.round(ratio * recompenseOr);
+                        return `<span style="background:#141210; border:1px solid #44403c; border-radius:4px; padding:3px 8px;">${c.username} : <strong>${Math.round(c.montant_euros).toLocaleString()} €</strong> (${partPct}% → ~${gainEstime.toLocaleString()} €${orEstime > 0 ? ` + ${orEstime} g` : ''})</span>`;
                     }).join('')}
                 </div>
                </div>`
             : '';
 
-        blocProjetHtml = `
-            <div style="background:#1c1917; border:1px solid #fbbf24; border-radius:8px; padding:14px; margin-bottom:14px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                    <strong style="color:#fbbf24; font-size:1.08em;">🏗️ ${projetActif.titre}</strong>
-                    <span class="ui green label">Dividendes : ${Math.round(projetActif.recompense_totale).toLocaleString()} € + ${bonusCoffre.toLocaleString()} € coffre + ${projetActif.gain_prestige_alliance} pts</span>
-                </div>
-                <div style="margin:10px 0;">
-                    <div style="display:flex; justify-content:space-between; font-size:0.9em; margin-bottom:4px;">
-                        <span>Financement : <strong>${Math.round(act).toLocaleString()} €</strong> / ${Math.round(obj).toLocaleString()} € (${pct}%)</span>
-                        <span style="color:#38bdf8;">Reste : ${Math.round(reste).toLocaleString()} €</span>
+        if (projetActif.statut === 'EN_CONSTRUCTION') {
+            const finMs = projetActif.construction_fin_at ? new Date(projetActif.construction_fin_at).getTime() : Date.now();
+            const totMs = Math.max(1000, parseInt(projetActif.construction_total_ms, 10) || 4 * 3600 * 1000);
+            const restMs = Math.max(0, finMs - Date.now());
+            const pctTravaux = Math.min(100, Math.max(1, Math.round(((totMs - restMs) / totMs) * 100)));
+            const secRest = Math.ceil(restMs / 1000);
+            const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
+            const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
+            const sR = String(secRest % 60).padStart(2, '0');
+            const redEnginPct = Math.round((data.reductionTempsParEnginPct || 0.06) * 100);
+            const boosts = Array.isArray(data.activeProjectBoosts) ? data.activeProjectBoosts : [];
+            const dispoFleet = Array.isArray(data.myAvailableFleet) ? data.myAvailableFleet : [];
+
+            const boostsListHtml = boosts.length === 0
+                ? '<small style="color:#a8a29e;">Aucun engin de soutien déployé pour le moment.</small>'
+                : boosts.map(b => `<span style="background:#141210; border:1px solid #0284c7; border-radius:4px; padding:3px 8px; font-size:0.84em; color:#38bdf8;">🚜 ${b.engin_nom} (${b.username})</span>`).join(' ');
+
+            const selectEnginHtml = (boosts.length < 10 && dispoFleet.length > 0)
+                ? `<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;">
+                    <select id="con-deploy-fleet-id" style="padding:7px 10px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                        ${dispoFleet.map(f => `<option value="${f.id}">${f.nom} (${f.categorie} • ${f.gabarit || 'Moyen'})</option>`).join('')}
+                    </select>
+                    <button class="ui small blue button" style="margin:0;" onclick="deployerEnginMegaprojet()">🚜 Déployer sur le chantier (-${redEnginPct}% temps)</button>
+                   </div>`
+                : `<div style="font-size:0.83em; color:#a8a29e; margin-top:6px;">${boosts.length >= 10 ? '✅ Capacité maximale de soutien atteinte (10/10 engins).' : 'ℹ️ Mettez un engin au dépôt (non affecté à un secteur) pour pouvoir le prêter au chantier.'}</div>`;
+
+            blocProjetHtml = `
+                <div style="background:#1c1917; border:1px solid #38bdf8; border-radius:8px; padding:14px; margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <strong style="color:#38bdf8; font-size:1.08em;">🚧 ${projetActif.titre} — TRAVAUX EN COURS</strong>
+                        <span class="ui green label">Livraison : ${Math.round(projetActif.recompense_totale).toLocaleString()} €${recompenseOr > 0 ? ` + ${recompenseOr.toLocaleString()} g Or` : ''} + ${bonusCoffre.toLocaleString()} € coffre</span>
                     </div>
-                    <div style="background:#292524; height:10px; border-radius:5px; overflow:hidden;">
-                        <div style="background:#10b981; width:${pct}%; height:100%;"></div>
+                    <div style="margin:10px 0;">
+                        <div style="display:flex; justify-content:space-between; font-size:0.9em; margin-bottom:4px;">
+                            <span>Avancement des travaux : <strong>${pctTravaux}%</strong> (${boosts.length}/10 engins en soutien)</span>
+                            <span id="con-project-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:#34d399; font-weight:800;">⏳ Livraison dans ${hR}h ${mR}m ${sR}s</span>
+                        </div>
+                        <div style="background:#292524; height:10px; border-radius:5px; overflow:hidden;">
+                            <div id="con-project-bar" style="background:#38bdf8; width:${pctTravaux}%; height:100%; transition:width 0.5s linear;"></div>
+                        </div>
                     </div>
+                    <div style="background:#141210; border:1px solid #292524; border-radius:6px; padding:10px; margin-top:8px;">
+                        <strong style="color:#fbbf24; font-size:0.9em; display:block; margin-bottom:6px;">🚜 Engins de soutien déployés (restitués automatiquement à la livraison) :</strong>
+                        <div style="display:flex; flex-wrap:wrap; gap:6px;">${boostsListHtml}</div>
+                        ${selectEnginHtml}
+                    </div>
+                    ${contribsHtml}
                 </div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                    <input type="number" id="con-contrib-amount" min="1000" step="1000" value="${Math.min(50000, reste)}" style="width:160px; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
-                    <button class="ui green button" onclick="contribuerMegaprojet()">💶 Investir dans le Mégaprojet</button>
+            `;
+        } else {
+            blocProjetHtml = `
+                <div style="background:#1c1917; border:1px solid #fbbf24; border-radius:8px; padding:14px; margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <strong style="color:#fbbf24; font-size:1.08em;">🏗️ ${projetActif.titre}</strong>
+                        <span class="ui green label">Récompense : ${Math.round(projetActif.recompense_totale).toLocaleString()} €${recompenseOr > 0 ? ` + ${recompenseOr.toLocaleString()} g Or` : ''} + ${bonusCoffre.toLocaleString()} € coffre</span>
+                    </div>
+                    <div style="margin:10px 0;">
+                        <div style="display:flex; justify-content:space-between; font-size:0.9em; margin-bottom:4px;">
+                            <span>Financement : <strong>${Math.round(act).toLocaleString()} €</strong> / ${Math.round(obj).toLocaleString()} € (${pct}%)</span>
+                            <span style="color:#38bdf8;">Reste : ${Math.round(reste).toLocaleString()} €</span>
+                        </div>
+                        <div style="background:#292524; height:10px; border-radius:5px; overflow:hidden;">
+                            <div style="background:#10b981; width:${pct}%; height:100%;"></div>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <input type="number" id="con-contrib-amount" min="1000" step="1000" value="${Math.min(50000, reste)}" style="width:140px; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                        <button class="ui green button" style="margin:0;" onclick="contribuerMegaprojet()">💶 Investir €</button>
+                        <input type="number" id="con-contrib-gold-amount" min="10" step="10" value="100" style="width:100px; padding:7px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:4px;" title="Valorisé à ${coursOrValo} €/g (+${bonusDonOrPct}% bonus)">
+                        <button class="ui yellow button" style="margin:0;" onclick="contribuerOrMegaprojet()" title="Valorisé à ${coursOrValo} €/g (+${bonusDonOrPct}% bonus)">🪙 Investir Or (+${bonusDonOrPct}%)</button>
+                    </div>
+                    ${contribsHtml}
                 </div>
-                ${contribsHtml}
-            </div>
-        `;
+            `;
+        }
     } else {
-        const cartesCatalogue = (data.catalogueMegaprojets || []).map((m, idx) => `
-            <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-                <div>
-                    <strong style="color:#fbbf24;">${m.titre}</strong><br>
-                    <small style="color:#d6d3d1;">Budget : <strong>${m.objectif.toLocaleString()} €</strong> • Rendement : <strong>+${Math.round(data.bonusRoiPct * 100)}%</strong> • Coffre : <strong>+${Math.round((data.partTresoreriePct || 0.15) * 100)}%</strong> • Prestige : <strong>+${m.prestige} pts</strong></small>
+        const orBase = parseFloat(data.bonusOrMegaprojetBase) || 150;
+        const cartesCatalogue = (data.catalogueMegaprojets || []).map((m, idx) => {
+            const gainOrCat = Math.round(orBase * (m.multOr || 1));
+            return `
+                <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                    <div>
+                        <strong style="color:#fbbf24;">${m.titre}</strong> <span class="ui blue mini label">⏳ ${m.dureeHeures || 4}h travaux</span><br>
+                        <small style="color:#d6d3d1;">Budget : <strong>${m.objectif.toLocaleString()} €</strong> • Rendement : <strong>+${Math.round(data.bonusRoiPct * 100)}%</strong> + <strong style="color:#fbbf24;">${gainOrCat.toLocaleString()} g Or</strong> • Coffre : <strong>+${Math.round((data.partTresoreriePct || 0.15) * 100)}%</strong> • Prestige : <strong>+${m.prestige} pts</strong></small>
+                    </div>
+                    <button class="ui mini yellow button" ${!estChef ? 'disabled' : ''} onclick="lancerMegaprojet(${idx})">🚀 Lancer</button>
                 </div>
-                <button class="ui mini yellow button" ${!estChef ? 'disabled' : ''} onclick="lancerMegaprojet(${idx})">🚀 Lancer</button>
-            </div>
-        `).join('');
+            `;
+        }).join('');
 
         blocProjetHtml = `
             <p style="color:#d6d3d1;">Aucun mégaprojet coopératif en cours. ${estChef ? 'Choisissez un chantier géant à lancer avec vos alliés :' : 'Seuls le Fondateur et les Officiers peuvent lancer un mégaprojet.'}</p>
@@ -350,6 +413,62 @@ async function contribuerMegaprojet() {
         await chargerModuleConsortium();
     }
 }
+
+async function contribuerOrMegaprojet() {
+    const grammes = parseFloat(document.getElementById('con-contrib-gold-amount')?.value) || 0;
+    const res = await fetch('/api/consortium/contribute-gold', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ grammes })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerModuleConsortium();
+    }
+}
+
+async function deployerEnginMegaprojet() {
+    const fleetId = parseInt(document.getElementById('con-deploy-fleet-id')?.value, 10) || 0;
+    const res = await fetch('/api/consortium/deploy-machine', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fleetId })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerModuleConsortium();
+    }
+}
+
+setInterval(() => {
+    const timerEl = document.getElementById('con-project-timer');
+    if (!timerEl) return;
+    const finMs = Number(timerEl.getAttribute('data-fin')) || 0;
+    const totMs = Math.max(1000, Number(timerEl.getAttribute('data-tot')) || 3600000);
+    const restMs = Math.max(0, finMs - Date.now());
+    if (restMs <= 0 && !window._reloadMegaprojetEnCours) {
+        window._reloadMegaprojetEnCours = true;
+        Promise.all([chargerEtatJeu(), chargerModuleConsortium()]).finally(() => {
+            window._reloadMegaprojetEnCours = false;
+        });
+        return;
+    }
+    const secRest = Math.ceil(restMs / 1000);
+    const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
+    const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
+    const sR = String(secRest % 60).padStart(2, '0');
+    timerEl.innerText = `⏳ Livraison dans ${hR}h ${mR}m ${sR}s`;
+
+    const bar = document.getElementById('con-project-bar');
+    if (bar) {
+        const pct = Math.min(100, Math.max(1, ((totMs - restMs) / totMs) * 100));
+        bar.style.width = `${pct.toFixed(2)}%`;
+    }
+}, 1000);
 
 async function donnerAuConsortium() {
     const montant = parseFloat(document.getElementById('con-donate-amount')?.value) || 0;

@@ -419,11 +419,25 @@ async function initDB() {
 
             ALTER TABLE consortiums ADD COLUMN IF NOT EXISTS recrutement_ouvert BOOLEAN DEFAULT TRUE;
 
+            ALTER TABLE consortium_projects ADD COLUMN IF NOT EXISTS construction_fin_at TIMESTAMP DEFAULT NULL;
+            ALTER TABLE consortium_projects ADD COLUMN IF NOT EXISTS construction_total_ms BIGINT DEFAULT 0;
+            ALTER TABLE consortium_projects ADD COLUMN IF NOT EXISTS boost_engins_count INTEGER DEFAULT 0;
+            ALTER TABLE consortium_projects ADD COLUMN IF NOT EXISTS recompense_or_grammes NUMERIC DEFAULT 0;
+
             CREATE TABLE IF NOT EXISTS consortium_project_contributions (
                 project_id INTEGER REFERENCES consortium_projects(id) ON DELETE CASCADE,
                 user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
                 montant_euros NUMERIC DEFAULT 0,
                 PRIMARY KEY (project_id, user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS consortium_project_boosts (
+                id SERIAL PRIMARY KEY,
+                project_id INTEGER REFERENCES consortium_projects(id) ON DELETE CASCADE,
+                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                fleet_id INTEGER REFERENCES player_fleet(id) ON DELETE CASCADE UNIQUE,
+                reduction_pct NUMERIC DEFAULT 0.05,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
 
             CREATE TABLE IF NOT EXISTS consortium_logs (
@@ -452,7 +466,10 @@ async function initDB() {
                 ('coutBaseNiveauAlliance', 250000, 'Coût de base en trésorerie d’Alliance pour passer au Niveau 2 (€)'),
                 ('multCoutNiveauAlliance', 2.5, 'Multiplicateur de coût par niveau d’Alliance (Niv. 1 à 5)'),
                 ('bonusAllianceOrParNiveauPct', 0.02, 'Bonus passif rendement d’or par niveau d’Alliance (0.02 = +2%/niv)'),
-                ('bonusAllianceCarburantParNiveauPct', 0.02, 'Réduction passive carburant par niveau d’Alliance (0.02 = -2%/niv)')
+                ('bonusAllianceCarburantParNiveauPct', 0.02, 'Réduction passive carburant par niveau d’Alliance (0.02 = -2%/niv)'),
+                ('bonusDonOrMegaprojetPct', 0.10, 'Bonus de valorisation lors d’un investissement en or sur un mégaprojet (0.10 = +10%)'),
+                ('reductionTempsMegaprojetParEnginPct', 0.06, 'Réduction de durée de chantier par engin déployé sur le mégaprojet (0.06 = -6%)'),
+                ('bonusOrMegaprojetGrammesBase', 150, 'Grammes d’or raffiné redistribués en plus des euros à la livraison d’un mégaprojet')
             ON CONFLICT (key) DO NOTHING;
         `);
 
