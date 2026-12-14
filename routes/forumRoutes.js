@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
+const LINKS = require('../config/links');
 
 function requireAuth(req, res, next) {
     if (!req.session || !req.session.userId) {
@@ -9,12 +10,63 @@ function requireAuth(req, res, next) {
     next();
 }
 
-const CATEGORIES_VALIDES = ['GUIDE', 'AIDE', 'BUG', 'SUGGESTION'];
+const CATEGORIES_VALIDES = ['GUIDE', 'AIDE', 'BUG', 'SUGGESTION', 'MAJ'];
+let _lastGithubSyncMs = 0;
+
+async function synchroniserMisesAJourGitHub() {
+    if (Date.now() - _lastGithubSyncMs < 2 * 60 * 1000) return;
+    _lastGithubSyncMs = Date.now();
+    try {
+        const apiUrl = (LINKS.githubCommitApiUrl || '').replace(/\/main$/, '');
+        if (!apiUrl) return;
+        const resp = await fetch(`${apiUrl}?per_page=15`, {
+            headers: { 'User-Agent': 'GoldMine-Forum-Sync', 'Accept': 'application/vnd.github+json' }
+        });
+        if (!resp.ok) return;
+        const commits = await resp.json();
+        if (!Array.isArray(commits) || commits.length === 0) return;
+
+        for (const c of [...commits].reverse()) {
+            const shaCourt = String(c.sha || '').slice(0, 7);
+            if (!shaCourt) continue;
+            const exist = await pool.query(
+                `SELECT id FROM forum_topics WHERE categorie = 'MAJ' AND titre LIKE $1 LIMIT 1`,
+                [`%[${shaCourt}]%`]
+            );
+            if (exist.rows.length > 0) continue;
+
+            const rawMsg = String(c.commit?.message || 'Mise à jour du jeu').trim();
+            const lignes = rawMsg.split('\n').map(l => l.trim()).filter(Boolean);
+            const titreCommit = (lignes.at(0) || 'Mise à jour').slice(0, 110);
+            const detailsCommit = lignes.slice(1).join('\n');
+            const dateIso = c.commit?.author?.date || new Date().toISOString();
+            const auteur = c.commit?.author?.name || 'Direction Gold Mine';
+            const htmlUrl = c.html_url || '';
+
+            const titreTopic = `🚀 [${shaCourt}] ${titreCommit}`.slice(0, 140);
+            const contenuTopic = [
+                `📦 Déploiement automatique depuis GitHub (${new Date(dateIso).toLocaleString('fr-FR')})`,
+                `👤 Auteur : ${auteur}`,
+                detailsCommit ? `\n📝 Détails :\n${detailsCommit}` : '',
+                htmlUrl ? `\n🔗 Voir le commit sur GitHub : ${htmlUrl}` : ''
+            ].filter(Boolean).join('\n');
+
+            await pool.query(
+                `INSERT INTO forum_topics (user_id, author_name, author_role, categorie, titre, contenu, statut, is_pinned, last_reply_at, created_at)
+                 VALUES (NULL, 'Direction Gold Mine', 'admin', 'MAJ', $1, $2, 'OUVERT', TRUE, $3, $3)`,
+                [titreTopic, contenuTopic, dateIso]
+            );
+        }
+    } catch (err) {
+        console.error('Sync GitHub Forum ignorée :', err.message);
+    }
+}
 
 // 1. LISTER LES SUJETS DU FORUM (FILTRABLE PAR CATÉGORIE)
 router.get('/topics', requireAuth, async (req, res) => {
     const cat = (req.query.categorie || '').toUpperCase();
     try {
+        await synchroniserMisesAJourGitHub();
         const params = [];
         let where = '';
         if (CATEGORIES_VALIDES.includes(cat)) {
@@ -69,8 +121,9 @@ router.get('/topics/:id', requireAuth, async (req, res) => {
 // 3. CRÉER UN NOUVEAU SUJET
 router.post('/topics', requireAuth, async (req, res) => {
     const userId = req.session.userId;
-    const categorie = CATEGORIES_VALIDES.includes((req.body.categorie || '').toUpperCase())
-        ? req.body.categorie.toUpperCase()
+    const catReq = (req.body.categorie || '').toUpperCase();
+    const categorie = (CATEGORIES_VALIDES.includes(catReq) && catReq !== 'MAJ')
+        ? catReq
         : 'AIDE';
     const titre = (req.body.titre || '').trim().slice(0, 140);
     const contenu = (req.body.contenu || '').trim().slice(0, 4000);

@@ -19,17 +19,26 @@
 
 ---
 
-## 2. Prochain Chantier Prioritaire : Blocage de Piste en Cas de Panne (`EN_PANNE`)
-- **Objectif Gameplay (Réalisme Logistique) :**
-  - Lorsqu'un engin roulant (`Excavation`, `Transport`, `Chargement`, `Décapage`) tombe en panne (`statut = 'EN_PANNE'`) sur un secteur (`parcelle_index >= 0`), il obstrue la piste du chantier et **bloque la production/décapage/remblai de ce secteur** tant qu'il n'est pas évacué vers l'atelier.
+## 2. Correctifs d'Audit & Nouveautés Déployés le 14 Décembre 2026 (Soir)
+- **Correctifs d'audit appliqués :**
+  - `routes/vipRoutes.js` & `routes/adminRoutes.js` : Correction du séparateur du stock de pièces détachées (`${fam}:${gab}` au lieu de `${fam}|${gab}`) + restriction `requireStrictAdmin` sur les routes critiques Admin.
+  - `public/js/chat.js` : Affichage du bouton de suppression `🗑️` dans le tchat pour les Admins et Modérateurs.
+  - `public/js/equipment.js` & `public/game.html` : Grille responsive `auto-fit` pour les filtres de catégories Matériel, alignement mobile des sous-onglets et badge `Mission 1 / 10`.
+  - `utils/worldSeasonEngine.js` : Nettoyage complet de `gold_market_listings`, `consortium_project_boosts` et `consortium_projects` lors du lancement d'un Nouveau Monde.
+  - `routes/gameRoutes.js`, `public/game.html` & `public/js/main.js` : Plancher de remise `-30 %` (`remiseMaxVenteOrPct`) verrouillé sur `/sell-client`, + refonte de l'onglet **🏆 Classement & Panthéon** en **4 sous-onglets triables par colonne (`↕`) avec recherche** (`Général & Fortune`, `Exploitation & R&D`, `Consortiums`, `Saison & Panthéon`).
+  - `routes/vipRoutes.js` & `public/js/vip.js` : Affichage automatique de la carte de test officielle Stripe (`4242 4242 4242 4242`) dès que `STRIPE_SECRET_KEY` commence par `sk_test_`.
+
+## 3. Prochain Chantier Prioritaire : Blocage de Piste en Cas de Panne (`EN_PANNE`)
+- **Objectif Gameplay (Réalisme Logistique progressif) :**
+  - À partir du palier défini par **`niveauMinBlocagePistePanne`** dans `game_settings` (ex. **Niveau 3, 4 ou 5** — les niveaux inférieurs restent protégés pour l'apprentissage), lorsqu'un engin roulant (`Excavation`, `Transport`, `Chargement`, `Décapage`) tombe en panne (`statut = 'EN_PANNE'`) sur un secteur (`parcelle_index >= 0`), il obstrue la piste du chantier et **bloque la production/décapage/remblai de ce secteur** tant qu'il n'est pas évacué vers l'atelier.
 - **Dégagement au choix lors de la mise en réparation (`routes/equipmentRoutes.js`, `public/js/equipment.js`, `public/js/main.js`) :**
   - **Option A — Dégagement par Grue (`Levage`) :** Dépannage standard mobilisant une grue libre du gabarit adapté avec ses 2 conducteurs (`dureeReparationPetitH`, `MoyenH`, `GeantH`).
-  - **Option B — Remorquage de fortune au treuil :** Si le PDG n'a pas de grue libre adaptée, possibilité de dégager l'engin en mobilisant un autre engin roulant disponible sur la mine, avec une durée multipliée par `multDureeRemorquageTreuil` (à déclarer dans `game_settings`, ex. `2.5`).
+  - **Option B — Remorquage de fortune au treuil :** Si le PDG n'a pas de grue libre adaptée, possibilité de dégager l'engin en mobilisant un autre engin roulant disponible sur la mine, avec une durée multipliée par **`multDureeRemorquageTreuil`** (ex. `2.5`).
 - **Fichiers concernés (à modifier un par un) :**
-  1. `config/db.js` : Ajouter `multDureeRemorquageTreuil` dans `game_settings` (`ON CONFLICT (key) DO NOTHING`).
-  2. `utils/gameEngine.js` : Détecter la présence d'un engin `EN_PANNE` sur la piste d'un secteur et suspendre l'avancement du secteur tant qu'il n'est pas dégagé.
-  3. `routes/equipmentRoutes.js` : Accepter le mode de dégagement (`GRUE` vs `TREUIL`) dans la route de réparation d'engin en panne.
-  4. `public/js/main.js` & `public/js/equipment.js` : Afficher l'alerte visuelle **🚧 Piste obstruée par une panne** sur le secteur et proposer le choix **🏗️ Dégager avec Grue** ou **⛓️ Remorquer au treuil**.
+  1. `config/db.js` : Ajouter `niveauMinBlocagePistePanne` (ex. `3`) et `multDureeRemorquageTreuil` (`2.5`) dans `game_settings` (`ON CONFLICT (key) DO NOTHING`).
+  2. `utils/gameEngine.js` : Si `mine.niveau >= cfg.niveauMinBlocagePistePanne`, détecter la présence d'un engin `EN_PANNE` sur la piste d'un secteur et suspendre l'avancement du secteur tant qu'il n'est pas dégagé.
+  3. `routes/equipmentRoutes.js` : Accepter le mode de dégagement (`GRUE` vs `TREUIL`) dans la route `/fix-breakdown`.
+  4. `public/js/main.js` & `public/js/equipment.js` : Afficher l'alerte visuelle **🚧 Piste obstruée par une panne** sur le secteur (dès le niveau requis) et proposer le choix **🏗️ Dégager avec Grue** ou **⛓️ Remorquer au treuil**.
 
 ---
 

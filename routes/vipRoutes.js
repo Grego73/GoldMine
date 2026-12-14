@@ -75,6 +75,7 @@ router.get('/state', requireAuth, async (req, res) => {
 
         res.json({
             stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
+            stripeTestMode: String(process.env.STRIPE_SECRET_KEY || '').startsWith('sk_test_'),
             vipTokens: parseInt(mine.vip_tokens, 10) || 0,
             stockOr: parseFloat(mine.stock_or) || 0,
             vipActif: vipUntilMs > now,
