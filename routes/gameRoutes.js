@@ -1264,7 +1264,8 @@ router.get('/sales-logs', requireAuth, async (req, res) => {
 
         const resOrders = await pool.query(`
             SELECT id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire,
-                   marge_demandee, montant_net, statut, created_at, resolved_at
+                   marge_demandee, montant_net, statut, COALESCE(motif_resolution, '') AS motif_resolution,
+                   created_at, resolved_at
             FROM market_sell_orders
             WHERE user_id = $1 ${filtreSql}
             ORDER BY COALESCE(resolved_at, created_at) DESC

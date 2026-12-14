@@ -343,6 +343,12 @@ async function initDB() {
             ALTER TABLE market_sell_orders ADD COLUMN IF NOT EXISTS quantite_vendue NUMERIC DEFAULT 0;
             ALTER TABLE market_sell_orders ADD COLUMN IF NOT EXISTS montant_net NUMERIC DEFAULT 0;
             ALTER TABLE market_sell_orders ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP DEFAULT NULL;
+            ALTER TABLE market_sell_orders ADD COLUMN IF NOT EXISTS motif_resolution TEXT DEFAULT '';
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('penalitePrixParPctExces', 8.0, 'Réduction de volume (%) par point de marge au-dessus du plafond client (8.0 = -8% par +1%)'),
+                ('partMinVentePrixEleve', 0.10, 'Part minimale garantie d’une offre valide même au-dessus du budget client (0.10 = 10%)')
+            ON CONFLICT (key) DO NOTHING;
         `);
 
         // 16. Saisons Mondiales & Panthéon (Nouveau Monde à saturation serveur)
