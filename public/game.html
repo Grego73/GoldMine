@@ -136,23 +136,24 @@
         <span style="color:#fbbf24; font-weight:700;">Merci pour vos retours !</span>
     </div>
     <div id="game-toast" class="ui message" style="display:none;"></div>
-    <!-- BANNIÈRE TUTORIEL INTERACTIF -->
-    <div id="tutorial-banner" class="ui segment mine-card" style="display:none; border-left: 4px solid #fbbf24;">
-        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
-            <div>
-                <span class="ui yellow label" id="tuto-badge">Mission 1 / 10</span>
-                <strong id="tuto-title" style="color:#fbbf24; margin-left:8px; font-size:1.05em;"></strong>
-                <p id="tuto-desc" style="color:#d6d3d1; margin-top:6px; margin-bottom:0;"></p>
-            </div>
-            <div style="display:flex; gap:8px;">
-                <a href="/regles.html" class="ui blue button">📖 Voir le Guide</a>
-                <button id="btn-tuto-action" class="ui yellow button" onclick="reclamerTutoriel()">👉 Voir</button>
-            </div>
-        </div>
-    </div>
 
     <!-- ONGLET 1 : FOSSE & ÉQUIPE -->
     <div id="tab-mine" class="tab-section">
+        <!-- BANNIÈRE TUTORIEL & CONTRATS QUOTIDIENS -->
+        <div id="tutorial-banner" class="ui segment mine-card" style="display:none; border-left: 4px solid #fbbf24;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+                <div>
+                    <span class="ui yellow label" id="tuto-badge">Mission 1 / 10</span>
+                    <strong id="tuto-title" style="color:#fbbf24; margin-left:8px; font-size:1.05em;"></strong>
+                    <p id="tuto-desc" style="color:#d6d3d1; margin-top:6px; margin-bottom:0;"></p>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <a href="/regles.html" class="ui blue button">📖 Voir le Guide</a>
+                    <button id="btn-tuto-action" class="ui yellow button" onclick="reclamerTutoriel()">👉 Voir</button>
+                </div>
+            </div>
+        </div>
+
         <div class="ui segment mine-card">
             <h3 class="ui dividing header mine-header">📊 Indicateurs de l'Exploitation</h3>
             <div class="ui statistics">
@@ -858,6 +859,13 @@
                             <th style="cursor:pointer;" onclick="trierClassement('pantheon', 'prestige_points')">Prestige <span id="sort-ind-pantheon-prestige_points">↕</span></th>
                             <th style="cursor:pointer;" onclick="trierClassement('pantheon', 'patrimoine_final')">Patrimoine Final <span id="sort-ind-pantheon-patrimoine_final">↕</span></th>
                         </tr>
+                    </thead>
+                    <tbody id="hall-of-fame-list"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
 
 <div id="eventModal" class="modal-overlay">
     <div class="modal-box">
