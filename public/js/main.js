@@ -1991,8 +1991,16 @@ function rendreChantierSecteur(idx) {
             }
         }
 
+        const estOuverteChantier = p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || idx === etat.parcelleActive);
+        const pureteAffichee = estOuverteChantier
+            ? `${p.pureteReelle} g/t`
+            : `~${p.estimationPurete ?? p.pureteReelle} g/t <small style="color:#a8a29e;">(estimée)</small>`;
+        const reserveAffichee = estOuverteChantier
+            ? `${Math.round(resRestante).toLocaleString()} t`
+            : `~${Math.round(parseFloat(p.estimationReserve) || resRestante).toLocaleString()} t <small style="color:#a8a29e;">(estimée)</small>`;
+
         document.getElementById('sector-chantier-title').innerHTML = `
-            <div>🏗️ Chantier — ${p.nom} | Débit : ${st.totalTerreTh} t/h | Pureté : ${p.pureteReelle} g/t | Réserve : ${Math.round(resRestante).toLocaleString()} t</div>
+            <div>🏗️ Chantier — ${p.nom} | Débit : ${st.totalTerreTh} t/h | Pureté : ${pureteAffichee} | Réserve : ${reserveAffichee}</div>
             <div style="font-size:0.86em; color:#38bdf8; margin-top:4px;">⏳ Fin estimée : ${tempsFinStr}</div>
         `;
 
