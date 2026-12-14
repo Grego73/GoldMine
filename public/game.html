@@ -754,42 +754,110 @@
 
     <!-- ONGLET CLASSEMENT, SAISON MONDIALE & PANTHÉON -->
     <div id="tab-classement" class="tab-section" style="display:none;">
-        <div class="ui segment mine-card" style="border-left: 4px solid #38bdf8;">
-            <h3 class="ui dividing header mine-header">🌍 Saison Mondiale & Saturation du Monde</h3>
-            <div id="world-season-status" style="color:#d6d3d1;">Chargement de l'état mondial...</div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; margin-bottom:14px; background:#1c1917; padding:8px; border-radius:8px; border:1px solid #44403c;">
+            <button type="button" class="ui small yellow button rank-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClassement('sub-rank-general', this)">🏢 Général & Fortune</button>
+            <button type="button" class="ui small button rank-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClassement('sub-rank-industrie', this)">⛏️ Exploitation & R&D</button>
+            <button type="button" class="ui small button rank-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClassement('sub-rank-alliances', this)">🤝 Consortiums</button>
+            <button type="button" class="ui small button rank-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClassement('sub-rank-pantheon', this)">🌍 Saison & Panthéon</button>
         </div>
 
-        <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">🏆 Classement des Compagnies Minières</h3>
-            <table class="ui table">
-                <thead>
-                    <tr><th>Rang</th><th>PDG</th><th>Niveau & Prestige</th><th>Jour</th><th>Trésorerie</th><th>Stock Or</th><th>Engins</th><th>Notoriété</th></tr>
-                </thead>
-                <tbody id="ranking-list"></tbody>
-            </table>
+        <!-- SOUS-ONGLET 1 : CLASSEMENT GÉNÉRAL & FORTUNE -->
+        <div id="sub-rank-general" class="rank-subtab">
+            <div class="ui segment mine-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; border-bottom:1px solid #44403c; padding-bottom:10px;">
+                    <h3 class="ui header mine-header" style="margin:0;">🏆 Classement des Compagnies Minières (Top 50)</h3>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <input type="text" id="rank-search-input" oninput="rendreTableauxClassement()" placeholder="🔍 Rechercher un PDG ou [TAG]..." style="padding:6px 10px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:6px; min-width:210px;">
+                        <button type="button" class="ui mini yellow button" style="margin:0;" onclick="chargerClassement()">🔄 Actualiser</button>
+                    </div>
+                </div>
+                <p style="font-size:0.84em; color:#a8a29e; margin-bottom:10px;">💡 Cliquez sur l'en-tête d'une colonne (<strong style="color:#fbbf24;">↕</strong>) pour trier le classement.</p>
+                <table class="ui table">
+                    <thead>
+                        <tr>
+                            <th>Rang</th>
+                            <th style="cursor:pointer;" onclick="trierClassement('general', 'username')">PDG <span id="sort-ind-general-username">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('general', 'niveau')">Niveau & Prestige <span id="sort-ind-general-niveau">▼</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('general', 'patrimoine')">Patrimoine Total <span id="sort-ind-general-patrimoine">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('general', 'argent')">Trésorerie <span id="sort-ind-general-argent">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('general', 'stock_or')">Stock Or <span id="sort-ind-general-stock_or">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('general', 'jour')">Jour <span id="sort-ind-general-jour">↕</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="ranking-list"></tbody>
+                </table>
+            </div>
         </div>
 
-        <div class="ui segment mine-card" style="border-left: 4px solid #a855f7;">
-            <h3 class="ui dividing header mine-header">🤝 Classement des Consortiums / Alliances</h3>
-            <table class="ui table">
-                <thead>
-                    <tr><th>Rang</th><th>Alliance</th><th>Niveau</th><th>Fondateur</th><th>Membres</th><th>Coffre Commun</th><th>Prestige Alliance</th></tr>
-                </thead>
-                <tbody id="alliance-ranking-list"></tbody>
-            </table>
+        <!-- SOUS-ONGLET 2 : EXPLOITATION, FLOTTE & R&D -->
+        <div id="sub-rank-industrie" class="rank-subtab" style="display:none;">
+            <div class="ui segment mine-card" style="border-left:4px solid #34d399;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; border-bottom:1px solid #44403c; padding-bottom:10px;">
+                    <h3 class="ui header mine-header" style="margin:0;">⛏️ Classement Industriel, Géologique & R&D</h3>
+                    <button type="button" class="ui mini yellow button" style="margin:0;" onclick="chargerClassement()">🔄 Actualiser</button>
+                </div>
+                <p style="font-size:0.84em; color:#a8a29e; margin-bottom:10px;">💡 Cliquez sur une colonne pour comparer la taille des flottes, la profondeur atteinte, les effectifs ou la recherche R&D.</p>
+                <table class="ui table">
+                    <thead>
+                        <tr>
+                            <th>Rang</th>
+                            <th style="cursor:pointer;" onclick="trierClassement('industrie', 'username')">PDG <span id="sort-ind-industrie-username">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('industrie', 'foreuses')">Flotte (Engins) <span id="sort-ind-industrie-foreuses">▼</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('industrie', 'fosses_ouvertes')">Fosses Actives <span id="sort-ind-industrie-fosses_ouvertes">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('industrie', 'profondeur_max')">Profondeur Max <span id="sort-ind-industrie-profondeur_max">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('industrie', 'total_effectifs')">Effectifs RH <span id="sort-ind-industrie-total_effectifs">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('industrie', 'total_rd')">Niveaux R&D <span id="sort-ind-industrie-total_rd">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('industrie', 'marketing_points')">Notoriété <span id="sort-ind-industrie-marketing_points">↕</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="industry-ranking-list"></tbody>
+                </table>
+            </div>
         </div>
 
-        <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">🏛️ Panthéon des Saisons Précédentes (Hall of Fame)</h3>
-            <table class="ui table">
-                <thead>
-                    <tr><th>Saison & Région</th><th>Rang</th><th>PDG</th><th>Niveau Atteint</th><th>Prestige</th><th>Patrimoine Final</th></tr>
-                </thead>
-                <tbody id="hall-of-fame-list"></tbody>
-            </table>
+        <!-- SOUS-ONGLET 3 : CONSORTIUMS & ALLIANCES -->
+        <div id="sub-rank-alliances" class="rank-subtab" style="display:none;">
+            <div class="ui segment mine-card" style="border-left: 4px solid #a855f7;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; border-bottom:1px solid #44403c; padding-bottom:10px;">
+                    <h3 class="ui header mine-header" style="margin:0;">🤝 Classement des Consortiums / Alliances</h3>
+                    <button type="button" class="ui mini yellow button" style="margin:0;" onclick="chargerClassement()">🔄 Actualiser</button>
+                </div>
+                <table class="ui table">
+                    <thead>
+                        <tr>
+                            <th>Rang</th>
+                            <th style="cursor:pointer;" onclick="trierClassement('alliances', 'nom')">Alliance <span id="sort-ind-alliances-nom">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('alliances', 'niveau_alliance')">Niveau <span id="sort-ind-alliances-niveau_alliance">▼</span></th>
+                            <th>Fondateur</th>
+                            <th style="cursor:pointer;" onclick="trierClassement('alliances', 'nb_membres')">Membres <span id="sort-ind-alliances-nb_membres">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('alliances', 'tresorerie')">Coffre Commun <span id="sort-ind-alliances-tresorerie">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('alliances', 'prestige_alliance')">Prestige Alliance <span id="sort-ind-alliances-prestige_alliance">↕</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="alliance-ranking-list"></tbody>
+                </table>
+            </div>
         </div>
-    </div>
-</div>
+
+        <!-- SOUS-ONGLET 4 : SAISON MONDIALE & PANTHÉON -->
+        <div id="sub-rank-pantheon" class="rank-subtab" style="display:none;">
+            <div class="ui segment mine-card" style="border-left: 4px solid #38bdf8;">
+                <h3 class="ui dividing header mine-header">🌍 Saison Mondiale & Saturation du Monde</h3>
+                <div id="world-season-status" style="color:#d6d3d1;">Chargement de l'état mondial...</div>
+            </div>
+
+            <div class="ui segment mine-card">
+                <h3 class="ui dividing header mine-header">🏛️ Panthéon des Saisons Précédentes (Hall of Fame)</h3>
+                <table class="ui table">
+                    <thead>
+                        <tr>
+                            <th style="cursor:pointer;" onclick="trierClassement('pantheon', 'season_number')">Saison & Région <span id="sort-ind-pantheon-season_number">▼</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('pantheon', 'rank_position')">Rang <span id="sort-ind-pantheon-rank_position">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('pantheon', 'username')">PDG <span id="sort-ind-pantheon-username">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('pantheon', 'niveau_atteint')">Niveau Atteint <span id="sort-ind-pantheon-niveau_atteint">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('pantheon', 'prestige_points')">Prestige <span id="sort-ind-pantheon-prestige_points">↕</span></th>
+                            <th style="cursor:pointer;" onclick="trierClassement('pantheon', 'patrimoine_final')">Patrimoine Final <span id="sort-ind-pantheon-patrimoine_final">↕</span></th>
+                        </tr>
 
 <div id="eventModal" class="modal-overlay">
     <div class="modal-box">
