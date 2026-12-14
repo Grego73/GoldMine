@@ -2,6 +2,7 @@ let forumFiltreCat = 'TOUTES';
 let forumSujetOuvert = null;
 
 const FORUM_CAT_META = {
+    MAJ: { label: '🚀 Mise à jour', color: 'yellow' },
     GUIDE: { label: '📖 Guide & Astuces', color: 'purple' },
     AIDE: { label: '❓ Demande d’Aide', color: 'blue' },
     BUG: { label: '🐛 Signalement Bug', color: 'red' },
@@ -40,6 +41,7 @@ async function chargerModuleForum(cat = forumFiltreCat) {
 
     const boutonsFiltre = [
         { key: 'TOUTES', label: '🌐 Tous les sujets' },
+        { key: 'MAJ', label: '🚀 Mises à jour (GitHub)' },
         { key: 'GUIDE', label: '📖 Guides & Astuces' },
         { key: 'AIDE', label: '❓ Demande d’Aide' },
         { key: 'BUG', label: '🐛 Bugs & Support' },
@@ -139,8 +141,9 @@ async function ouvrirSujetForum(topicId) {
     forumSujetOuvert = topic;
 
     const meta = FORUM_CAT_META[topic.categorie] || FORUM_CAT_META.AIDE;
-    const isStaff = typeof etat !== 'undefined' && (etat.role === 'admin' || etat.role === 'moderator');
-    const isAuthor = typeof etat !== 'undefined' && etat.username === topic.author_name;
+    const isStaff = Boolean(document.getElementById('btn-admin-link')?.style.display !== 'none');
+    const monPseudoForum = (document.getElementById('stat-username')?.innerText || '').trim();
+    const isAuthor = Boolean(monPseudoForum && monPseudoForum === topic.author_name);
 
     const btnStatut = (isStaff || isAuthor)
         ? (topic.statut === 'RESOLU'
