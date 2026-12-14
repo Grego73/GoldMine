@@ -98,12 +98,11 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
             </div>
         `;
     }
-
     toolbar.style.cssText = 'display:flex; flex-direction:column; gap:10px; margin-bottom:16px; padding:12px; background:#1c1917; border-radius:8px; border:1px solid #44403c;';
     toolbar.innerHTML = `
-        <div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; width:100%;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:6px; width:100%;">
             ${categories.map(c => {
-                const isAct = fActuel.cat === c.id;
+               const isAct = fActuel.cat === c.id;
                 const cls = isAct ? (c.id === 'PANNES' ? 'red' : 'yellow') : (c.id === 'PANNES' && nbPannesFlotte > 0 ? 'basic red' : '');
                 return `<button class="ui mini ${cls} button" style="margin:0; width:100%; padding:8px 6px; white-space:nowrap; text-align:center;" onclick="changerFiltreEq('${zone}', '${c.id}', null)">${c.label}</button>`;
             }).join('')}
