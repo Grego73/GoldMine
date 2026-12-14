@@ -1665,33 +1665,189 @@ function confirmerChangementNiveau() {
     actionMine('changer_niveau');
 }
 
-async function chargerClassement() {
-    const res = await fetch('/api/game/ranking');
-    if (res.ok) {
-        const joueurs = await res.json();
-        document.getElementById('ranking-list').innerHTML = joueurs.map((j, idx) => {
-            const badgeVip = j.vip_actif
-                ? `<span class="ui yellow mini label" style="margin-left:6px; vertical-align:middle;">👑 VIP</span>`
-                : '';
-            return `
-                <tr>
-                    <td><strong>#${idx + 1}</strong></td>
-                    <td><strong style="${j.vip_actif ? 'color:#fbbf24;' : ''}">${j.username}</strong>${badgeVip}</td>
-                    <td><span class="ui purple mini label">${(j.niveau || 1) > 10 ? `Niv. 10 • Ent. ${(j.niveau || 1) - 10}` : `Niv. ${j.niveau || 1}/10`}</span> <strong>${j.prestige_points || 0} pts</strong></td>
-                    <td>J${j.jour}</td>
-                    <td class="money-text">${Math.round(j.argent).toLocaleString()} €</td>
-                    <td class="gold-text">${Math.round(j.stock_or).toLocaleString()} g</td>
-                    <td>${j.foreuses}</td>
-                    <td>${Math.round(j.marketing_points || 10)} pts</td>
-                </tr>
-            `;
-        }).join('');
+window._rankCache = { joueurs: [], alliances: [], myCid: 0, maxMembres: 10, hof: [] };
+window._rankSort = {
+    general: { col: 'niveau', dir: 'desc' },
+    industrie: { col: 'foreuses', dir: 'desc' },
+    alliances: { col: 'niveau_alliance', dir: 'desc' },
+    pantheon: { col: 'season_number', dir: 'desc' }
+};
 
+function afficherSousOngletClassement(subId, btnEl) {
+    document.querySelectorAll('.rank-subtab').forEach(el => el.style.display = 'none');
+    const cible = document.getElementById(subId);
+    if (cible) cible.style.display = 'block';
+    document.querySelectorAll('.rank-subnav-btn').forEach(b => b.classList.remove('yellow'));
+    if (btnEl) btnEl.classList.add('yellow');
+    rendreTableauxClassement();
+}
+
+function trierClassement(groupe, col) {
+    const st = window._rankSort[groupe];
+    if (!st) return;
+    if (st.col === col) {
+        st.dir = st.dir === 'desc' ? 'asc' : 'desc';
+    } else {
+        st.col = col;
+        st.dir = (col === 'username' || col === 'nom' || col === 'rank_position') ? 'asc' : 'desc';
+    }
+    rendreTableauxClassement();
+}
+
+function appliquerTriListe(liste, col, dir, secondaire = null) {
+    const mult = dir === 'asc' ? 1 : -1;
+    return [...liste].sort((a, b) => {
+        const va = a[col];
+        const vb = b[col];
+        if (typeof va === 'string' || typeof vb === 'string') {
+            return String(va || '').localeCompare(String(vb || ''), 'fr', { sensitivity: 'base' }) * mult;
+        }
+        const diff = ((parseFloat(va) || 0) - (parseFloat(vb) || 0)) * mult;
+        if (diff !== 0) return diff;
+        if (secondaire) {
+            return ((parseFloat(b[secondaire]) || 0) - (parseFloat(a[secondaire]) || 0));
+        }
+        return 0;
+    });
+}
+
+function majIndicateursTriClassement() {
+    document.querySelectorAll('[id^="sort-ind-"]').forEach(el => { el.innerText = '↕'; });
+    Object.entries(window._rankSort).forEach(([grp, st]) => {
+        const ind = document.getElementById(`sort-ind-${grp}-${st.col}`);
+        if (ind) ind.innerText = st.dir === 'asc' ? '▲' : '▼';
+    });
+}
+
+function rendreTableauxClassement() {
+    majIndicateursTriClassement();
+    const myName = (document.getElementById('stat-username')?.innerText || '').trim().toLowerCase();
+    const filtre = (document.getElementById('rank-search-input')?.value || '').trim().toLowerCase();
+
+    const joueursFiltres = (window._rankCache.joueurs || []).filter(j => {
+        if (!filtre) return true;
+        return (j.username || '').toLowerCase().includes(filtre) || (j.consortium_tag || '').toLowerCase().includes(filtre);
+    });
+
+    // 1. Général & Fortune
+    const tbodyGen = document.getElementById('ranking-list');
+    if (tbodyGen) {
+        const stG = window._rankSort.general;
+        const triesG = appliquerTriListe(joueursFiltres, stG.col, stG.dir, stG.col === 'niveau' ? 'prestige_points' : 'patrimoine');
+        tbodyGen.innerHTML = triesG.length === 0
+            ? '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucun PDG trouvé.</td></tr>'
+            : triesG.map((j, idx) => {
+                const estMoi = myName && (j.username || '').toLowerCase() === myName;
+                const medaille = idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`;
+                const dot = j.is_online ? '🟢 ' : '';
+                const tagHtml = j.consortium_tag ? `<span class="ui purple mini label" style="margin-right:4px;">[${j.consortium_tag}]</span>` : '';
+                const badgeVip = j.vip_actif ? `<span class="ui yellow mini label" style="margin-left:6px; vertical-align:middle;">👑 VIP</span>` : '';
+                const pseudoEsc = String(j.username || '').replace(/'/g, "\\'");
+                return `
+                    <tr style="${estMoi ? 'background:rgba(251,191,36,0.12);' : ''}">
+                        <td><strong>${medaille}</strong></td>
+                        <td>${dot}${tagHtml}<strong onclick="if(typeof ouvrirProfilJoueur==='function') ouvrirProfilJoueur('${pseudoEsc}')" style="cursor:pointer; text-decoration:underline dotted; ${j.vip_actif ? 'color:#fbbf24;' : ''}">${j.username}</strong>${badgeVip}</td>
+                        <td><span class="ui purple mini label">${(j.niveau || 1) > 10 ? `Niv. 10 • Ent. ${(j.niveau || 1) - 10}` : `Niv. ${j.niveau || 1}/10`}</span> <strong>${j.prestige_points || 0} pts</strong></td>
+                        <td style="color:#38bdf8; font-weight:800;">${Math.round(j.patrimoine || 0).toLocaleString()} €</td>
+                        <td class="money-text">${Math.round(j.argent || 0).toLocaleString()} €</td>
+                        <td class="gold-text">${Math.round(j.stock_or || 0).toLocaleString()} g</td>
+                        <td>J${j.jour}</td>
+                    </tr>
+                `;
+            }).join('');
     }
 
-    const resHof = await fetch('/api/game/hall-of-fame');
+    // 2. Exploitation, Flotte & R&D
+    const tbodyInd = document.getElementById('industry-ranking-list');
+    if (tbodyInd) {
+        const stI = window._rankSort.industrie;
+        const triesI = appliquerTriListe(window._rankCache.joueurs || [], stI.col, stI.dir, 'niveau');
+        tbodyInd.innerHTML = triesI.length === 0
+            ? '<tr><td colspan="8" style="text-align:center; color:#a8a29e;">Aucune donnée industrielle.</td></tr>'
+            : triesI.map((j, idx) => {
+                const estMoi = myName && (j.username || '').toLowerCase() === myName;
+                const medaille = idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`;
+                const tagHtml = j.consortium_tag ? `<span class="ui purple mini label" style="margin-right:4px;">[${j.consortium_tag}]</span>` : '';
+                const badgeVip = j.vip_actif ? ' 👑' : '';
+                return `
+                    <tr style="${estMoi ? 'background:rgba(52,211,153,0.12);' : ''}">
+                        <td><strong>${medaille}</strong></td>
+                        <td>${tagHtml}<strong style="${j.vip_actif ? 'color:#fbbf24;' : ''}">${j.username}</strong>${badgeVip}</td>
+                        <td><strong>${j.foreuses || 0}</strong> engin(s)</td>
+                        <td><span class="ui green mini label">${j.fosses_ouvertes || 0}</span></td>
+                        <td style="color:#38bdf8; font-weight:700;">${j.profondeur_max || 0} m</td>
+                        <td>${j.total_effectifs || 0} pers.</td>
+                        <td><span class="ui blue mini label">Niv. ${j.total_rd || 0}/25</span></td>
+                        <td>${Math.round(j.marketing_points || 10)} pts</td>
+                    </tr>
+                `;
+            }).join('');
+    }
+
+    // 3. Consortiums / Alliances
+    const tbodyAlliance = document.getElementById('alliance-ranking-list');
+    if (tbodyAlliance) {
+        const stA = window._rankSort.alliances;
+        const triesA = appliquerTriListe(window._rankCache.alliances || [], stA.col, stA.dir, 'prestige_alliance');
+        const myCid = window._rankCache.myCid || 0;
+        tbodyAlliance.innerHTML = triesA.length === 0
+            ? '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucun Consortium fondé sur ce serveur pour le moment.</td></tr>'
+            : triesA.map((c, idx) => {
+                const estMonAlliance = myCid > 0 && Number(c.id) === myCid;
+                const medaille = idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`;
+                return `
+                    <tr style="${estMonAlliance ? 'background:rgba(168,85,247,0.14);' : ''}">
+                        <td><strong>${medaille}</strong></td>
+                        <td>
+                            <span class="ui purple mini label">[${c.tag}]</span>
+                            <strong style="${estMonAlliance ? 'color:#fbbf24;' : ''}">${c.nom}</strong>
+                            ${estMonAlliance ? '<span class="ui green mini label" style="margin-left:4px;">Mon Alliance</span>' : ''}
+                            ${c.description ? `<br><small style="color:#a8a29e;">${c.description}</small>` : ''}
+                        </td>
+                        <td><span class="ui yellow mini label">⭐ Niv. ${c.niveau_alliance || 1} / 5</span></td>
+                        <td>${c.leader_name || '---'}</td>
+                        <td><strong>${c.nb_membres}</strong> / ${c.max_membres || window._rankCache.maxMembres || 10}</td>
+                        <td class="money-text">${Math.round(parseFloat(c.tresorerie) || 0).toLocaleString()} €</td>
+                        <td><strong style="color:#fbbf24;">${parseInt(c.prestige_alliance, 10) || 0} pts</strong></td>
+                    </tr>
+                `;
+            }).join('');
+    }
+
+    // 4. Panthéon
+    const tbodyHof = document.getElementById('hall-of-fame-list');
+    if (tbodyHof) {
+        const stP = window._rankSort.pantheon;
+        const triesP = appliquerTriListe(window._rankCache.hof || [], stP.col, stP.dir, 'rank_position');
+        tbodyHof.innerHTML = triesP.length === 0
+            ? '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">La Saison 1 est toujours en cours — aucun champion archivé pour le moment.</td></tr>'
+            : triesP.map(r => `
+                <tr>
+                    <td><strong>Saison ${r.season_number}</strong><br><small style="color:#a8a29e;">${r.region_name}</small></td>
+                    <td><strong>#${r.rank_position}</strong></td>
+                    <td><strong>${r.username}</strong></td>
+                    <td><span class="ui purple mini label">Niv. ${r.niveau_atteint}</span></td>
+                    <td>${r.prestige_points} pts</td>
+                    <td class="money-text">${Math.round(r.patrimoine_final).toLocaleString()} €</td>
+                </tr>
+            `).join('');
+    }
+}
+
+async function chargerClassement() {
+    const [res, resHof, resCon] = await Promise.all([
+        fetch('/api/game/ranking'),
+        fetch('/api/game/hall-of-fame'),
+        fetch('/api/consortium')
+    ]);
+
+    if (res.ok) {
+        window._rankCache.joueurs = await res.json();
+    }
+
     if (resHof.ok) {
         const dataHof = await resHof.json();
+        window._rankCache.hof = dataHof.hallOfFame || [];
         const s = dataHof.season;
         const elSeason = document.getElementById('world-season-status');
         if (elSeason && s) {
@@ -1708,57 +1864,16 @@ async function chargerClassement() {
                 <small style="color:#a8a29e; display:block; margin-top:6px;">Lorsque ${pctSeuil}% des PDG actifs (min. ${s.minActifs}) atteignent les fosses de 1 000 m (Niv. ${s.niveauCible}), les champions entrent au Panthéon et un Nouveau Monde démarre pour tous.</small>
             `;
         }
-
-        const tbodyHof = document.getElementById('hall-of-fame-list');
-        if (tbodyHof) {
-            const rows = dataHof.hallOfFame || [];
-            tbodyHof.innerHTML = rows.length === 0
-                ? '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">La Saison 1 est toujours en cours — aucun champion archivé pour le moment.</td></tr>'
-                : rows.map(r => `
-                    <tr>
-                        <td><strong>Saison ${r.season_number}</strong><br><small style="color:#a8a29e;">${r.region_name}</small></td>
-                        <td><strong>#${r.rank_position}</strong></td>
-                        <td><strong>${r.username}</strong></td>
-                        <td><span class="ui purple mini label">Niv. ${r.niveau_atteint}</span></td>
-                        <td>${r.prestige_points} pts</td>
-                        <td class="money-text">${Math.round(r.patrimoine_final).toLocaleString()} €</td>
-                    </tr>
-                `).join('');
-        }
     }
 
-    const tbodyAlliance = document.getElementById('alliance-ranking-list');
-    if (tbodyAlliance) {
-        const resCon = await fetch('/api/consortium');
-        if (resCon.ok) {
-            const dataCon = await resCon.json();
-            const alliances = Array.isArray(dataCon.allConsortiums) ? dataCon.allConsortiums : [];
-            const myCid = dataCon.myConsortium ? Number(dataCon.myConsortium.consortium_id) : 0;
-
-            tbodyAlliance.innerHTML = alliances.length === 0
-                ? '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucun Consortium fondé sur ce serveur pour le moment.</td></tr>'
-                : alliances.map((c, idx) => {
-                    const estMonAlliance = myCid > 0 && Number(c.id) === myCid;
-                    const medaille = idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`;
-                    return `
-                        <tr style="${estMonAlliance ? 'background:rgba(168,85,247,0.14);' : ''}">
-                            <td><strong>${medaille}</strong></td>
-                            <td>
-                                <span class="ui purple mini label">[${c.tag}]</span>
-                                <strong style="${estMonAlliance ? 'color:#fbbf24;' : ''}">${c.nom}</strong>
-                                ${estMonAlliance ? '<span class="ui green mini label" style="margin-left:4px;">Mon Alliance</span>' : ''}
-                                ${c.description ? `<br><small style="color:#a8a29e;">${c.description}</small>` : ''}
-                            </td>
-                            <td><span class="ui yellow mini label">⭐ Niv. ${c.niveau_alliance || 1} / 5</span></td>
-                            <td>${c.leader_name || '---'}</td>
-                            <td><strong>${c.nb_membres}</strong> / ${c.max_membres || dataCon.maxMembres || 10}</td>
-                            <td class="money-text">${Math.round(parseFloat(c.tresorerie) || 0).toLocaleString()} €</td>
-                            <td><strong style="color:#fbbf24;">${parseInt(c.prestige_alliance, 10) || 0} pts</strong></td>
-                        </tr>
-                    `;
-                }).join('');
-        }
+    if (resCon.ok) {
+        const dataCon = await resCon.json();
+        window._rankCache.alliances = Array.isArray(dataCon.allConsortiums) ? dataCon.allConsortiums : [];
+        window._rankCache.myCid = dataCon.myConsortium ? Number(dataCon.myConsortium.consortium_id) : 0;
+        window._rankCache.maxMembres = dataCon.maxMembres || 10;
     }
+
+    rendreTableauxClassement();
 }
 
 async function deconnexion() {
