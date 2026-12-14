@@ -40,6 +40,9 @@ async function resoudreCarnetOrdres4h(clientDb, cfg) {
         parClient[cid].push(o);
     }
 
+    const penaliteParPct = parseFloat(cfg.penalitePrixParPctExces) || 8.0;
+    const partMinGarantie = Math.max(0.05, Math.min(0.5, parseFloat(cfg.partMinVentePrixEleve) || 0.10));
+
     for (const cid of Object.keys(parClient)) {
         const offres = parClient[cid];
         const demandeClient = parseFloat(offres.at(0).demande_grammes) || 0;
@@ -50,47 +53,92 @@ async function resoudreCarnetOrdres4h(clientDb, cfg) {
             const qte = parseFloat(o.quantite_grammes) || 0;
             const marge = parseFloat(o.marge_demandee) || 0;
             const myMkt = parseFloat(o.marketing_points) || 10;
-            const avantageMkt = Math.max(-0.03, Math.min(0.05, ((myMkt - moyMkt) / Math.max(10, moyMkt)) * 0.03));
-            const toleranceReelle = margeClientBase + avantageMkt;
 
-            if (demandeClient <= 0 || marge > toleranceReelle) {
-                // Offre trop chère : refusée à la clôture, -1 pt marketing et or restitué
-                const newMkt = Math.max(1, +(myMkt - 1).toFixed(1));
-                await clientDb.query('UPDATE mines SET stock_or = stock_or + $1, marketing_points = $2 WHERE user_id = $3', [qte, newMkt, o.user_id]);
-                await clientDb.query(`UPDATE market_sell_orders SET statut = 'REFUSE', quantite_vendue = 0, montant_net = 0, resolved_at = NOW() WHERE id = $1`, [o.id]);
+            if (demandeClient <= 0 || qte <= 0) {
+                const motifExp = 'Client expiré ou demande épuisée avant clôture (100% restitué).';
+                await clientDb.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [qte, o.user_id]);
                 await clientDb.query(
-                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
-                    [o.user_id, o.username, `❌ Offre refusée par ${o.client_nom} à la clôture 4h (marge ${marge >= 0 ? '+' : ''}${Math.round(marge * 100)}% trop élevée) — ${qte}g restitués.`]
+                    `UPDATE market_sell_orders SET statut = 'REFUSE', quantite_vendue = 0, montant_net = 0, motif_resolution = $1, resolved_at = NOW() WHERE id = $2`,
+                    [motifExp, o.id]
                 );
-            } else {
-                // Score combinant quantité, compétitivité du prix et marketing
-                const score = qte * (1 + myMkt / 50) * Math.max(0.2, 1.2 - marge);
-                valides.push({ ...o, qte, marge, score });
+                continue;
             }
+
+            // Bonus de notoriété : chaque tranche au-dessus de la moyenne élargit la tolérance et amortit les prix élevés
+            const ratioMkt = myMkt / Math.max(10, moyMkt);
+            const avantageMkt = Math.max(-0.02, Math.min(0.06, (ratioMkt - 1) * 0.03));
+            const toleranceReelle = margeClientBase + avantageMkt;
+            const excesPrix = Math.max(0, marge - toleranceReelle);
+
+            let facteurAcceptationPrix = 1.0;
+            if (excesPrix > 0) {
+                const ptsExces = excesPrix * 100;
+                const amortissementNotoriete = Math.max(0.55, Math.min(1.15, 1 / Math.sqrt(Math.max(0.5, ratioMkt))));
+                const reduction = (ptsExces * (penaliteParPct / 100)) * amortissementNotoriete;
+                facteurAcceptationPrix = Math.max(partMinGarantie, +(1 - reduction).toFixed(3));
+            }
+
+            const qteMaxAccepteePrix = Math.max(0.5, +(qte * facteurAcceptationPrix).toFixed(1));
+            const poidsNotoriete = 1 + (myMkt / 35);
+            const poidsPrix = excesPrix > 0 ? Math.max(0.25, facteurAcceptationPrix) : (1.15 - marge * 0.5);
+            const score = qteMaxAccepteePrix * poidsNotoriete * Math.max(0.1, poidsPrix);
+
+            valides.push({
+                ...o,
+                qte,
+                marge,
+                myMkt,
+                margeClientBase,
+                toleranceReelle,
+                excesPrix,
+                facteurAcceptationPrix,
+                qteMaxAccepteePrix,
+                score
+            });
         }
 
         if (valides.length === 0) continue;
 
-        const totalPropose = valides.reduce((acc, v) => acc + v.qte, 0);
+        const totalAcceptePrix = valides.reduce((acc, v) => acc + v.qteMaxAccepteePrix, 0);
         const totalScore = valides.reduce((acc, v) => acc + v.score, 0) || 1;
         let resteClient = demandeClient;
 
         for (let i = 0; i < valides.length; i++) {
             const v = valides.at(i);
-            let qteVendue = v.qte;
+            let qteVendue = v.qteMaxAccepteePrix;
+            let partageConcurrence = false;
 
-            if (totalPropose > demandeClient) {
-                // Répartition au prorata du score (prix + marketing)
+            if (totalAcceptePrix > demandeClient) {
+                partageConcurrence = true;
                 qteVendue = i === valides.length - 1
-                    ? Math.min(v.qte, +resteClient.toFixed(1))
-                    : Math.min(v.qte, +((v.score / totalScore) * demandeClient).toFixed(1));
+                    ? Math.min(v.qteMaxAccepteePrix, +resteClient.toFixed(1))
+                    : Math.min(v.qteMaxAccepteePrix, +((v.score / totalScore) * demandeClient).toFixed(1));
             }
-            qteVendue = Math.max(0, qteVendue);
+
+            qteVendue = Math.max(0, Math.min(v.qte, +qteVendue.toFixed(1)));
             resteClient = Math.max(0, +(resteClient - qteVendue).toFixed(1));
             const qteNonVendue = Math.max(0, +(v.qte - qteVendue).toFixed(1));
 
             if (qteNonVendue > 0) {
                 await clientDb.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [qteNonVendue, v.user_id]);
+            }
+
+            const pctVendu = v.qte > 0 ? Math.round((qteVendue / v.qte) * 100) : 0;
+            const margeStr = `${v.marge >= 0 ? '+' : ''}${Math.round(v.marge * 100)}%`;
+            const maxClientStr = `${v.margeClientBase >= 0 ? '+' : ''}${Math.round(v.margeClientBase * 100)}%`;
+            const mktStr = `${Math.round(v.myMkt)} pts (moy. ${Math.round(moyMkt)})`;
+
+            let motifResolution = '';
+            if (qteVendue <= 0) {
+                motifResolution = `Demande client épuisée face à des concurrents ayant plus de notoriété (${mktStr}). ${v.qte}g restitués.`;
+            } else if (qteNonVendue <= 0) {
+                motifResolution = `100% accepté : prix compétitif (${margeStr} vs budget ${maxClientStr}) & notoriété ${mktStr}.`;
+            } else if (v.excesPrix > 0 && partageConcurrence) {
+                motifResolution = `Vendu à ${pctVendu}% : prix supérieur au budget client (${margeStr} vs ${maxClientStr}) + concurrence partagée selon votre notoriété (${mktStr}). ${qteNonVendue}g restitués.`;
+            } else if (v.excesPrix > 0) {
+                motifResolution = `Vendu à ${pctVendu}% : tarif plus élevé que le budget client (${margeStr} vs ${maxClientStr}), volume maintenu à ${Math.round(v.facteurAcceptationPrix * 100)}% grâce à votre notoriété (${mktStr}). ${qteNonVendue}g restitués.`;
+            } else {
+                motifResolution = `Vendu à ${pctVendu}% : forte demande sur ce client, partagé au prorata de votre notoriété (${mktStr}) et de votre tarif (${margeStr}). ${qteNonVendue}g restitués.`;
             }
 
             let net = 0;
@@ -102,17 +150,22 @@ async function resoudreCarnetOrdres4h(clientDb, cfg) {
                 net = +(brut - taxe).toFixed(2);
 
                 await clientDb.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [net, v.user_id]);
-                const detailLog = `💰 Vente de ${qteVendue}g à ${v.client_nom} (${prixU} €/g, ${v.marge >= 0 ? '+' : ''}${Math.round(v.marge * 100)}%) -> +${Math.round(net).toLocaleString()} € net${qteNonVendue > 0 ? ` (${qteNonVendue}g restitués au prorata)` : ''}`;
+                const detailLog = `💰 Vente de ${qteVendue}/${v.qte}g à ${v.client_nom} (${prixU} €/g, ${margeStr}) -> +${Math.round(net).toLocaleString()} € net • ${motifResolution}`;
                 await clientDb.query(
                     `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
                     [v.user_id, v.username, detailLog]
+                );
+            } else {
+                await clientDb.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                    [v.user_id, v.username, `↩️ Offre non servie pour ${v.client_nom} : ${motifResolution}`]
                 );
             }
 
             const statutFinal = qteVendue <= 0 ? 'REFUSE' : (qteNonVendue > 0 ? 'PARTIEL' : 'VENDU');
             await clientDb.query(
-                `UPDATE market_sell_orders SET statut = $1, quantite_vendue = $2, montant_net = $3, resolved_at = NOW() WHERE id = $4`,
-                [statutFinal, qteVendue, net, v.id]
+                `UPDATE market_sell_orders SET statut = $1, quantite_vendue = $2, montant_net = $3, motif_resolution = $4, resolved_at = NOW() WHERE id = $5`,
+                [statutFinal, qteVendue, net, motifResolution, v.id]
             );
         }
     }
