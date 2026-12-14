@@ -975,20 +975,60 @@ router.get('/ranking', requireAuth, async (req, res) => {
         const coursActuel = mktRes.rows.length > 0 ? parseFloat(mktRes.rows.at(0).cours_or) : 60;
 
         const resRank = await pool.query(`
-            SELECT u.username, m.jour, m.argent, m.stock_or,
+            SELECT u.id, u.username, m.jour, m.argent, m.stock_or,
+                   ROUND((m.argent + m.stock_or * $1)::numeric, 2) AS patrimoine,
                    (SELECT COUNT(*) FROM player_fleet f WHERE f.owner_id = u.id) AS foreuses,
                    m.marketing_points,
                    COALESCE(m.niveau, 1) AS niveau,
                    COALESCE(m.prestige_points, 0) AS prestige_points,
-                   (m.vip_until IS NOT NULL AND m.vip_until > NOW()) AS vip_actif
+                   (m.vip_until IS NOT NULL AND m.vip_until > NOW()) AS vip_actif,
+                   (u.last_active_at IS NOT NULL AND u.last_active_at > NOW() - INTERVAL '3 minutes') AS is_online,
+                   c.tag AS consortium_tag,
+                   COALESCE(m.mineurs, 0) + COALESCE(m.conducteurs, 0) + COALESCE(m.mecaniciens, 0) + COALESCE(m.chefs_equipe, 0) + COALESCE(jsonb_array_length(m.cadres), 0) AS total_effectifs,
+                   m.parcelles,
+                   m.parcelle_active,
+                   m.research_levels
             FROM mines m
             JOIN users u ON u.id = m.user_id
+            LEFT JOIN consortium_members cm ON cm.user_id = u.id
+            LEFT JOIN consortiums c ON c.id = cm.consortium_id
             WHERE u.is_banned = FALSE
             ORDER BY COALESCE(m.niveau, 1) DESC, COALESCE(m.prestige_points, 0) DESC, (m.argent + m.stock_or * $1) DESC
-            LIMIT 15
+            LIMIT 50
         `, [coursActuel]);
-        res.json(resRank.rows);
+
+        const rows = resRank.rows.map(r => {
+            const parcs = Array.isArray(r.parcelles) ? r.parcelles : [];
+            const fossesOuvertes = parcs.filter((p, idx) =>
+                !p.enCoursRehab && (p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || idx === r.parcelle_active)) && (parseFloat(p.reserveReelle) || 0) > 0
+            ).length;
+            const profMax = parcs.reduce((mx, p) => p.estSondee ? Math.max(mx, parseInt(p.profondeurMetres, 10) || 0) : mx, 0);
+            const rdObj = (r.research_levels && typeof r.research_levels === 'object') ? r.research_levels : {};
+            const totalRd = Object.values(rdObj).reduce((acc, v) => acc + (parseInt(v, 10) || 0), 0);
+
+            return {
+                username: r.username,
+                jour: parseInt(r.jour, 10) || 1,
+                argent: parseFloat(r.argent) || 0,
+                stock_or: parseFloat(r.stock_or) || 0,
+                patrimoine: parseFloat(r.patrimoine) || 0,
+                foreuses: parseInt(r.foreuses, 10) || 0,
+                marketing_points: parseFloat(r.marketing_points) || 10,
+                niveau: parseInt(r.niveau, 10) || 1,
+                prestige_points: parseInt(r.prestige_points, 10) || 0,
+                vip_actif: Boolean(r.vip_actif),
+                is_online: Boolean(r.is_online),
+                consortium_tag: r.consortium_tag || null,
+                total_effectifs: parseInt(r.total_effectifs, 10) || 0,
+                fosses_ouvertes: fossesOuvertes,
+                profondeur_max: profMax,
+                total_rd: totalRd
+            };
+        });
+
+        res.json(rows);
     } catch (err) {
+        console.error('Erreur GET /ranking :', err);
         res.status(500).json({ error: 'Erreur classement' });
     }
 });
