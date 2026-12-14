@@ -76,7 +76,12 @@ async function chargerModuleChat() {
                 <div style="color:#a8a29e; text-align:center;">Chargement des transmissions...</div>
             </div>
 
+            <div id="chat-emoji-picker" style="display:none; flex-wrap:wrap; gap:6px; background:#1c1917; border:1px solid #57534e; border-radius:8px; padding:8px 10px; margin-bottom:8px;">
+                ${['😀', '😂', '😉', '😎', '🥳', '🤔', '😅', '😮', '😢', '😡', '👍', '👎', '👏', '🙏', '🤝', '💪', '🎉', '🔥', '⛏️', '🪙', '💰', '💎', '🚜', '🚛', '🛢️', '⚙️', '📈', '📉', '👑', '🏆', '⚠️', '✅'].map(em => `<button type="button" onclick="insererSmileyChat('${em}')" style="cursor:pointer; background:#141210; border:1px solid #292524; border-radius:6px; padding:4px 7px; font-size:1.25em; line-height:1;">${em}</button>`).join('')}
+            </div>
+
             <form onsubmit="envoyerMessageChat(event)" style="display:flex; gap:8px;">
+                <button type="button" onclick="basculerPaletteSmileysChat()" title="Insérer un smiley" style="cursor:pointer; background:#1c1917; border:1px solid #57534e; color:#fbbf24; border-radius:6px; padding:0 12px; font-size:1.25em;">😀</button>
                 <input type="text" id="chat-input-msg" maxlength="600" placeholder="Écrire un message sur la radio..." style="flex:1; padding:10px 12px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:6px;">
                 <button type="submit" class="ui yellow button" style="margin:0;">📤 Envoyer</button>
             </form>
@@ -182,6 +187,23 @@ async function rafraichirMessagesChat(forcerBas = false) {
     if (forcerBas || etaitEnBas) {
         box.scrollTop = box.scrollHeight;
     }
+}
+
+function basculerPaletteSmileysChat() {
+    const picker = document.getElementById('chat-emoji-picker');
+    if (!picker) return;
+    picker.style.display = picker.style.display === 'none' ? 'flex' : 'none';
+}
+
+function insererSmileyChat(smiley) {
+    const input = document.getElementById('chat-input-msg');
+    if (!input) return;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    input.value = input.value.slice(0, start) + smiley + input.value.slice(end);
+    input.focus();
+    const pos = start + smiley.length;
+    input.setSelectionRange(pos, pos);
 }
 
 async function envoyerMessageChat(ev) {
