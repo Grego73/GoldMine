@@ -35,18 +35,15 @@ async function chargerModuleChat() {
     const joueurActifObj = (chatContextCache.players || []).find(p => Number(p.id) === Number(chatDestinataireId));
     const pseudoActifInit = joueurActifObj ? joueurActifObj.username : (window._chatTargetUsername || '');
 
-    const optionsJoueurs = `<option value="0">-- Choisir dans la liste --</option>` +
-        (chatContextCache.players || []).map(p => {
-            const unreadRow = (chatContextCache.unreadBySender || []).find(u => Number(u.sender_id) === Number(p.id));
-            const badgeMp = unreadRow ? ` (🔴 ${unreadRow.nb} non lu)` : '';
-            const onlineDot = p.is_online ? '🟢 ' : '';
-            const tag = p.consortium_tag ? `[${p.consortium_tag}] ` : '';
-            return `<option value="${p.id}" ${Number(p.id) === Number(chatDestinataireId) ? 'selected' : ''}>${onlineDot}${tag}${echapperHtmlChat(p.username)}${badgeMp}</option>`;
-        }).join('');
-
-    const datalistOptions = (chatContextCache.players || [])
-        .map(p => `<option value="${echapperHtmlChat(p.username)}">`)
-        .join('');
+    const raccourcisMpHtml = (chatContextCache.unreadBySender || []).length > 0
+        ? `<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; width:100%; margin-top:4px;">
+            <span style="font-size:0.82em; color:#f87171; font-weight:700;">🔴 Non lus :</span>
+            ${(chatContextCache.unreadBySender || []).map(u => {
+                const pseudoEsc = echapperHtmlChat(u.sender_name).replace(/'/g, "\\'");
+                return `<button type="button" class="ui mini red button" style="margin:0; padding:4px 8px;" onclick="choisirSuggestionPseudoChat(${u.sender_id}, '${pseudoEsc}')">✉️ ${echapperHtmlChat(u.sender_name)} (${u.nb})</button>`;
+            }).join('')}
+           </div>`
+        : '';
 
     container.innerHTML = `
         <div class="ui segment mine-card">
@@ -63,13 +60,12 @@ async function chargerModuleChat() {
 
             <div id="chat-prive-bar" style="display:${chatCanalActif === 'PRIVE' ? 'flex' : 'none'}; align-items:center; gap:8px; flex-wrap:wrap; background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:10px; margin-bottom:12px;">
                 <span style="color:#fbbf24; font-weight:700;">👤 Destinataire :</span>
-                <select id="chat-target-select" onchange="selectionnerDestinataireChat(this.value)" style="padding:6px 10px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px; min-width:190px;">
-                    ${optionsJoueurs}
-                </select>
-                <span style="color:#a8a29e; font-size:0.88em;">ou écrire le pseudo :</span>
-                <input type="text" id="chat-target-username" list="chat-players-datalist" value="${echapperHtmlChat(pseudoActifInit)}" oninput="saisirPseudoDestinataireChat(this.value)" placeholder="Ex: Grego..." style="padding:6px 10px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:4px; min-width:165px;">
-                <datalist id="chat-players-datalist">${datalistOptions}</datalist>
-                ${pseudoActifInit ? `<button type="button" class="ui mini blue button" style="margin:0;" onclick="ouvrirProfilJoueur('${echapperHtmlChat(pseudoActifInit).replace(/'/g, "\\'")}')">🪪 Voir profil</button>` : ''}
+                <div style="position:relative; flex:1; min-width:220px; max-width:340px;">
+                    <input type="text" id="chat-target-username" autocomplete="off" value="${echapperHtmlChat(pseudoActifInit)}" oninput="saisirPseudoDestinataireChat(this.value)" onfocus="afficherSuggestionsPseudosChat(this.value)" placeholder="🔍 Taper une lettre du pseudo..." style="width:100%; padding:7px 10px; background:#141210; color:#fbbf24; font-weight:700; border:1px solid #57534e; border-radius:4px;">
+                    <div id="chat-pseudo-suggestions" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:500; background:#141210; border:1px solid #d97706; border-radius:6px; margin-top:4px; max-height:220px; overflow-y:auto; box-shadow:0 10px 25px rgba(0,0,0,0.95);"></div>
+                </div>
+                <span id="chat-target-profile-btn">${pseudoActifInit ? `<button type="button" class="ui mini blue button" style="margin:0;" onclick="ouvrirProfilJoueur('${echapperHtmlChat(pseudoActifInit).replace(/'/g, "\\'")}')">🪪 Voir profil</button>` : ''}</span>
+                ${raccourcisMpHtml}
             </div>
 
             <div id="chat-messages-box" style="height:420px; overflow-y:auto; background:#141210; border:1px solid #44403c; border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
@@ -107,30 +103,79 @@ async function changerCanalChat(nouveauCanal) {
     await chargerModuleChat();
 }
 
-async function selectionnerDestinataireChat(val) {
-    chatDestinataireId = parseInt(val, 10) || 0;
-    const pObj = (chatContextCache.players || []).find(p => Number(p.id) === chatDestinataireId);
-    window._chatTargetUsername = pObj ? pObj.username : '';
+function afficherSuggestionsPseudosChat(val) {
+    const box = document.getElementById('chat-pseudo-suggestions');
+    if (!box) return;
+    const filtre = (val || '').trim().toLowerCase();
+    if (!filtre) {
+        box.style.display = 'none';
+        return;
+    }
+
+    const liste = (chatContextCache.players || []).filter(p => (p.username || '').toLowerCase().includes(filtre));
+    if (liste.length === 0) {
+        box.innerHTML = `<div style="padding:8px 10px; color:#a8a29e; font-size:0.88em;">Aucun PDG trouvé pour « ${echapperHtmlChat(val)} »</div>`;
+        box.style.display = 'block';
+        return;
+    }
+
+    box.innerHTML = liste.slice(0, 25).map(p => {
+        const dot = p.is_online ? '🟢' : '⚪';
+        const tag = p.consortium_tag ? `<span style="color:#38bdf8; font-weight:800;">[${echapperHtmlChat(p.consortium_tag)}]</span> ` : '';
+        const vip = p.is_vip ? ' 👑' : '';
+        const pseudoEsc = echapperHtmlChat(p.username).replace(/'/g, "\\'");
+        return `
+            <div onmousedown="choisirSuggestionPseudoChat(${p.id}, '${pseudoEsc}')" style="cursor:pointer; padding:8px 10px; border-bottom:1px solid #292524; color:#f5f5f4; display:flex; justify-content:space-between; align-items:center;" onmouseover="this.style.background='#292524'" onmouseout="this.style.background='transparent'">
+                <span>${dot} ${tag}<strong>${echapperHtmlChat(p.username)}</strong>${vip}</span>
+                <small style="color:#fbbf24;">Sélectionner</small>
+            </div>
+        `;
+    }).join('');
+    box.style.display = 'block';
+}
+
+async function choisirSuggestionPseudoChat(userId, username) {
+    chatDestinataireId = Number(userId) || 0;
+    window._chatTargetUsername = username;
     const inp = document.getElementById('chat-target-username');
-    if (inp) inp.value = window._chatTargetUsername;
+    if (inp) inp.value = username;
+    const box = document.getElementById('chat-pseudo-suggestions');
+    if (box) box.style.display = 'none';
+    const btnProf = document.getElementById('chat-target-profile-btn');
+    if (btnProf) {
+        const pseudoEsc = echapperHtmlChat(username).replace(/'/g, "\\'");
+        btnProf.innerHTML = `<button type="button" class="ui mini blue button" style="margin:0;" onclick="ouvrirProfilJoueur('${pseudoEsc}')">🪪 Voir profil</button>`;
+    }
     await rafraichirMessagesChat(true);
 }
 
 async function saisirPseudoDestinataireChat(val) {
     const pseudo = (val || '').trim();
     window._chatTargetUsername = pseudo;
-    const match = (chatContextCache.players || []).find(p => p.username.toLowerCase() === pseudo.toLowerCase());
+    afficherSuggestionsPseudosChat(val);
+
+    const match = (chatContextCache.players || []).find(p => (p.username || '').toLowerCase() === pseudo.toLowerCase());
+    const btnProf = document.getElementById('chat-target-profile-btn');
     if (match) {
         chatDestinataireId = Number(match.id);
-        const sel = document.getElementById('chat-target-select');
-        if (sel) sel.value = String(chatDestinataireId);
+        if (btnProf) {
+            const pseudoEsc = echapperHtmlChat(match.username).replace(/'/g, "\\'");
+            btnProf.innerHTML = `<button type="button" class="ui mini blue button" style="margin:0;" onclick="ouvrirProfilJoueur('${pseudoEsc}')">🪪 Voir profil</button>`;
+        }
         await rafraichirMessagesChat(true);
     } else {
         chatDestinataireId = 0;
-        const sel = document.getElementById('chat-target-select');
-        if (sel) sel.value = '0';
+        if (btnProf) btnProf.innerHTML = '';
     }
 }
+
+document.addEventListener('click', (ev) => {
+    const box = document.getElementById('chat-pseudo-suggestions');
+    const inp = document.getElementById('chat-target-username');
+    if (box && ev.target !== inp && !box.contains(ev.target)) {
+        box.style.display = 'none';
+    }
+});
 
 async function rafraichirMessagesChat(forcerBas = false) {
     const box = document.getElementById('chat-messages-box');
