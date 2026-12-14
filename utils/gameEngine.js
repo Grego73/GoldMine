@@ -400,8 +400,11 @@ async function executerSynchronisationHorloge() {
 
 
             const resMines = await client.query(`
-                SELECT m.*, u.username FROM mines m
+                SELECT m.*, u.username, COALESCE(c.niveau_alliance, 0) AS niveau_alliance
+                FROM mines m
                 JOIN users u ON u.id = m.user_id
+                LEFT JOIN consortium_members cm ON cm.user_id = m.user_id
+                LEFT JOIN consortiums c ON c.id = cm.consortium_id
                 WHERE u.is_banned = FALSE
                 FOR UPDATE OF m
             `);
@@ -600,6 +603,10 @@ async function executerSynchronisationHorloge() {
                 let rocheLaveeIndustrielle = 0;
 
 
+                const nivAlliance = Math.max(0, Math.min(5, parseInt(mine.niveau_alliance, 10) || 0));
+                const bonusAllianceOr = nivAlliance * (parseFloat(cfg.bonusAllianceOrParNiveauPct) || 0.02);
+                const multAllianceCarb = Math.max(0.5, 1 - (nivAlliance * (parseFloat(cfg.bonusAllianceCarburantParNiveauPct) || 0.02)));
+
                 const nivJoueur = Math.max(1, parseInt(mine.niveau) || 1);
                 const multNiv = 1;
                 const multResNiv = 1 + (nivJoueur - 1) * 0.6;
@@ -607,6 +614,7 @@ async function executerSynchronisationHorloge() {
                 const bonusPrestigeOr = prestigePts * (parseFloat(cfg.bonusOrParPointPrestigePct) || 0.002);
 
                 let multOr = (1.0 + bonusPrestigeOr) * bonusRd.multOr;
+                if (bonusAllianceOr > 0) multOr += bonusAllianceOr;
                 if (hasMetallurgiste) multOr += 0.10;
                 if (trombinoscopeComplet) multOr += (cfg.bonusTrombinoscopeCompletPct || 0.15);
                 if (estVipActif) multOr += (parseFloat(cfg.vipBonusOrPct) || 0.10);
@@ -709,7 +717,7 @@ async function executerSynchronisationHorloge() {
                     + (chefsEquipe * cfg.salaireChefJour)
                     + (cadres.length * cfg.salaireCadreJour)) / 24) * heuresEcoulees;
 
-                const coutCarburantIndexe = coutCarburantHoraire * ratioPrixCarburant * bonusRd.multCarburant * multConsoVip;
+                const coutCarburantIndexe = coutCarburantHoraire * ratioPrixCarburant * bonusRd.multCarburant * multConsoVip * multAllianceCarb;
                 const { coutEuros: coutEauBase } = calculerCoutEauLavage(rocheLaveeIndustrielle, coursEau, cfg);
                 const coutEauHoraire = coutEauBase * bonusRd.multEau * multConsoVip;
                 const fraisHeure = +((salairesHoraires + coutCarburantIndexe + coutEauHoraire + coutLoyersHoraire) * multNiv).toFixed(2);

@@ -389,8 +389,10 @@ async function initDB() {
                 leader_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
                 tresorerie NUMERIC DEFAULT 0,
                 prestige_alliance INTEGER DEFAULT 0,
+                niveau_alliance INTEGER DEFAULT 1,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+            ALTER TABLE consortiums ADD COLUMN IF NOT EXISTS niveau_alliance INTEGER DEFAULT 1;
 
             CREATE TABLE IF NOT EXISTS consortium_members (
                 user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -415,10 +417,23 @@ async function initDB() {
                 completed_at TIMESTAMP DEFAULT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS consortium_project_contributions (
+                project_id INTEGER REFERENCES consortium_projects(id) ON DELETE CASCADE,
+                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                montant_euros NUMERIC DEFAULT 0,
+                PRIMARY KEY (project_id, user_id)
+            );
+
             INSERT INTO game_settings (key, value, label) VALUES
                 ('coutCreationConsortium', 50000, 'Coût de création d’un Consortium / Alliance (€)'),
-                ('maxMembresConsortium', 10, 'Nombre maximum de PDG dans un Consortium'),
-                ('bonusRoiMegaprojetPct', 0.35, 'Rendement net d’un mégaprojet de Consortium (0.35 = +35%)')
+                ('maxMembresConsortium', 10, 'Capacité de base de PDG dans un Consortium (Niv. 1)'),
+                ('bonusMembresParNiveauAlliance', 2, 'Places de membres supplémentaires par niveau d’Alliance'),
+                ('bonusRoiMegaprojetPct', 0.35, 'Rendement net d’un mégaprojet de Consortium (0.35 = +35%)'),
+                ('partTresorerieMegaprojetPct', 0.15, 'Part de l’objectif versée au coffre de l’Alliance à la fin d’un mégaprojet (0.15 = 15%)'),
+                ('coutBaseNiveauAlliance', 250000, 'Coût de base en trésorerie d’Alliance pour passer au Niveau 2 (€)'),
+                ('multCoutNiveauAlliance', 2.5, 'Multiplicateur de coût par niveau d’Alliance (Niv. 1 à 5)'),
+                ('bonusAllianceOrParNiveauPct', 0.02, 'Bonus passif rendement d’or par niveau d’Alliance (0.02 = +2%/niv)'),
+                ('bonusAllianceCarburantParNiveauPct', 0.02, 'Réduction passive carburant par niveau d’Alliance (0.02 = -2%/niv)')
             ON CONFLICT (key) DO NOTHING;
         `);
 
