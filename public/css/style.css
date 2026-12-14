@@ -419,3 +419,125 @@ a:hover {
     min-width: 82px;
     text-align: center;
 }
+
+/* =========================================================
+   OPTIMISATION RESPONSIVE TÉLÉPHONE / MOBILE (<= 768px)
+   ========================================================= */
+@media (max-width: 768px) {
+    body {
+        padding-bottom: 64px;
+        font-size: 14px;
+    }
+
+    .ui.container {
+        padding: 0 10px !important;
+        margin-top: 12px !important;
+    }
+
+    .ui.segment.mine-card {
+        padding: 14px 12px !important;
+        margin-bottom: 14px !important;
+        border-radius: 8px;
+    }
+
+    .ui.dividing.header.mine-header {
+        font-size: 1.15em !important;
+        margin-bottom: 12px !important;
+        padding-bottom: 8px !important;
+    }
+
+    /* Barre supérieure compacte sans retour à la ligne cassé */
+    .ui.menu.mine-nav,
+    .mine-nav {
+        flex-wrap: wrap !important;
+        padding: 8px 10px !important;
+        gap: 6px !important;
+    }
+    .ui.menu.mine-nav .header.item,
+    .mine-nav .header.item {
+        font-size: 1.02em !important;
+        padding: 2px 4px !important;
+    }
+    .ui.menu.mine-nav .right.menu,
+    .mine-nav .right.menu {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: nowrap !important;
+        gap: 6px !important;
+        margin-left: 0 !important;
+    }
+    .mine-nav .right.menu .ui.button,
+    .mine-nav .right.menu .ui.label,
+    .mine-nav .right.menu > div {
+        white-space: nowrap !important;
+        font-size: 0.78em !important;
+        padding: 5px 8px !important;
+    }
+
+    /* Grille des cartes KPI compacte 2 colonnes sur téléphone */
+    .kpi-grid-mobile {
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 8px !important;
+        margin-bottom: 12px !important;
+    }
+    .kpi-grid-mobile > div {
+        padding: 9px 10px !important;
+    }
+    .kpi-grid-mobile > div.kpi-span-2 {
+        grid-column: span 2 !important;
+    }
+
+    /* Boutons & champs tactiles adaptés au pouce */
+    .ui.button {
+        padding: 9px 12px;
+        font-size: 0.9em;
+    }
+    .ui.mini.button {
+        padding: 6px 9px;
+        font-size: 0.8em;
+    }
+    .ui.two.buttons {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    /* Menus déroulants d'onglets en grille propre 2 colonnes */
+    .mine-tabs,
+    .mine-nav-groups {
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 6px !important;
+        padding: 8px !important;
+    }
+    .mine-tabs .nav-group,
+    .mine-nav-groups .nav-group {
+        width: 100% !important;
+    }
+    .mine-tabs .nav-group > button,
+    .mine-nav-groups .nav-group > button {
+        width: 100% !important;
+        justify-content: center !important;
+        padding: 8px 6px !important;
+        font-size: 0.86em !important;
+    }
+
+    /* Tableaux lisibles sans écraser les colonnes */
+    .ui.table {
+        font-size: 0.84em;
+    }
+    .ui.table th,
+    .ui.table td {
+        padding: 7px 5px;
+    }
+
+    /* Modales plein écran confortable sur téléphone */
+    .modal-overlay {
+        padding: 10px;
+    }
+    .modal-box {
+        padding: 16px;
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+}

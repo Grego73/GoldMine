@@ -18,32 +18,42 @@
         .gm-drop-card .item { display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:6px; color:#d6d3d1; font-size:0.9em; font-weight:600; cursor:pointer; text-decoration:none; white-space:nowrap; }
         .gm-drop-card .item:hover { background:#292524; color:#fbbf24; }
         .gm-drop-card .item.active { background:rgba(251,191,36,0.16); color:#fbbf24; font-weight:800; }
+        @media (max-width: 768px) {
+            .gm-top-actions { width:100%; justify-content:space-between; flex-wrap:wrap; }
+            .gm-top-actions > * { white-space:nowrap !important; }
+            .gm-main-nav { display:grid !important; grid-template-columns:repeat(2, 1fr) !important; width:100%; gap:5px !important; }
+            .gm-main-nav .gm-drop, .gm-main-nav > button, .gm-main-nav > a { width:100%; justify-content:center; }
+            .gm-main-nav .gm-drop > button { width:100%; padding:8px 8px !important; font-size:0.84em !important; }
+            .gm-main-nav > button, .gm-main-nav > a { padding:8px 8px !important; font-size:0.84em !important; }
+            .gm-drop:nth-child(even) .gm-drop-menu { left:auto; right:0; }
+            .gm-subtabs-grid { grid-template-columns:repeat(2, 1fr) !important; }
+        }
     </style>
 
     <!-- Ligne 1 : Marque + Statut à gauche | Boutique VIP + Chrono + Menu Système à droite -->
     <div style="background:#0c0a09; border-bottom:1px solid #292524; padding:5px 0;">
-        <div class="ui container" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <div class="ui container" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
             <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-weight:900; color:#fbbf24; font-size:1.08em; letter-spacing:0.5px;">⛏️ GOLD MINE</span>
-                <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#a8a29e; padding:2px 9px; border-radius:999px; font-size:0.74em; font-weight:700;" title="Ouvrir l'Espace VIP">
+                <span style="font-weight:900; color:#fbbf24; font-size:1.05em; letter-spacing:0.5px; white-space:nowrap;">⛏️ GOLD MINE</span>
+                <span id="nav-vip-status-badge" onclick="allerVersMissionTutoriel('vip')" style="cursor:pointer; background:#1c1917; border:1px solid #44403c; color:#a8a29e; padding:2px 9px; border-radius:999px; font-size:0.74em; font-weight:700; white-space:nowrap;" title="Ouvrir l'Espace VIP">
                     Statut Standard
                 </span>
             </div>
 
-            <div style="display:flex; align-items:center; gap:6px;">
-                <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800; padding:5px 10px;" onclick="changerOnglet('vip', this); chargerModuleVip();">
+            <div class="gm-top-actions" style="display:flex; align-items:center; gap:6px;">
+                <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800; padding:5px 10px; white-space:nowrap;" onclick="changerOnglet('vip', this); chargerModuleVip();">
                     👑 VIP (<span id="nav-vip-tokens">0</span> 🪙)
                 </button>
-                <span id="countdown-cloture" style="background:#1c1917; border:1px solid #292524; color:#d6d3d1; padding:4px 8px; border-radius:6px; font-size:0.78em; font-weight:600;">⏳ --h--</span>
-                <a href="/admin/index.html" id="btn-admin-link" style="display:none; align-items:center; gap:5px; background:#1c1917; border:1px solid #7c2d12; color:#fb923c; border-radius:6px; padding:4px 10px; font-weight:700; font-size:0.84em; text-decoration:none;">🛡️ Administration</a>
-                <button type="button" onclick="deconnexion()" style="cursor:pointer; display:inline-flex; align-items:center; gap:5px; background:#1c1917; border:1px solid #7f1d1d; color:#f87171; border-radius:6px; padding:4px 10px; font-weight:700; font-size:0.84em;">🚪 Déconnexion</button>
+                <span id="countdown-cloture" style="background:#1c1917; border:1px solid #292524; color:#d6d3d1; padding:4px 8px; border-radius:6px; font-size:0.78em; font-weight:600; white-space:nowrap;">⏳ --h--</span>
+                <a href="/admin/index.html" id="btn-admin-link" style="display:none; align-items:center; gap:5px; background:#1c1917; border:1px solid #7c2d12; color:#fb923c; border-radius:6px; padding:4px 10px; font-weight:700; font-size:0.84em; text-decoration:none; white-space:nowrap;">🛡️ Admin</a>
+                <button type="button" onclick="deconnexion()" style="cursor:pointer; display:inline-flex; align-items:center; gap:5px; background:#1c1917; border:1px solid #7f1d1d; color:#f87171; border-radius:6px; padding:4px 10px; font-weight:700; font-size:0.84em; white-space:nowrap;">🚪 Quitter</button>
             </div>
         </div>
     </div>
 
     <!-- Ligne 2 : Les 4 pôles centrés (100% au clic, fermeture automatique) -->
     <div class="ui container" style="display:flex; justify-content:center; padding-top:7px; padding-bottom:7px;">
-        <nav style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; background:#1c1917; padding:4px; border-radius:8px; border:1px solid #292524;">
+        <nav class="gm-main-nav" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; background:#1c1917; padding:4px; border-radius:8px; border:1px solid #292524;">
             <div class="gm-drop">
                 <button type="button" id="pole-btn-mine" onclick="basculerMenuDeroulant(event, this)" style="cursor:pointer; border:none; border-radius:6px; padding:7px 15px; font-weight:800; font-size:0.9em; background:linear-gradient(180deg, #fbbf24 0%, #d97706 100%); color:#141210;">⛏️ Ma Mine ▾</button>
                 <div class="gm-drop-menu">
@@ -93,10 +103,10 @@
     </div>
 </header>
 
-<div class="status-bar" style="padding:8px 0;">
-    <div class="ui container" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px;">
+<div class="status-bar" style="padding:8px 0; margin-bottom:14px;">
+    <div class="ui container kpi-grid-mobile" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px;">
         <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
-            <div style="font-size:0.75em; color:#a8a29e;">👤 PDG <strong id="stat-username" style="color:#fbbf24;">---</strong> • Jour <strong id="stat-jour" style="color:#f5f5f4;">1</strong></div>
+            <div style="font-size:0.75em; color:#a8a29e;">👤 PDG <strong id="stat-username" style="color:#fbbf24;">---</strong> • J<strong id="stat-jour" style="color:#f5f5f4;">1</strong></div>
             <div style="font-size:0.92em; font-weight:800; color:#c084fc; margin-top:2px;">🏆 <span id="stat-niveau">Niv. 1 • 0 pts</span></div>
         </div>
         <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
@@ -108,12 +118,12 @@
             <div id="stat-stock" class="gold-text" style="font-size:0.95em; font-weight:800; margin-top:2px;">0 g</div>
         </div>
         <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
-            <div style="font-size:0.75em; color:#a8a29e;">📈 Or • ⛽ Carb. • 💧 Eau</div>
-            <div style="font-size:0.88em; font-weight:800; margin-top:2px;"><span id="stat-cours" class="gold-text">60.00 €/g</span> • <span id="stat-carburant" style="color:#38bdf8;">1.85 €/L</span> • <span id="stat-eau" style="color:#22d3ee;">2.40 €/m³</span></div>
-        </div>
-        <div style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
             <div style="font-size:0.75em; color:#a8a29e;">📣 Notoriété Mondiale</div>
             <div id="stat-mkt" style="font-size:0.95em; font-weight:800; color:#fbbf24; margin-top:2px;">10 pts</div>
+        </div>
+        <div class="kpi-span-2" style="background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:6px 10px;">
+            <div style="font-size:0.75em; color:#a8a29e;">📈 Or • ⛽ Carb. • 💧 Eau</div>
+            <div style="font-size:0.88em; font-weight:800; margin-top:2px;"><span id="stat-cours" class="gold-text">60.00 €/g</span> • <span id="stat-carburant" style="color:#38bdf8;">1.85 €/L</span> • <span id="stat-eau" style="color:#22d3ee;">2.40 €/m³</span></div>
         </div>
     </div>
 </div>
@@ -231,7 +241,7 @@
     <div id="tab-materiel" class="tab-section" style="display:none;">
         <div class="ui segment mine-card">
             <h3 class="ui dividing header mine-header">🚜 Parc Matériel, Brocante & Location</h3>
-            <div style="display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; margin-bottom:20px; background:#1c1917; padding:8px; border-radius:8px; border:1px solid #44403c;">
+            <div class="gm-subtabs-grid" style="display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; margin-bottom:20px; background:#1c1917; padding:8px; border-radius:8px; border:1px solid #44403c;">
                 <button class="ui small yellow button eq-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletMateriel('sub-flotte', this)">🛠️ Ma Flotte & Contrats</button>
                 <button class="ui small button eq-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletMateriel('sub-boutique', this)">🏪 Boutique Neuf</button>
                 <button class="ui small button eq-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletMateriel('sub-concession', this)">🏢 Concessionnaires</button>
