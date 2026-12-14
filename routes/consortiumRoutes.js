@@ -38,6 +38,13 @@ function calculerStatsNiveauAlliance(niveau, cfg) {
     };
 }
 
+async function logConsortium(db, consortiumId, actorName, details) {
+    await db.query(
+        'INSERT INTO consortium_logs (consortium_id, actor_name, details) VALUES ($1, $2, $3)',
+        [consortiumId, actorName || 'Système', details]
+    );
+}
+
 // =========================================================================
 // 1. ÉTAT DU CONSORTIUM DU JOUEUR + LISTE DES ALLIANCES DU SERVEUR
 // =========================================================================
@@ -45,9 +52,14 @@ router.get('/', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     const cfg = getGameConfig();
     try {
+        const mktRes = await pool.query('SELECT cours_or FROM market_state WHERE id = 1');
+        const coursOr = parseFloat(mktRes.rows.at(0)?.cours_or) || parseFloat(cfg.coursOrInitial) || 60;
+
         const myMemRes = await pool.query(`
             SELECT cm.*, c.nom, c.tag, c.description, c.leader_id, c.tresorerie, c.prestige_alliance,
-                   COALESCE(c.niveau_alliance, 1) AS niveau_alliance, u.username AS leader_name
+                   COALESCE(c.niveau_alliance, 1) AS niveau_alliance,
+                   COALESCE(c.recrutement_ouvert, TRUE) AS recrutement_ouvert,
+                   u.username AS leader_name
             FROM consortium_members cm
             JOIN consortiums c ON c.id = cm.consortium_id
             LEFT JOIN users u ON u.id = c.leader_id
@@ -59,6 +71,9 @@ router.get('/', requireAuth, async (req, res) => {
         let projects = [];
         let activeProjectContribs = [];
         let allianceStats = null;
+        let consortiumLogs = [];
+        let applications = [];
+        let myPendingAppIds = [];
 
         if (myMemRes.rows.length > 0) {
             myConsortium = myMemRes.rows.at(0);
@@ -96,11 +111,37 @@ router.get('/', requireAuth, async (req, res) => {
                 `, [actifProj.id]);
                 activeProjectContribs = cProjRes.rows;
             }
+
+            const logsRes = await pool.query(`
+                SELECT id, actor_name, details, created_at
+                FROM consortium_logs
+                WHERE consortium_id = $1
+                ORDER BY id DESC
+                LIMIT 25
+            `, [cid]);
+            consortiumLogs = logsRes.rows;
+
+            if (myConsortium.role === 'FONDATEUR' || myConsortium.role === 'OFFICIER') {
+                const appRes = await pool.query(`
+                    SELECT ca.id, ca.user_id, ca.message, ca.created_at,
+                           u.username, COALESCE(m.niveau, 1) AS niveau, COALESCE(m.prestige_points, 0) AS prestige_points
+                    FROM consortium_applications ca
+                    JOIN users u ON u.id = ca.user_id
+                    LEFT JOIN mines m ON m.user_id = ca.user_id
+                    WHERE ca.consortium_id = $1
+                    ORDER BY ca.created_at ASC
+                `, [cid]);
+                applications = appRes.rows;
+            }
+        } else {
+            const myAppRes = await pool.query('SELECT consortium_id FROM consortium_applications WHERE user_id = $1', [userId]);
+            myPendingAppIds = myAppRes.rows.map(r => Number(r.consortium_id));
         }
 
         const allRes = await pool.query(`
             SELECT c.id, c.nom, c.tag, c.description, c.tresorerie, c.prestige_alliance,
                    COALESCE(c.niveau_alliance, 1) AS niveau_alliance,
+                   COALESCE(c.recrutement_ouvert, TRUE) AS recrutement_ouvert,
                    u.username AS leader_name,
                    (SELECT COUNT(*) FROM consortium_members cm WHERE cm.consortium_id = c.id) AS nb_membres
             FROM consortiums c
@@ -116,6 +157,7 @@ router.get('/', requireAuth, async (req, res) => {
 
         res.json({
             currentUserId: userId,
+            coursOr,
             coutCreation: parseFloat(cfg.coutCreationConsortium) || 50000,
             maxMembres: parseInt(cfg.maxMembresConsortium, 10) || 10,
             bonusRoiPct: parseFloat(cfg.bonusRoiMegaprojetPct) || 0.35,
@@ -128,6 +170,9 @@ router.get('/', requireAuth, async (req, res) => {
             members,
             projects,
             activeProjectContribs,
+            consortiumLogs,
+            applications,
+            myPendingAppIds,
             allConsortiums
         });
     } catch (err) {
@@ -186,6 +231,7 @@ router.post('/create', requireAuth, async (req, res) => {
             `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
             [userId, userRes.rows.at(0).username, msg]
         );
+        await logConsortium(client, consortiumId, userRes.rows.at(0).username, `🏛️ Fondation du Consortium [${tag}] ${nom}.`);
 
         await client.query('COMMIT');
         const uCreate = await pool.query('SELECT username, email FROM users WHERE id = $1', [userId]);
@@ -221,10 +267,14 @@ router.post('/join', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Quittez d’abord votre Consortium actuel.' });
         }
 
-        const conRes = await client.query('SELECT id, nom, tag, COALESCE(niveau_alliance, 1) AS niveau_alliance FROM consortiums WHERE id = $1 FOR UPDATE', [consortiumId]);
+        const conRes = await client.query('SELECT id, nom, tag, COALESCE(niveau_alliance, 1) AS niveau_alliance, COALESCE(recrutement_ouvert, TRUE) AS recrutement_ouvert FROM consortiums WHERE id = $1 FOR UPDATE', [consortiumId]);
         if (conRes.rows.length === 0) {
             await client.query('ROLLBACK');
             return res.status(404).json({ error: 'Consortium introuvable.' });
+        }
+        if (!conRes.rows.at(0).recrutement_ouvert) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Ce Consortium recrute uniquement sur candidature.' });
         }
 
         const capaciteMax = calculerStatsNiveauAlliance(conRes.rows.at(0).niveau_alliance, cfg).maxMembres || maxMembres;
@@ -238,9 +288,14 @@ router.post('/join', requireAuth, async (req, res) => {
             `INSERT INTO consortium_members (user_id, consortium_id, role) VALUES ($1, $2, 'MEMBRE')`,
             [userId, consortiumId]
         );
+        await client.query('DELETE FROM consortium_applications WHERE user_id = $1', [userId]);
+
+        const uJoin = await client.query('SELECT username, email FROM users WHERE id = $1', [userId]);
+        if (uJoin.rows.length > 0) {
+            await logConsortium(client, consortiumId, uJoin.rows.at(0).username, `🤝 ${uJoin.rows.at(0).username} a rejoint le Consortium.`);
+        }
 
         await client.query('COMMIT');
-        const uJoin = await pool.query('SELECT username, email FROM users WHERE id = $1', [userId]);
         if (uJoin.rows.length > 0) {
             await synchroniserCompteTchatGC(userId, uJoin.rows.at(0).username, uJoin.rows.at(0).email);
         }
@@ -456,12 +511,67 @@ router.post('/donate', requireAuth, async (req, res) => {
             `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
             [userId, userRes.rows.at(0).username, msg]
         );
+        await logConsortium(client, cid, userRes.rows.at(0).username, `💰 ${userRes.rows.at(0).username} a versé +${montant.toLocaleString()} € au coffre commun.`);
 
         await client.query('COMMIT');
         res.json({ success: true, message: msg });
     } catch (err) {
         await client.query('ROLLBACK');
         res.status(500).json({ error: 'Erreur lors du don au Consortium' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 5B-BIS. DONNER DE L'OR AU COFFRE COMMUN (CONVERTI AU COURS BOURSIER)
+// =========================================================================
+router.post('/donate-gold', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const grammes = Math.round(parseFloat(req.body.grammes) || 0);
+    if (grammes < 10) return res.status(400).json({ error: 'Don d’or minimum : 10 g.' });
+
+    const cfg = getGameConfig();
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const memRes = await client.query('SELECT consortium_id FROM consortium_members WHERE user_id = $1 FOR UPDATE', [userId]);
+        if (memRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'Vous n’êtes membre d’aucun Consortium.' });
+        }
+        const cid = memRes.rows.at(0).consortium_id;
+
+        const mineRes = await client.query('SELECT stock_or FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const mktRes = await client.query('SELECT cours_or FROM market_state WHERE id = 1');
+
+        const stockOr = parseFloat(mineRes.rows.at(0).stock_or) || 0;
+        if (stockOr < grammes) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Stock d’or insuffisant dans votre coffre.' });
+        }
+
+        const coursOr = parseFloat(mktRes.rows.at(0)?.cours_or) || parseFloat(cfg.coursOrInitial) || 60;
+        const valeurEuros = Math.round(grammes * coursOr);
+
+        await client.query('UPDATE mines SET stock_or = stock_or - $1 WHERE user_id = $2', [grammes, userId]);
+        await client.query('UPDATE consortiums SET tresorerie = tresorerie + $1 WHERE id = $2', [valeurEuros, cid]);
+        await client.query('UPDATE consortium_members SET contribution_euros = contribution_euros + $1 WHERE user_id = $2', [valeurEuros, userId]);
+
+        const uname = userRes.rows.at(0).username;
+        const msg = `🪙 Don de ${grammes.toLocaleString()} g d’or (${valeurEuros.toLocaleString()} € au cours de ${coursOr.toFixed(2)} €/g) versé au coffre !`;
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+            [userId, uname, msg]
+        );
+        await logConsortium(client, cid, uname, `🪙 ${uname} a fondu ${grammes.toLocaleString()} g d’or (+${valeurEuros.toLocaleString()} € au coffre).`);
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: msg });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: 'Erreur lors du don d’or au Consortium' });
     } finally {
         client.release();
     }
@@ -503,10 +613,12 @@ router.post('/upgrade', requireAuth, async (req, res) => {
         }
 
         const nouveauNiv = nivActuel + 1;
+        const uRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         await client.query(
             'UPDATE consortiums SET tresorerie = tresorerie - $1, niveau_alliance = $2, prestige_alliance = prestige_alliance + 100 WHERE id = $3',
             [cout, nouveauNiv, cid]
         );
+        await logConsortium(client, cid, uRes.rows.at(0)?.username, `⭐ Passage au Niveau ${nouveauNiv} débloqué (-${cout.toLocaleString()} € coffre) !`);
 
         await client.query('COMMIT');
         res.json({ success: true, message: `⭐ [${con.tag}] ${con.nom} passe au Niveau ${nouveauNiv} ! Tous les membres profitent des bonus passifs améliorés.` });
@@ -519,8 +631,162 @@ router.post('/upgrade', requireAuth, async (req, res) => {
 });
 
 // =========================================================================
+// 5C-BIS. RECRUTEMENT OUVERT / SUR CANDIDATURE + GESTION CANDIDATURES
+// =========================================================================
+router.post('/toggle-recruitment', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    try {
+        const meRes = await pool.query('SELECT consortium_id, role FROM consortium_members WHERE user_id = $1', [userId]);
+        if (meRes.rows.length === 0 || (meRes.rows.at(0).role !== 'FONDATEUR' && meRes.rows.at(0).role !== 'OFFICIER')) {
+            return res.status(403).json({ error: 'Réservé au Fondateur et aux Officiers.' });
+        }
+        const cid = meRes.rows.at(0).consortium_id;
+        const upd = await pool.query(
+            'UPDATE consortiums SET recrutement_ouvert = NOT COALESCE(recrutement_ouvert, TRUE) WHERE id = $1 RETURNING recrutement_ouvert',
+            [cid]
+        );
+        const ouvert = Boolean(upd.rows.at(0).recrutement_ouvert);
+        res.json({ success: true, message: ouvert ? '🔓 Recrutement ouvert à tous les PDG.' : '🔒 Recrutement passé sur candidature uniquement.' });
+    } catch (err) {
+        res.status(500).json({ error: 'Erreur changement mode recrutement' });
+    }
+});
+
+router.post('/apply', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const consortiumId = parseInt(req.body.consortiumId, 10);
+    const message = (req.body.message || '').trim().slice(0, 200);
+    try {
+        const dejaRes = await pool.query('SELECT consortium_id FROM consortium_members WHERE user_id = $1', [userId]);
+        if (dejaRes.rows.length > 0) return res.status(400).json({ error: 'Vous êtes déjà membre d’un Consortium.' });
+
+        const conRes = await pool.query('SELECT id, nom, tag FROM consortiums WHERE id = $1', [consortiumId]);
+        if (conRes.rows.length === 0) return res.status(404).json({ error: 'Consortium introuvable.' });
+
+        await pool.query(
+            `INSERT INTO consortium_applications (consortium_id, user_id, message)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (consortium_id, user_id) DO UPDATE SET message = EXCLUDED.message, created_at = NOW()`,
+            [consortiumId, userId, message]
+        );
+        const c = conRes.rows.at(0);
+        res.json({ success: true, message: `📨 Candidature envoyée au Consortium [${c.tag}] ${c.nom} !` });
+    } catch (err) {
+        res.status(500).json({ error: 'Erreur envoi candidature' });
+    }
+});
+
+router.post('/handle-application', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const appId = parseInt(req.body.appId, 10);
+    const decision = (req.body.decision || '').trim().toUpperCase();
+    if (!['ACCEPT', 'REJECT'].includes(decision)) return res.status(400).json({ error: 'Décision invalide.' });
+
+    const cfg = getGameConfig();
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const meRes = await client.query('SELECT consortium_id, role FROM consortium_members WHERE user_id = $1', [userId]);
+        if (meRes.rows.length === 0 || (meRes.rows.at(0).role !== 'FONDATEUR' && meRes.rows.at(0).role !== 'OFFICIER')) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'Réservé au Fondateur et aux Officiers.' });
+        }
+        const cid = meRes.rows.at(0).consortium_id;
+
+        const appRes = await client.query(
+            'SELECT ca.id, ca.user_id, u.username, u.email FROM consortium_applications ca JOIN users u ON u.id = ca.user_id WHERE ca.id = $1 AND ca.consortium_id = $2 FOR UPDATE',
+            [appId, cid]
+        );
+        if (appRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Candidature introuvable.' });
+        }
+        const app = appRes.rows.at(0);
+
+        if (decision === 'REJECT') {
+            await client.query('DELETE FROM consortium_applications WHERE id = $1', [appId]);
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `❌ Candidature de ${app.username} refusée.` });
+        }
+
+        const dejaMem = await client.query('SELECT consortium_id FROM consortium_members WHERE user_id = $1', [app.user_id]);
+        if (dejaMem.rows.length > 0) {
+            await client.query('DELETE FROM consortium_applications WHERE id = $1', [appId]);
+            await client.query('COMMIT');
+            return res.status(400).json({ error: `${app.username} a déjà rejoint un autre Consortium.` });
+        }
+
+        const conRes = await client.query('SELECT COALESCE(niveau_alliance, 1) AS niveau_alliance FROM consortiums WHERE id = $1 FOR UPDATE', [cid]);
+        const capMax = calculerStatsNiveauAlliance(conRes.rows.at(0).niveau_alliance, cfg).maxMembres;
+        const cntRes = await client.query('SELECT COUNT(*) AS nb FROM consortium_members WHERE consortium_id = $1', [cid]);
+        if (parseInt(cntRes.rows.at(0).nb, 10) >= capMax) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Capacité maximale atteinte (${capMax} membres).` });
+        }
+
+        await client.query(`INSERT INTO consortium_members (user_id, consortium_id, role) VALUES ($1, $2, 'MEMBRE')`, [app.user_id, cid]);
+        await client.query('DELETE FROM consortium_applications WHERE user_id = $1', [app.user_id]);
+        await logConsortium(client, cid, app.username, `✅ Candidature de ${app.username} acceptée.`);
+
+        await client.query('COMMIT');
+        await synchroniserCompteTchatGC(app.user_id, app.username, app.email).catch(() => {});
+        res.json({ success: true, message: `✅ ${app.username} a rejoint le Consortium !` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: 'Erreur traitement candidature' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 5C-TER. TRANSFÉRER LE LEADERSHIP À UN AUTRE MEMBRE (FONDATEUR)
+// =========================================================================
+router.post('/transfer-leadership', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const targetUserId = parseInt(req.body.targetUserId, 10);
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const meRes = await client.query('SELECT consortium_id, role FROM consortium_members WHERE user_id = $1', [userId]);
+        if (meRes.rows.length === 0 || meRes.rows.at(0).role !== 'FONDATEUR') {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'Seul le PDG Fondateur peut céder la direction.' });
+        }
+        const cid = meRes.rows.at(0).consortium_id;
+        if (targetUserId === userId) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Vous êtes déjà Fondateur.' });
+        }
+
+        const targetRes = await client.query(
+            'SELECT cm.user_id, u.username FROM consortium_members cm JOIN users u ON u.id = cm.user_id WHERE cm.consortium_id = $1 AND cm.user_id = $2',
+            [cid, targetUserId]
+        );
+        if (targetRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Membre introuvable dans ce Consortium.' });
+        }
+
+        await client.query(`UPDATE consortium_members SET role = 'OFFICIER' WHERE consortium_id = $1 AND user_id = $2`, [cid, userId]);
+        await client.query(`UPDATE consortium_members SET role = 'FONDATEUR' WHERE consortium_id = $1 AND user_id = $2`, [cid, targetUserId]);
+        await client.query('UPDATE consortiums SET leader_id = $1 WHERE id = $2', [targetUserId, cid]);
+        await logConsortium(client, cid, targetRes.rows.at(0).username, `👑 Direction du Consortium transférée à ${targetRes.rows.at(0).username}.`);
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: `👑 ${targetRes.rows.at(0).username} est désormais le PDG Fondateur du Consortium !` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: 'Erreur transfert leadership' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
 // 5D. GESTION DES GRADES, EXCLUSION & DEVISE (FONDATEUR)
 // =========================================================================
+
 router.post('/promote', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     const targetUserId = parseInt(req.body.targetUserId, 10);

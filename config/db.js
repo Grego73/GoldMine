@@ -417,11 +417,30 @@ async function initDB() {
                 completed_at TIMESTAMP DEFAULT NULL
             );
 
+            ALTER TABLE consortiums ADD COLUMN IF NOT EXISTS recrutement_ouvert BOOLEAN DEFAULT TRUE;
+
             CREATE TABLE IF NOT EXISTS consortium_project_contributions (
                 project_id INTEGER REFERENCES consortium_projects(id) ON DELETE CASCADE,
                 user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
                 montant_euros NUMERIC DEFAULT 0,
                 PRIMARY KEY (project_id, user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS consortium_logs (
+                id SERIAL PRIMARY KEY,
+                consortium_id INTEGER REFERENCES consortiums(id) ON DELETE CASCADE,
+                actor_name VARCHAR(50) NOT NULL,
+                details TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS consortium_applications (
+                id SERIAL PRIMARY KEY,
+                consortium_id INTEGER REFERENCES consortiums(id) ON DELETE CASCADE,
+                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                message TEXT DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (consortium_id, user_id)
             );
 
             INSERT INTO game_settings (key, value, label) VALUES

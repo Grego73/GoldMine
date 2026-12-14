@@ -23,18 +23,28 @@ function rendreInterfaceConsortium(data) {
     if (!data.myConsortium) {
         const bonusOrNiv = Math.round((data.bonusOrParNiveauPct || 0.02) * 100);
         const bonusCarbNiv = Math.round((data.bonusCarbParNiveauPct || 0.02) * 100);
+        const pendingIds = Array.isArray(data.myPendingAppIds) ? data.myPendingAppIds : [];
         const listeHtml = (data.allConsortiums || []).length === 0
             ? '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucun Consortium fondé pour le moment. Soyez le premier !</td></tr>'
-            : data.allConsortiums.map(c => `
+            : data.allConsortiums.map(c => {
+                const ouvert = c.recrutement_ouvert !== false;
+                const dejaPostule = pendingIds.includes(Number(c.id));
+                const btnAction = ouvert
+                    ? `<button class="ui mini green button" onclick="rejoindreConsortium(${c.id})">🤝 Rejoindre</button>`
+                    : dejaPostule
+                    ? `<span class="ui orange mini label">⏳ Candidature envoyée</span>`
+                    : `<button class="ui mini blue button" onclick="postulerConsortium(${c.id}, '${String(c.nom || '').replace(/'/g, "\\'")}')">📨 Postuler</button>`;
+                return `
                 <tr>
-                    <td><span class="ui purple label">[${c.tag}]</span> <strong>${c.nom}</strong><br><small style="color:#a8a29e;">${c.description || ''}</small></td>
+                    <td><span class="ui purple label">[${c.tag}]</span> <strong>${c.nom}</strong> ${ouvert ? '' : '<span class="ui orange mini label">🔒 Sur candidature</span>'}<br><small style="color:#a8a29e;">${c.description || ''}</small></td>
                     <td><span class="ui yellow mini label">Niv. ${c.niveau_alliance || 1}</span></td>
                     <td>${c.leader_name || '---'}</td>
                     <td>${c.nb_membres} / ${c.max_membres || data.maxMembres}</td>
                     <td><strong style="color:#fbbf24;">${c.prestige_alliance} pts</strong></td>
-                    <td><button class="ui mini green button" onclick="rejoindreConsortium(${c.id})">🤝 Rejoindre</button></td>
+                    <td>${btnAction}</td>
                 </tr>
-            `).join('');
+            `;
+            }).join('');
 
         container.innerHTML = `
             <div class="ui two column grid">
@@ -148,13 +158,15 @@ function rendreInterfaceConsortium(data) {
 
     const membresHtml = (data.members || []).map(m => {
         const estMoi = Number(m.user_id) === Number(data.currentUserId);
+        const pseudoEsc = String(m.username || '').replace(/'/g, "\\'");
         let actionsMembre = '';
         if (estFondateur && !estMoi) {
             const btnGrade = m.role === 'OFFICIER'
                 ? `<button class="ui mini button" style="padding:4px 7px;" title="Rétrograder Membre" onclick="changerGradeConsortium(${m.user_id}, 'MEMBRE')">⬇️</button>`
                 : `<button class="ui mini blue button" style="padding:4px 7px;" title="Promouvoir Officier" onclick="changerGradeConsortium(${m.user_id}, 'OFFICIER')">🎖️</button>`;
-            const btnKick = `<button class="ui mini red button" style="padding:4px 7px;" title="Exclure du Consortium" onclick="exclureMembreConsortium(${m.user_id}, '${m.username.replace(/'/g, "\\'")}')">🚪</button>`;
-            actionsMembre = `<div style="display:flex; gap:4px;">${btnGrade}${btnKick}</div>`;
+            const btnLeader = `<button class="ui mini yellow button" style="padding:4px 7px;" title="Céder la direction (Fondateur)" onclick="transfererLeadershipConsortium(${m.user_id}, '${pseudoEsc}')">👑</button>`;
+            const btnKick = `<button class="ui mini red button" style="padding:4px 7px;" title="Exclure du Consortium" onclick="exclureMembreConsortium(${m.user_id}, '${pseudoEsc}')">🚪</button>`;
+            actionsMembre = `<div style="display:flex; gap:4px;">${btnGrade}${btnLeader}${btnKick}</div>`;
         }
         return `
             <tr>
@@ -166,11 +178,40 @@ function rendreInterfaceConsortium(data) {
         `;
     }).join('');
 
+    const candidaturesHtml = (estChef && Array.isArray(data.applications) && data.applications.length > 0)
+        ? `<div style="margin-top:14px; padding:10px; background:#141210; border:1px solid #38bdf8; border-radius:8px;">
+            <strong style="color:#38bdf8; display:block; margin-bottom:8px;">📨 Candidatures en attente (${data.applications.length}) :</strong>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+                ${data.applications.map(a => `
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#1c1917; border:1px solid #292524; border-radius:6px; padding:8px 10px;">
+                        <div>
+                            <strong>${a.username}</strong> <small style="color:#a8a29e;">(Niv. ${a.niveau} • ${a.prestige_points} pts)</small>
+                            ${a.message ? `<div style="font-size:0.85em; color:#d6d3d1; font-style:italic;">« ${a.message} »</div>` : ''}
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            <button class="ui mini green button" style="margin:0;" onclick="traiterCandidatureConsortium(${a.id}, 'ACCEPT')">✅ Accepter</button>
+                            <button class="ui mini red button" style="margin:0;" onclick="traiterCandidatureConsortium(${a.id}, 'REJECT')">❌ Refuser</button>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+           </div>`
+        : '';
+
+    const logsHtml = (data.consortiumLogs || []).length === 0
+        ? '<p style="color:#a8a29e; font-size:0.88em;">Aucune activité enregistrée.</p>'
+        : (data.consortiumLogs || []).map(l => {
+            const dt = new Date(l.created_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            return `<div style="font-size:0.85em; padding:5px 8px; background:#141210; border-radius:4px; color:#d6d3d1;"><span style="color:#fbbf24; font-weight:700;">[${dt}]</span> ${l.details}</div>`;
+        }).join('');
+
     const histHtml = projetsTermines.length === 0
         ? '<p style="color:#a8a29e; font-size:0.9em;">Aucun mégaprojet achevé pour l’instant.</p>'
         : projetsTermines.map(p => `<div style="font-size:0.88em; color:#34d399; margin-bottom:4px;">✅ ${p.titre} — ${Math.round(p.recompense_totale).toLocaleString()} € redistribués</div>`).join('');
 
     const treso = Math.round(parseFloat(mc.tresorerie) || 0);
+    const coursOrActuel = parseFloat(data.coursOr) || 60;
+    const estOuvert = mc.recrutement_ouvert !== false;
     const btnUpgradeHtml = stats.niveau >= 5
         ? `<span class="ui green label">⭐ Niveau Maximal Atteint (Niv. 5)</span>`
         : `<button class="ui small yellow button" ${!estChef || treso < stats.coutProchainNiveau ? 'disabled' : ''} onclick="ameliorerNiveauConsortium()">⬆️ Passer au Niveau ${stats.niveau + 1} (${stats.coutProchainNiveau.toLocaleString()} € coffre)</button>`;
@@ -182,10 +223,12 @@ function rendreInterfaceConsortium(data) {
                     <h3 class="ui header mine-header" style="margin:0;">
                         <span class="ui purple label">[${mc.tag}]</span> ${mc.nom}
                         <span class="ui yellow label" style="margin-left:6px;">⭐ Niveau ${stats.niveau} / 5</span>
+                        <span class="ui ${estOuvert ? 'green' : 'orange'} mini label" style="margin-left:4px;">${estOuvert ? '🔓 Ouvert' : '🔒 Sur candidature'}</span>
                     </h3>
                     <p style="color:#a8a29e; margin:4px 0 0 0;">${mc.description || 'Alliance minière coopérative'} • Fondateur : <strong>${mc.leader_name || '---'}</strong> • Prestige : <strong style="color:#fbbf24;">${mc.prestige_alliance} pts</strong></p>
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    ${estChef ? `<button class="ui mini blue button" onclick="basculerRecrutementConsortium()">${estOuvert ? '🔒 Passer sur candidature' : '🔓 Ouvrir à tous'}</button>` : ''}
                     ${estChef ? `<button class="ui mini button" onclick="editerDescriptionConsortium('${(mc.description || '').replace(/'/g, "\\'")}')">✏️ Devise</button>` : ''}
                     ${estFondateur ? `<button class="ui mini red button" onclick="dissoudreConsortium()">🗑️ Dissoudre l'alliance</button>` : ''}
                     <button class="ui mini red basic button" onclick="quitterConsortium()">🚪 Quitter l'alliance</button>
@@ -213,8 +256,10 @@ function rendreInterfaceConsortium(data) {
 
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#141210; border:1px solid #292524; border-radius:8px; padding:10px;">
                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <input type="number" id="con-donate-amount" min="1000" step="1000" value="25000" style="width:140px; padding:6px 8px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
-                    <button class="ui small green button" style="margin:0;" onclick="donnerAuConsortium()">🏦 Verser au coffre commun</button>
+                    <input type="number" id="con-donate-amount" min="1000" step="1000" value="25000" style="width:125px; padding:6px 8px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                    <button class="ui small green button" style="margin:0;" onclick="donnerAuConsortium()">🏦 Verser €</button>
+                    <input type="number" id="con-donate-gold-amount" min="10" step="10" value="100" style="width:95px; padding:6px 8px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:4px;" title="Cours actuel : ${coursOrActuel.toFixed(2)} €/g">
+                    <button class="ui small yellow button" style="margin:0;" onclick="donnerOrAuConsortium()" title="Converti automatiquement à ${coursOrActuel.toFixed(2)} €/g">🪙 Verser Or (g)</button>
                 </div>
                 <div>${btnUpgradeHtml}</div>
             </div>
@@ -238,10 +283,18 @@ function rendreInterfaceConsortium(data) {
                     </thead>
                     <tbody>${membresHtml}</tbody>
                 </table>
+
+                ${candidaturesHtml}
+
+                <div style="margin-top:14px; padding-top:10px; border-top:1px solid #44403c;">
+                    <strong style="color:#fbbf24; display:block; margin-bottom:6px;">📰 Journal d'activité de l'Alliance :</strong>
+                    <div style="max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:5px;">
+                        ${logsHtml}
+                    </div>
+                </div>
             </div>
         </div>
     `;
-
 }
 
 async function creerConsortium() {
@@ -350,6 +403,64 @@ async function editerDescriptionConsortium(actuelle) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ description })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerModuleConsortium();
+}
+
+async function donnerOrAuConsortium() {
+    const grammes = parseFloat(document.getElementById('con-donate-gold-amount')?.value) || 0;
+    const res = await fetch('/api/consortium/donate-gold', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ grammes })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerModuleConsortium();
+    }
+}
+
+async function basculerRecrutementConsortium() {
+    const res = await fetch('/api/consortium/toggle-recruitment', { method: 'POST' });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerModuleConsortium();
+}
+
+async function postulerConsortium(consortiumId, nom) {
+    const message = prompt(`Message de présentation pour rejoindre "${nom}" (facultatif, 200 car. max) :`, 'Motivation & disponibilité pour les mégaprojets !');
+    if (message === null) return;
+    const res = await fetch('/api/consortium/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ consortiumId, message })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerModuleConsortium();
+}
+
+async function traiterCandidatureConsortium(appId, decision) {
+    const res = await fetch('/api/consortium/handle-application', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appId, decision })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerModuleConsortium();
+}
+
+async function transfererLeadershipConsortium(targetUserId, username) {
+    if (!confirm(`👑 Céder le poste de PDG Fondateur à ${username} ?\n\nVous deviendrez Directeur Adjoint (Officier).`)) return;
+    const res = await fetch('/api/consortium/transfer-leadership', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetUserId })
     });
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
