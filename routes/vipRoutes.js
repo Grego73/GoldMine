@@ -376,7 +376,7 @@ router.post('/buy-item', requireAuth, async (req, res) => {
             const gabarits = ['Petit', 'Moyen', 'Géant'];
             for (const fam of familles) {
                 for (const gab of gabarits) {
-                    const cle = `${fam}|${gab}`;
+                    const cle = `${fam}:${gab}`;
                     stock[cle] = (parseInt(stock[cle], 10) || 0) + 5;
                 }
             }
