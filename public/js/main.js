@@ -1403,7 +1403,10 @@ async function chargerHistoriqueVentes(type = 'CLIENTS', page = 1) {
                 <td class="gold-text">${qteOffre.toLocaleString()} g</td>
                 <td>${prixU.toFixed(2)} €/g (${mPct >= 0 ? '+' : ''}${mPct}%)</td>
                 <td>${resumeGain}</td>
-                <td>${badge}</td>
+                <td>
+                    ${badge}
+                    ${r.motif_resolution ? `<div style="font-size:0.8em; color:#a8a29e; margin-top:4px; line-height:1.3;">${r.motif_resolution}</div>` : ''}
+                </td>
             </tr>
         `;
     }).join('');
