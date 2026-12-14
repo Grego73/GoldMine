@@ -423,6 +423,8 @@ async function initDB() {
             ALTER TABLE consortium_projects ADD COLUMN IF NOT EXISTS construction_total_ms BIGINT DEFAULT 0;
             ALTER TABLE consortium_projects ADD COLUMN IF NOT EXISTS boost_engins_count INTEGER DEFAULT 0;
             ALTER TABLE consortium_projects ADD COLUMN IF NOT EXISTS recompense_or_grammes NUMERIC DEFAULT 0;
+            ALTER TABLE consortium_projects ADD COLUMN IF NOT EXISTS etape_actuelle INTEGER DEFAULT 1;
+            ALTER TABLE consortium_projects ADD COLUMN IF NOT EXISTS etape_fin_at TIMESTAMP DEFAULT NULL;
 
             CREATE TABLE IF NOT EXISTS consortium_project_contributions (
                 project_id INTEGER REFERENCES consortium_projects(id) ON DELETE CASCADE,

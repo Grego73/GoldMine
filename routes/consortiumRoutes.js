@@ -39,8 +39,10 @@ async function finaliserMegaprojetsTermines(cfg) {
         FROM consortium_projects cp
         JOIN consortiums c ON c.id = cp.consortium_id
         WHERE cp.statut = 'EN_CONSTRUCTION'
-          AND cp.construction_fin_at IS NOT NULL
-          AND cp.construction_fin_at <= NOW()
+          AND (
+              (cp.etape_fin_at IS NOT NULL AND cp.etape_fin_at <= NOW())
+              OR (cp.etape_fin_at IS NULL AND cp.construction_fin_at IS NOT NULL AND cp.construction_fin_at <= NOW())
+          )
     `);
 
     for (const proj of pretsRes.rows) {
@@ -56,6 +58,45 @@ async function finaliserMegaprojetsTermines(cfg) {
                 continue;
             }
             const p = lockRes.rows.at(0);
+            const etapeCourante = Math.max(1, parseInt(p.etape_actuelle, 10) || 1);
+
+            // Libérer les engins déployés sur l'étape qui se termine
+            await client.query(
+                `UPDATE player_fleet SET statut = 'ACTIF', parcelle_index = -1
+                 WHERE id IN (SELECT fleet_id FROM consortium_project_boosts WHERE project_id = $1)`,
+                [p.id]
+            );
+            await client.query('DELETE FROM consortium_project_boosts WHERE project_id = $1', [p.id]);
+
+            // Si ce n'est pas encore la 4e et dernière étape, passer à l'étape suivante !
+            if (p.etape_fin_at && etapeCourante < ETAPES_CHANTIER_MEGAPROJET.length) {
+                const prochaineEtape = etapeCourante + 1;
+                const totalMs = Math.max(3600000, parseInt(p.construction_total_ms, 10) || 4 * 3600 * 1000);
+                const dureeEtapeMs = Math.round(totalMs / ETAPES_CHANTIER_MEGAPROJET.length);
+                const nouvelleEtapeFin = new Date(Date.now() + dureeEtapeMs);
+                const nouvelleFinTotale = new Date(Date.now() + dureeEtapeMs * (ETAPES_CHANTIER_MEGAPROJET.length - prochaineEtape + 1));
+                const etapeInfo = ETAPES_CHANTIER_MEGAPROJET.at(prochaineEtape - 1);
+
+                await client.query(
+                    `UPDATE consortium_projects
+                     SET etape_actuelle = $1,
+                         etape_fin_at = $2,
+                         construction_fin_at = $3,
+                         boost_engins_count = 0
+                     WHERE id = $4`,
+                    [prochaineEtape, nouvelleEtapeFin, nouvelleFinTotale, p.id]
+                );
+                await logConsortium(
+                    client,
+                    p.consortium_id,
+                    'Chantier',
+                    `✅ Étape ${etapeCourante}/4 achevée sur "${p.titre}" (engins restitués). Lancement de l'Étape ${prochaineEtape}/4 : ${etapeInfo?.nom || ''} !`
+                );
+                await client.query('COMMIT');
+                continue;
+            }
+
+            // Sinon, Étape 4/4 terminée : livraison finale du mégaprojet !
             const bonusCoffre = Math.round(parseFloat(p.objectif_euros) * partCoffrePct);
 
             await client.query(
@@ -66,14 +107,6 @@ async function finaliserMegaprojetsTermines(cfg) {
                 `UPDATE consortiums SET prestige_alliance = prestige_alliance + $1, tresorerie = tresorerie + $2 WHERE id = $3`,
                 [p.gain_prestige_alliance, bonusCoffre, p.consortium_id]
             );
-
-            // Libérer les engins déployés sur ce chantier
-            await client.query(
-                `UPDATE player_fleet SET statut = 'ACTIF'
-                 WHERE id IN (SELECT fleet_id FROM consortium_project_boosts WHERE project_id = $1)`,
-                [p.id]
-            );
-            await client.query('DELETE FROM consortium_project_boosts WHERE project_id = $1', [p.id]);
 
             const contribsRes = await client.query(
                 `SELECT cpc.user_id, cpc.montant_euros, u.username
@@ -565,14 +598,18 @@ router.post('/contribute', requireAuth, async (req, res) => {
         }
 
         const totalMs = Math.max(3600000, parseInt(proj.construction_total_ms, 10) || 4 * 3600 * 1000);
+        const dureeEtapeMs = Math.round(totalMs / ETAPES_CHANTIER_MEGAPROJET.length);
         const finAt = new Date(Date.now() + totalMs);
+        const etapeFinAt = new Date(Date.now() + dureeEtapeMs);
         await client.query(
-            `UPDATE consortium_projects SET actuel_euros = $1, statut = 'EN_CONSTRUCTION', construction_fin_at = $2 WHERE id = $3`,
-            [proj.objectif_euros, finAt, proj.id]
+            `UPDATE consortium_projects
+             SET actuel_euros = $1, statut = 'EN_CONSTRUCTION', construction_fin_at = $2, etape_actuelle = 1, etape_fin_at = $3
+             WHERE id = $4`,
+            [proj.objectif_euros, finAt, etapeFinAt, proj.id]
         );
-        await logConsortium(client, cid, uname, `🚧 Budget de "${proj.titre}" bouclé à 100 % ! Début des travaux (${Math.round(totalMs / 3600000)}h).`);
+        await logConsortium(client, cid, uname, `🚧 Budget de "${proj.titre}" bouclé à 100 % ! Début de l'Étape 1/4 : Forage & Reconnaissance (${Math.round(dureeEtapeMs / 60000)} min).`);
         await client.query('COMMIT');
-        res.json({ success: true, message: `🚧 Financement 100 % atteint ! Le chantier "${proj.titre}" entre en phase de construction (${Math.round(totalMs / 3600000)}h). Déployez des engins pour accélérer les travaux !` });
+        res.json({ success: true, message: `🚧 Financement 100 % atteint ! L'Étape 1/4 (Forage & Reconnaissance) démarre (${Math.round(dureeEtapeMs / 60000)} min).` });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur POST /consortium/contribute :', err);
@@ -834,14 +871,18 @@ router.post('/contribute-gold', requireAuth, async (req, res) => {
         }
 
         const totalMs = Math.max(3600000, parseInt(proj.construction_total_ms, 10) || 4 * 3600 * 1000);
+        const dureeEtapeMs = Math.round(totalMs / ETAPES_CHANTIER_MEGAPROJET.length);
         const finAt = new Date(Date.now() + totalMs);
+        const etapeFinAt = new Date(Date.now() + dureeEtapeMs);
         await client.query(
-            `UPDATE consortium_projects SET actuel_euros = $1, statut = 'EN_CONSTRUCTION', construction_fin_at = $2 WHERE id = $3`,
-            [proj.objectif_euros, finAt, proj.id]
+            `UPDATE consortium_projects
+             SET actuel_euros = $1, statut = 'EN_CONSTRUCTION', construction_fin_at = $2, etape_actuelle = 1, etape_fin_at = $3
+             WHERE id = $4`,
+            [proj.objectif_euros, finAt, etapeFinAt, proj.id]
         );
-        await logConsortium(client, cid, uname, `🚧 Budget de "${proj.titre}" bouclé à 100 % grâce à un apport d’or de ${uname} ! Début des travaux (${Math.round(totalMs / 3600000)}h).`);
+        await logConsortium(client, cid, uname, `🚧 Budget de "${proj.titre}" bouclé à 100 % grâce à un apport d’or de ${uname} ! Début de l'Étape 1/4 (${Math.round(dureeEtapeMs / 60000)} min).`);
         await client.query('COMMIT');
-        res.json({ success: true, message: `🚧 Financement 100 % atteint ! Le chantier "${proj.titre}" passe en phase de construction (${Math.round(totalMs / 3600000)}h).` });
+        res.json({ success: true, message: `🚧 Financement 100 % atteint ! L'Étape 1/4 (Forage & Reconnaissance) démarre (${Math.round(dureeEtapeMs / 60000)} min).` });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur POST /consortium/contribute-gold :', err);
@@ -901,28 +942,29 @@ router.post('/deploy-machine', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Seul un engin actif disponible au dépôt (non affecté à un secteur) peut être déployé.' });
         }
 
-        const nbActuel = parseInt(proj.boost_engins_count, 10) || 0;
-        let cumulSlots = 0;
-        let etapeActuelle = ETAPES_CHANTIER_MEGAPROJET.at(-1);
-        for (const et of ETAPES_CHANTIER_MEGAPROJET) {
-            cumulSlots += et.slots;
-            if (nbActuel < cumulSlots) {
-                etapeActuelle = et;
-                break;
-            }
+        const numEtape = Math.max(1, Math.min(4, parseInt(proj.etape_actuelle, 10) || 1));
+        const etapeActuelle = ETAPES_CHANTIER_MEGAPROJET.at(numEtape - 1) || ETAPES_CHANTIER_MEGAPROJET.at(0);
+        const nbActuelEtape = parseInt(proj.boost_engins_count, 10) || 0;
+
+        if (nbActuelEtape >= etapeActuelle.slots) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                error: `L'Étape ${etapeActuelle.num}/4 (${etapeActuelle.nom}) dispose déjà de ses ${etapeActuelle.slots} engins. Patientez jusqu'à la fin du chrono pour passer à l'étape suivante !`
+            });
         }
 
         if (!correspondCategorieEtapeMegaprojet(engin.categorie, etapeActuelle)) {
             await client.query('ROLLBACK');
             return res.status(400).json({
-                error: `Étape ${etapeActuelle.num}/4 (${etapeActuelle.nom}) en cours : déployez un engin de type ${etapeActuelle.labelCategories} !`
+                error: `Étape ${etapeActuelle.num}/4 (${etapeActuelle.nom}) en cours : déployez uniquement un engin de type ${etapeActuelle.labelCategories} !`
             });
         }
 
-        const finActuelleMs = new Date(proj.construction_fin_at).getTime();
-        const restantMs = Math.max(0, finActuelleMs - Date.now());
+        const refFinMs = proj.etape_fin_at ? new Date(proj.etape_fin_at).getTime() : new Date(proj.construction_fin_at).getTime();
+        const restantMs = Math.max(0, refFinMs - Date.now());
         const gainMs = Math.round(restantMs * redPct);
-        const nouvelleFinAt = new Date(Math.max(Date.now() + 60000, finActuelleMs - gainMs));
+        const nouvelleEtapeFinAt = new Date(Math.max(Date.now() + 30000, refFinMs - gainMs));
+        const nouvelleFinTotale = new Date(Math.max(nouvelleEtapeFinAt.getTime(), new Date(proj.construction_fin_at).getTime() - gainMs));
         const bonusContrib = Math.round(parseFloat(proj.objectif_euros) * 0.01);
 
         await client.query(`UPDATE player_fleet SET statut = 'EN_MEGAPROJET' WHERE id = $1`, [fleetId]);
@@ -931,8 +973,10 @@ router.post('/deploy-machine', requireAuth, async (req, res) => {
             [proj.id, userId, fleetId, redPct]
         );
         await client.query(
-            `UPDATE consortium_projects SET construction_fin_at = $1, boost_engins_count = COALESCE(boost_engins_count, 0) + 1 WHERE id = $2`,
-            [nouvelleFinAt, proj.id]
+            `UPDATE consortium_projects
+             SET etape_fin_at = $1, construction_fin_at = $2, boost_engins_count = COALESCE(boost_engins_count, 0) + 1
+             WHERE id = $3`,
+            [nouvelleEtapeFinAt, nouvelleFinTotale, proj.id]
         );
         await client.query(
             `INSERT INTO consortium_project_contributions (project_id, user_id, montant_euros) VALUES ($1, $2, $3) ON CONFLICT (project_id, user_id) DO UPDATE SET montant_euros = consortium_project_contributions.montant_euros + EXCLUDED.montant_euros`,
@@ -997,19 +1041,20 @@ router.post('/recall-machine', requireAuth, async (req, res) => {
         const boost = boostRes.rows.at(0);
 
         const redPct = Math.max(0.01, Math.min(0.25, parseFloat(boost.reduction_pct) || 0.06));
-        const finActuelleMs = new Date(proj.construction_fin_at).getTime();
-        const restantMs = Math.max(60000, finActuelleMs - Date.now());
+        const refFinMs = proj.etape_fin_at ? new Date(proj.etape_fin_at).getTime() : new Date(proj.construction_fin_at).getTime();
+        const restantMs = Math.max(30000, refFinMs - Date.now());
         const ajoutMs = Math.round(restantMs * (redPct / Math.max(0.1, 1 - redPct)));
-        const nouvelleFinAt = new Date(finActuelleMs + ajoutMs);
+        const nouvelleEtapeFinAt = new Date(refFinMs + ajoutMs);
+        const nouvelleFinTotale = new Date(new Date(proj.construction_fin_at).getTime() + ajoutMs);
         const retraitContrib = Math.round(parseFloat(proj.objectif_euros) * 0.01);
 
         await client.query('DELETE FROM consortium_project_boosts WHERE id = $1', [boost.id]);
         await client.query(`UPDATE player_fleet SET statut = 'ACTIF', parcelle_index = -1 WHERE id = $1`, [fleetId]);
         await client.query(
             `UPDATE consortium_projects
-             SET construction_fin_at = $1, boost_engins_count = GREATEST(0, COALESCE(boost_engins_count, 0) - 1)
-             WHERE id = $2`,
-            [nouvelleFinAt, proj.id]
+             SET etape_fin_at = $1, construction_fin_at = $2, boost_engins_count = GREATEST(0, COALESCE(boost_engins_count, 0) - 1)
+             WHERE id = $3`,
+            [nouvelleEtapeFinAt, nouvelleFinTotale, proj.id]
         );
         await client.query(
             `UPDATE consortium_project_contributions

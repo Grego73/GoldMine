@@ -122,10 +122,14 @@ function rendreInterfaceConsortium(data) {
             : '';
 
         if (projetActif.statut === 'EN_CONSTRUCTION') {
-            const finMs = projetActif.construction_fin_at ? new Date(projetActif.construction_fin_at).getTime() : Date.now();
-            const totMs = Math.max(1000, parseInt(projetActif.construction_total_ms, 10) || 4 * 3600 * 1000);
+            const numEtape = Math.max(1, Math.min(4, parseInt(projetActif.etape_actuelle, 10) || 1));
+            const finMs = projetActif.etape_fin_at
+                ? new Date(projetActif.etape_fin_at).getTime()
+                : (projetActif.construction_fin_at ? new Date(projetActif.construction_fin_at).getTime() : Date.now());
+            const totChantierMs = Math.max(1000, parseInt(projetActif.construction_total_ms, 10) || 4 * 3600 * 1000);
+            const totMs = Math.max(1000, Math.round(totChantierMs / 4));
             const restMs = Math.max(0, finMs - Date.now());
-            const pctTravaux = Math.min(100, Math.max(1, Math.round(((totMs - restMs) / totMs) * 100)));
+            const pctEtape = Math.min(100, Math.max(1, Math.round(((totMs - restMs) / totMs) * 100)));
             const secRest = Math.ceil(restMs / 1000);
             const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
             const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
@@ -143,22 +147,18 @@ function rendreInterfaceConsortium(data) {
                     { num: 4, nom: 'Traitement & Raffinage', slots: 3, categories: ['Trémie', 'Traitement', 'Lavage'], labelCategories: 'Trémie, Traitement ou Lavage' }
                 ];
 
-            let cumul = 0;
-            let etapeActive = null;
+            const etapeActive = etapes.at(numEtape - 1) || etapes.at(0);
             const etapesHtml = etapes.map(et => {
-                const debut = cumul;
-                cumul += et.slots;
-                const remplis = Math.max(0, Math.min(et.slots, boosts.length - debut));
-                const estTerminee = remplis >= et.slots;
-                const estEnCours = !estTerminee && boosts.length >= debut;
-                if (estEnCours) etapeActive = et;
+                const estTerminee = et.num < numEtape;
+                const estEnCours = et.num === numEtape;
                 const bord = estTerminee ? '#10b981' : estEnCours ? '#fbbf24' : '#292524';
                 const badge = estTerminee ? '✅' : estEnCours ? '🔧' : '🔒';
+                const etatTxt = estTerminee ? 'Achevée' : estEnCours ? `${boosts.length}/${et.slots} engins` : 'Verrouillée';
                 return `
                     <div style="background:#1c1917; border:1px solid ${bord}; border-radius:6px; padding:7px 9px; font-size:0.82em;">
                         <div style="display:flex; justify-content:space-between; align-items:center; font-weight:700; color:${estTerminee ? '#34d399' : estEnCours ? '#fbbf24' : '#a8a29e'};">
-                            <span>${badge} Étape ${et.num} : ${et.nom}</span>
-                            <span>${remplis}/${et.slots}</span>
+                            <span>${badge} Étape ${et.num}/4 : ${et.nom}</span>
+                            <span>${etatTxt}</span>
                         </div>
                         <div style="color:#d6d3d1; margin-top:2px;">Requis : <strong>${et.labelCategories}</strong></div>
                     </div>
@@ -166,7 +166,7 @@ function rendreInterfaceConsortium(data) {
             }).join('');
 
             const boostsListHtml = boosts.length === 0
-                ? '<small style="color:#a8a29e;">Aucun engin de soutien déployé pour le moment.</small>'
+                ? '<small style="color:#a8a29e;">Aucun engin déployé sur cette étape pour le moment.</small>'
                 : boosts.map(b => {
                     const estAMoi = Number(b.user_id) === Number(data.currentUserId);
                     const btnRetirer = estAMoi
@@ -175,41 +175,42 @@ function rendreInterfaceConsortium(data) {
                     return `<span style="display:inline-flex; align-items:center; background:#141210; border:1px solid ${estAMoi ? '#fbbf24' : '#0284c7'}; border-radius:4px; padding:3px 8px; font-size:0.84em; color:${estAMoi ? '#fbbf24' : '#38bdf8'};">🚜 ${b.engin_nom} (${b.username})${btnRetirer}</span>`;
                 }).join(' ');
 
-            const enginsCompatibles = etapeActive
-                ? dispoFleet.filter(f => (etapeActive.categories || []).some(req => (f.categorie || '').toLowerCase().includes(req.toLowerCase())))
-                : [];
+            const enginsCompatibles = dispoFleet.filter(f => (etapeActive.categories || []).some(req => (f.categorie || '').toLowerCase().includes(req.toLowerCase())));
+            const slotsPleins = boosts.length >= etapeActive.slots;
 
-            const selectEnginHtml = !etapeActive
-                ? `<div style="font-size:0.84em; color:#34d399; font-weight:700; margin-top:8px;">✅ Toutes les étapes techniques du chantier sont équipées au maximum (10/10 engins) !</div>`
+            const selectEnginHtml = slotsPleins
+                ? `<div style="font-size:0.84em; color:#34d399; font-weight:700; margin-top:8px;">✅ Étape ${numEtape}/4 équipée au maximum (${boosts.length}/${etapeActive.slots}) ! Patientez jusqu'à la fin du chrono pour passer à ${numEtape < 4 ? `l'Étape ${numEtape + 1}/4` : 'la livraison finale'}.</div>`
                 : enginsCompatibles.length > 0
                 ? `<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;">
                     <select id="con-deploy-fleet-id" style="padding:7px 10px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
                         ${enginsCompatibles.map(f => `<option value="${f.id}">${f.nom} (${f.categorie} • ${f.gabarit || 'Moyen'})</option>`).join('')}
                     </select>
-                    <button class="ui small blue button" style="margin:0;" onclick="deployerEnginMegaprojet()">🚜 Déployer sur Étape ${etapeActive.num} (-${redEnginPct}% temps)</button>
+                    <button class="ui small blue button" style="margin:0;" onclick="deployerEnginMegaprojet()">🚜 Déployer sur Étape ${numEtape}/4 (-${redEnginPct}% temps)</button>
                    </div>`
-                : `<div style="font-size:0.83em; color:#fbbf24; margin-top:8px;">⚠️ Étape ${etapeActive.num} (${etapeActive.nom}) requiert : <strong>${etapeActive.labelCategories}</strong> disponible au dépôt.</div>`;
+                : `<div style="font-size:0.83em; color:#fbbf24; margin-top:8px;">⚠️ Étape ${numEtape}/4 (${etapeActive.nom}) requiert : <strong>${etapeActive.labelCategories}</strong> disponible au dépôt.</div>`;
+
+            const labelFinEtape = numEtape < 4 ? `Fin Étape ${numEtape}/4 dans ${hR}h ${mR}m ${sR}s` : `Livraison finale dans ${hR}h ${mR}m ${sR}s`;
 
             blocProjetHtml = `
                 <div style="background:#1c1917; border:1px solid #38bdf8; border-radius:8px; padding:14px; margin-bottom:14px;">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                        <strong style="color:#38bdf8; font-size:1.08em;">🚧 ${projetActif.titre} — TRAVAUX EN COURS</strong>
+                        <strong style="color:#38bdf8; font-size:1.08em;">🚧 ${projetActif.titre} — ÉTAPE ${numEtape}/4</strong>
                         <span class="ui green label">Livraison : ${Math.round(projetActif.recompense_totale).toLocaleString()} €${recompenseOr > 0 ? ` + ${recompenseOr.toLocaleString()} g Or` : ''} + ${bonusCoffre.toLocaleString()} € coffre</span>
                     </div>
                     <div style="margin:10px 0;">
                         <div style="display:flex; justify-content:space-between; font-size:0.9em; margin-bottom:4px;">
-                            <span>Avancement des travaux : <strong>${pctTravaux}%</strong> (${boosts.length}/10 engins en soutien)</span>
-                            <span id="con-project-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:#34d399; font-weight:800;">⏳ Livraison dans ${hR}h ${mR}m ${sR}s</span>
+                            <span>Étape ${numEtape}/4 (${etapeActive.nom}) : <strong>${pctEtape}%</strong></span>
+                            <span id="con-project-timer" data-fin="${finMs}" data-tot="${totMs}" data-etape="${numEtape}" style="color:#34d399; font-weight:800;">⏳ ${labelFinEtape}</span>
                         </div>
                         <div style="background:#292524; height:10px; border-radius:5px; overflow:hidden;">
-                            <div id="con-project-bar" style="background:#38bdf8; width:${pctTravaux}%; height:100%; transition:width 0.5s linear;"></div>
+                            <div id="con-project-bar" style="background:#38bdf8; width:${pctEtape}%; height:100%; transition:width 0.5s linear;"></div>
                         </div>
                     </div>
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:6px; margin-top:8px;">
                         ${etapesHtml}
                     </div>
                     <div style="background:#141210; border:1px solid #292524; border-radius:6px; padding:10px; margin-top:8px;">
-                        <strong style="color:#fbbf24; font-size:0.9em; display:block; margin-bottom:6px;">🚜 Engins de soutien déployés (retirables à tout moment ou restitués à la livraison) :</strong>
+                        <strong style="color:#fbbf24; font-size:0.9em; display:block; margin-bottom:6px;">🚜 Engins déployés sur l'Étape ${numEtape}/4 (restitués automatiquement à la fin de l'étape) :</strong>
                         <div style="display:flex; flex-wrap:wrap; gap:6px;">${boostsListHtml}</div>
                         ${selectEnginHtml}
                     </div>
@@ -525,7 +526,10 @@ setInterval(() => {
     const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
     const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
     const sR = String(secRest % 60).padStart(2, '0');
-    timerEl.innerText = `⏳ Livraison dans ${hR}h ${mR}m ${sR}s`;
+    const numEt = Number(timerEl.getAttribute('data-etape')) || 4;
+    timerEl.innerText = numEt < 4
+        ? `⏳ Fin Étape ${numEt}/4 dans ${hR}h ${mR}m ${sR}s`
+        : `⏳ Livraison finale dans ${hR}h ${mR}m ${sR}s`;
 
     const bar = document.getElementById('con-project-bar');
     if (bar) {
