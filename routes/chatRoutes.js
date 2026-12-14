@@ -26,7 +26,7 @@ router.get('/context', requireAuth, async (req, res) => {
              LEFT JOIN mines m ON m.user_id = u.id
              LEFT JOIN consortium_members cm ON cm.user_id = u.id
              LEFT JOIN consortiums c ON c.id = cm.consortium_id
-             WHERE u.is_banned = FALSE AND u.id <> $1
+             WHERE COALESCE(u.is_banned, FALSE) = FALSE AND u.id <> $1
              ORDER BY is_online DESC, u.username ASC`,
             [userId]
         );
@@ -38,7 +38,7 @@ router.get('/context', requireAuth, async (req, res) => {
              LEFT JOIN mines m ON m.user_id = u.id
              LEFT JOIN consortium_members cm ON cm.user_id = u.id
              LEFT JOIN consortiums c ON c.id = cm.consortium_id
-             WHERE u.is_banned = FALSE AND u.last_active_at IS NOT NULL AND u.last_active_at > CURRENT_TIMESTAMP - INTERVAL '3 minutes'
+             WHERE COALESCE(u.is_banned, FALSE) = FALSE AND u.last_active_at IS NOT NULL AND u.last_active_at > CURRENT_TIMESTAMP - INTERVAL '3 minutes'
              ORDER BY u.username ASC`
         );
         const unreadRes = await pool.query(
@@ -170,10 +170,10 @@ router.post('/send', requireAuth, async (req, res) => {
             const targetUsername = (req.body.targetUsername || '').trim();
             let dest = null;
             if (targetUsername) {
-                const destRes = await pool.query('SELECT id, username FROM users WHERE LOWER(username) = LOWER($1) AND is_banned = FALSE', [targetUsername]);
+                const destRes = await pool.query('SELECT id, username FROM users WHERE LOWER(username) = LOWER($1) AND COALESCE(is_banned, FALSE) = FALSE', [targetUsername]);
                 dest = destRes.rows.at(0);
             } else if (targetId > 0) {
-                const destRes = await pool.query('SELECT id, username FROM users WHERE id = $1 AND is_banned = FALSE', [targetId]);
+                const destRes = await pool.query('SELECT id, username FROM users WHERE id = $1 AND COALESCE(is_banned, FALSE) = FALSE', [targetId]);
                 dest = destRes.rows.at(0);
             }
             if (!dest) return res.status(404).json({ error: 'PDG destinataire introuvable. Vérifiez l’orthographe du pseudo.' });
