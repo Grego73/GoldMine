@@ -206,7 +206,7 @@ async function rafraichirMessagesChat(forcerBas = false) {
     }
 
     const etaitEnBas = (box.scrollHeight - box.scrollTop - box.clientHeight) < 80;
-    const isStaff = typeof etat !== 'undefined' && (etat.role === 'admin' || etat.role === 'moderator');
+    const isStaff = Boolean(document.getElementById('btn-admin-link')?.style.display !== 'none');
     const monNom = document.getElementById('stat-username')?.innerText || (typeof etat !== 'undefined' ? etat.username : '');
 
     box.innerHTML = msgs.map(m => {
