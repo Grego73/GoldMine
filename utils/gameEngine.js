@@ -4,6 +4,7 @@ const { EVENTS_CATALOG } = require('../config/eventsCatalog');
 const { calculerNouveauCoursEau, calculerCoutEauLavage } = require('./waterMarket');
 const { verifierEtBasculerSaisonAuto } = require('./worldSeasonEngine');
 const { calculerBonusRecherche } = require('./researchEngine');
+const { executerTourBots } = require('./botPlayersEngine');
 
 function tirerClientPondere(catalogue) {
     const totalPoids = catalogue.reduce((acc, c) => acc + (parseInt(c.poids_apparition) || 10), 0);
@@ -1127,6 +1128,11 @@ async function forcerClotureMarche4h() {
             [coursOr, JSON.stringify(historique), coursCarburant, JSON.stringify(historiqueCarburant), coursEau, JSON.stringify(historiqueEau), nouveauTauxPromoteur, JSON.stringify(historiquePromoteur), new Date(ancreCycleActuelMs)]
         );
 
+        const resBots4h = await executerTourBots(client);
+        if (resBots4h.active) {
+            trace.push(`🤖 Robots Joueurs : ${resBots4h.botsProcessed} bot(s) ont joué et animé le marché.`);
+        }
+
         await client.query('COMMIT');
         trace.push(`💾 Transaction SQL validée (COMMIT) à ${heureLabel} (Paris).`);
         return { success: true, trace };
@@ -1145,6 +1151,10 @@ async function executerCronHoraire() {
     trace.push(`⏱️ Début Cron Horaire à ${heureParis} (Paris)`);
     try {
         await synchroniserHorlogeServeur();
+        const resBotsH = await executerTourBots();
+        if (resBotsH.active) {
+            trace.push(`🤖 Robots Joueurs : ${resBotsH.botsProcessed} bot(s) ont géré leur mine.`);
+        }
         const resStats = await pool.query(`
             SELECT COUNT(*) AS nb_mines, COALESCE(SUM(stock_or), 0) AS total_or
             FROM mines m JOIN users u ON u.id = m.user_id WHERE u.is_banned = FALSE
