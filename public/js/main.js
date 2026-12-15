@@ -1353,6 +1353,7 @@ async function chargerHistoriqueVentes(type = 'CLIENTS', page = 1) {
     }
     const payload = await res.json();
     const rows = Array.isArray(payload) ? payload : (payload.rows || []);
+    window._salesLogsCache = rows;
     const curPage = payload.page || targetPage;
     const totPages = payload.totalPages || 1;
     const totRows = payload.total ?? rows.length;
@@ -1370,7 +1371,7 @@ async function chargerHistoriqueVentes(type = 'CLIENTS', page = 1) {
         return;
     }
 
-    tbody.innerHTML = rows.map(r => {
+    tbody.innerHTML = rows.map((r, idx) => {
         const dt = new Date(r.resolved_at || r.created_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
         const qteOffre = parseFloat(r.quantite_grammes) || 0;
         const qteVendue = parseFloat(r.quantite_vendue) || 0;
@@ -1404,12 +1405,79 @@ async function chargerHistoriqueVentes(type = 'CLIENTS', page = 1) {
                 <td>${prixU.toFixed(2)} €/g (${mPct >= 0 ? '+' : ''}${mPct}%)</td>
                 <td>${resumeGain}</td>
                 <td>
-                    ${badge}
-                    ${r.motif_resolution ? `<div style="font-size:0.8em; color:#a8a29e; margin-top:4px; line-height:1.3;">${r.motif_resolution}</div>` : ''}
+                    ${r.statut !== 'EN_ATTENTE'
+                        ? `<span onclick="ouvrirDetailVenteClient(${idx})" title="Cliquez pour voir le détail de la résolution" style="cursor:pointer; display:inline-flex; align-items:center; gap:4px;">${badge}<small style="color:#fbbf24;">🔍</small></span>`
+                        : badge}
                 </td>
             </tr>
         `;
     }).join('');
+}
+
+window._salesLogsCache = [];
+
+function ouvrirDetailVenteClient(index) {
+    const r = (window._salesLogsCache || []).at(index);
+    if (!r) return;
+
+    const qteInit = parseFloat(r.quantite_grammes) || 0;
+    const qteVendue = parseFloat(r.quantite_vendue) || 0;
+    const qteRestituee = Math.max(0, +(qteInit - qteVendue).toFixed(1));
+    const prixU = parseFloat(r.prix_unitaire) || 0;
+    const mPct = Math.round((parseFloat(r.marge_demandee) || 0) * 100);
+    const net = parseFloat(r.montant_net) || 0;
+    const dateRes = r.resolved_at ? new Date(r.resolved_at).toLocaleString('fr-FR') : '---';
+    const explication = r.motif_resolution
+        ? r.motif_resolution
+        : 'Vente archivée avant la mise en place du détail automatique de résolution (partage au prorata selon tarif et notoriété mondiale).';
+
+    let overlay = document.getElementById('modal-detail-vente');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'modal-detail-vente';
+        overlay.className = 'modal-overlay';
+        overlay.onclick = (e) => { if (e.target === overlay) overlay.style.display = 'none'; };
+        document.body.appendChild(overlay);
+    }
+
+    overlay.innerHTML = `
+        <div class="modal-box" style="max-width:480px; border:1px solid #fbbf24;">
+            <h3 style="color:#fbbf24; margin-top:0; border-bottom:1px solid #44403c; padding-bottom:10px;">
+                📋 Détail de la Vente — ${r.client_nom}
+            </h3>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:0.92em; margin-bottom:14px;">
+                <div style="background:#1c1917; padding:8px 10px; border-radius:6px;">
+                    <div style="color:#a8a29e; font-size:0.82em;">Statut</div>
+                    <strong style="color:#f5f5f4;">${r.statut}</strong>
+                </div>
+                <div style="background:#1c1917; padding:8px 10px; border-radius:6px;">
+                    <div style="color:#a8a29e; font-size:0.82em;">Clôture</div>
+                    <strong style="color:#f5f5f4;">${dateRes}</strong>
+                </div>
+                <div style="background:#1c1917; padding:8px 10px; border-radius:6px;">
+                    <div style="color:#a8a29e; font-size:0.82em;">Quantité proposée / vendue</div>
+                    <strong style="color:#34d399;">${qteVendue.toLocaleString()} g</strong> / ${qteInit.toLocaleString()} g
+                </div>
+                <div style="background:#1c1917; padding:8px 10px; border-radius:6px;">
+                    <div style="color:#a8a29e; font-size:0.82em;">Or restitué au coffre</div>
+                    <strong style="color:#fb923c;">${qteRestituee.toLocaleString()} g</strong>
+                </div>
+                <div style="background:#1c1917; padding:8px 10px; border-radius:6px;">
+                    <div style="color:#a8a29e; font-size:0.82em;">Tarif négocié</div>
+                    <strong style="color:#fbbf24;">${prixU.toFixed(2)} €/g (${mPct >= 0 ? '+' : ''}${mPct}%)</strong>
+                </div>
+                <div style="background:#1c1917; padding:8px 10px; border-radius:6px;">
+                    <div style="color:#a8a29e; font-size:0.82em;">Montant net encaissé</div>
+                    <strong style="color:#34d399;">+${Math.round(net).toLocaleString()} €</strong>
+                </div>
+            </div>
+            <div style="background:rgba(56,189,248,0.1); border-left:4px solid #38bdf8; padding:10px 12px; border-radius:6px; color:#e0f2fe; font-size:0.9em; line-height:1.45; margin-bottom:14px;">
+                <strong>💡 Analyse du marché (Prix & Notoriété) :</strong><br>${explication}
+            </div>
+            <button type="button" class="ui fluid yellow button" onclick="document.getElementById('modal-detail-vente').style.display='none'">Fermer</button>
+        </div>
+    `;
+    overlay.style.display = 'flex';
 }
 
 function afficherModaleEvenement(ev) {
