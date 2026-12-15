@@ -39,6 +39,13 @@ async function initDB() {
             ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMP DEFAULT NULL;
             ALTER TABLE users ADD COLUMN IF NOT EXISTS register_ip VARCHAR(64) DEFAULT '';
             ALTER TABLE users ADD COLUMN IF NOT EXISTS last_ip VARCHAR(64) DEFAULT '';
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS is_bot BOOLEAN DEFAULT FALSE;
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('botsActifs', 1, 'Activer les Robots Joueurs de test sur le serveur (1 = Oui, 0 = Non)'),
+                ('nbBotsServeur', 5, 'Nombre de Robots Joueurs actifs simultanément sur le serveur'),
+                ('botsParticipationMarche', 1, 'Autoriser les Bots à vendre aux clients, enchérir et animer le marché (1 = Oui, 0 = Non)')
+            ON CONFLICT (key) DO NOTHING;
         `);
 
         // 2. Mines & Entreprises des PDG
