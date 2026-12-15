@@ -35,12 +35,20 @@ async function chargerModuleChat() {
     const joueurActifObj = (chatContextCache.players || []).find(p => Number(p.id) === Number(chatDestinataireId));
     const pseudoActifInit = joueurActifObj ? joueurActifObj.username : (window._chatTargetUsername || '');
 
-    const raccourcisMpHtml = (chatContextCache.unreadBySender || []).length > 0
-        ? `<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; width:100%; margin-top:4px;">
-            <span style="font-size:0.82em; color:#f87171; font-weight:700;">🔴 Non lus :</span>
-            ${(chatContextCache.unreadBySender || []).map(u => {
-                const pseudoEsc = echapperHtmlChat(u.sender_name).replace(/'/g, "\\'");
-                return `<button type="button" class="ui mini red button" style="margin:0; padding:4px 8px;" onclick="choisirSuggestionPseudoChat(${u.sender_id}, '${pseudoEsc}')">✉️ ${echapperHtmlChat(u.sender_name)} (${u.nb})</button>`;
+    const convsRecentes = Array.isArray(chatContextCache.recentConversations) && chatContextCache.recentConversations.length > 0
+        ? chatContextCache.recentConversations
+        : (chatContextCache.unreadBySender || []).map(u => ({ peer_id: u.sender_id, peer_name: u.sender_name, unread_count: u.nb }));
+
+    const raccourcisMpHtml = convsRecentes.length > 0
+        ? `<div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; margin-left:auto;">
+            <span style="font-size:0.82em; color:#a8a29e; font-weight:700;">📩 Récents :</span>
+            ${convsRecentes.slice(0, 3).map(c => {
+                const nbNonLu = parseInt(c.unread_count, 10) || 0;
+                const pseudoEsc = echapperHtmlChat(c.peer_name).replace(/'/g, "\\'");
+                const estActif = Number(c.peer_id) === Number(chatDestinataireId);
+                const btnCls = nbNonLu > 0 ? 'red' : (estActif ? 'yellow' : '');
+                const badge = nbNonLu > 0 ? ` (${nbNonLu})` : '';
+                return `<button type="button" class="ui mini ${btnCls} button" style="margin:0; padding:4px 8px;" onclick="choisirSuggestionPseudoChat(${c.peer_id}, '${pseudoEsc}')">${nbNonLu > 0 ? '🔴' : '💬'} ${echapperHtmlChat(c.peer_name)}${badge}</button>`;
             }).join('')}
            </div>`
         : '';
@@ -60,11 +68,11 @@ async function chargerModuleChat() {
 
             <div id="chat-prive-bar" style="display:${chatCanalActif === 'PRIVE' ? 'flex' : 'none'}; align-items:center; gap:8px; flex-wrap:wrap; background:#1c1917; border:1px solid #44403c; border-radius:6px; padding:10px; margin-bottom:12px;">
                 <span style="color:#fbbf24; font-weight:700;">👤 Destinataire :</span>
-                <div style="position:relative; flex:1; min-width:220px; max-width:340px;">
+                <div style="position:relative; flex:0 1 250px; min-width:190px;">
                     <input type="text" id="chat-target-username" autocomplete="off" value="${echapperHtmlChat(pseudoActifInit)}" oninput="saisirPseudoDestinataireChat(this.value)" onfocus="afficherSuggestionsPseudosChat(this.value)" placeholder="🔍 Taper une lettre du pseudo..." style="width:100%; padding:7px 10px; background:#141210; color:#fbbf24; font-weight:700; border:1px solid #57534e; border-radius:4px;">
                     <div id="chat-pseudo-suggestions" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:500; background:#141210; border:1px solid #d97706; border-radius:6px; margin-top:4px; max-height:220px; overflow-y:auto; box-shadow:0 10px 25px rgba(0,0,0,0.95);"></div>
                 </div>
-                <span id="chat-target-profile-btn">${pseudoActifInit ? `<button type="button" class="ui mini blue button" style="margin:0;" onclick="ouvrirProfilJoueur('${echapperHtmlChat(pseudoActifInit).replace(/'/g, "\\'")}')">🪪 Voir profil</button>` : ''}</span>
+                <span id="chat-target-profile-btn">${pseudoActifInit ? `<button type="button" class="ui mini blue button" style="margin:0;" onclick="ouvrirProfilJoueur('${echapperHtmlChat(pseudoActifInit).replace(/'/g, "\\'")}')">🪪 Profil</button> <button type="button" class="ui mini button" style="margin:0;" onclick="revenirBoiteMpChat()">📥 Récents</button>` : ''}</span>
                 ${raccourcisMpHtml}
             </div>
 
@@ -95,10 +103,30 @@ async function chargerModuleChat() {
     }, 3500);
 }
 
+window._chatInboxLimit = 5;
+window._chatConvLimit = 60;
+
+async function revenirBoiteMpChat() {
+    chatDestinataireId = 0;
+    window._chatTargetUsername = '';
+    window._chatInboxLimit = 5;
+    await chargerModuleChat();
+}
+
+async function remonterHistoriqueMpChat() {
+    if (chatDestinataireId > 0) {
+        window._chatConvLimit = Math.min(200, (window._chatConvLimit || 60) + 40);
+    } else {
+        window._chatInboxLimit = Math.min(100, (window._chatInboxLimit || 5) + 10);
+    }
+    await rafraichirMessagesChat(false);
+}
+
 async function changerCanalChat(nouveauCanal) {
     chatCanalActif = nouveauCanal;
-    if (nouveauCanal === 'PRIVE' && !chatDestinataireId && (chatContextCache.unreadBySender || []).length > 0) {
-        chatDestinataireId = parseInt(chatContextCache.unreadBySender.at(0).sender_id, 10) || 0;
+    if (nouveauCanal === 'PRIVE') {
+        window._chatInboxLimit = 5;
+        window._chatConvLimit = 60;
     }
     await chargerModuleChat();
 }
@@ -141,10 +169,11 @@ async function choisirSuggestionPseudoChat(userId, username) {
     if (inp) inp.value = username;
     const box = document.getElementById('chat-pseudo-suggestions');
     if (box) box.style.display = 'none';
+    window._chatConvLimit = 60;
     const btnProf = document.getElementById('chat-target-profile-btn');
     if (btnProf) {
         const pseudoEsc = echapperHtmlChat(username).replace(/'/g, "\\'");
-        btnProf.innerHTML = `<button type="button" class="ui mini blue button" style="margin:0;" onclick="ouvrirProfilJoueur('${pseudoEsc}')">🪪 Voir profil</button>`;
+        btnProf.innerHTML = `<button type="button" class="ui mini blue button" style="margin:0;" onclick="ouvrirProfilJoueur('${pseudoEsc}')">🪪 Profil</button> <button type="button" class="ui mini button" style="margin:0;" onclick="revenirBoiteMpChat()">📥 Récents</button>`;
     }
     await rafraichirMessagesChat(true);
 }
@@ -181,7 +210,10 @@ async function rafraichirMessagesChat(forcerBas = false) {
     const box = document.getElementById('chat-messages-box');
     if (!box) return;
 
-    const url = `/api/chat/messages?canal=${encodeURIComponent(chatCanalActif)}&targetId=${chatDestinataireId}`;
+    const limitParam = chatCanalActif === 'PRIVE'
+        ? (chatDestinataireId > 0 ? (window._chatConvLimit || 60) : (window._chatInboxLimit || 5))
+        : 60;
+    const url = `/api/chat/messages?canal=${encodeURIComponent(chatCanalActif)}&targetId=${chatDestinataireId}&limit=${limitParam}`;
     const res = await fetch(url);
     if (!res.ok) {
         box.innerHTML = `<div style="text-align:center; color:#f87171; margin:auto;">⚠️ Impossible de charger les messages (Erreur ${res.status}).</div>`;
@@ -195,7 +227,47 @@ async function rafraichirMessagesChat(forcerBas = false) {
     }
 
     if (chatCanalActif === 'PRIVE' && !chatDestinataireId && !(window._chatTargetUsername || '').trim()) {
-        box.innerHTML = `<div style="text-align:center; color:#a8a29e; margin:auto;">✉️ Choisissez un PDG dans la liste ou tapez son pseudo ci-dessus pour démarrer une discussion privée.</div>`;
+        const recents = data.messages || [];
+        const total = parseInt(data.totalCount, 10) || recents.length;
+        if (recents.length === 0) {
+            box.innerHTML = `<div style="text-align:center; color:#a8a29e; margin:auto;">✉️ Aucun message privé reçu ou envoyé pour le moment.<br><small>Tapez le pseudo d'un PDG ci-dessus pour démarrer une discussion privée.</small></div>`;
+            return;
+        }
+        const monNomInbox = document.getElementById('stat-username')?.innerText || '';
+        const btnPlus = total > recents.length
+            ? `<div style="text-align:center; margin-top:6px;">
+                <button type="button" class="ui mini yellow basic button" onclick="remonterHistoriqueMpChat()">⬆️ Remonter dans l'historique (${recents.length} / ${total} affichés)</button>
+               </div>`
+            : `<div style="text-align:center; font-size:0.8em; color:#78716c; margin-top:4px;">Tous vos messages privés (${total}) sont affichés.</div>`;
+
+        box.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #292524; padding-bottom:6px; margin-bottom:4px;">
+                <strong style="color:#fbbf24; font-size:0.9em;">📥 Derniers messages privés (Non lus en priorité)</strong>
+                <small style="color:#a8a29e;">Cliquez sur un message pour répondre</small>
+            </div>
+            ${recents.map(m => {
+                const estRecu = monNomInbox && m.recipient_name === monNomInbox;
+                const estNonLu = estRecu && !m.is_read;
+                const peerId = parseInt(m.peer_id, 10) || 0;
+                const peerName = m.peer_name || (estRecu ? m.sender_name : m.recipient_name) || 'PDG';
+                const peerEsc = echapperHtmlChat(peerName).replace(/'/g, "\\'");
+                const dt = new Date(m.created_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+                const sens = estRecu ? `De <strong>${echapperHtmlChat(peerName)}</strong>` : `À <strong>${echapperHtmlChat(peerName)}</strong>`;
+                const badgeLu = estNonLu
+                    ? `<span class="ui red mini label" style="margin-left:6px;">🔴 Non lu</span>`
+                    : `<span style="color:#78716c; font-size:0.82em; margin-left:6px;">✓ Lu</span>`;
+                return `
+                    <div onclick="choisirSuggestionPseudoChat(${peerId}, '${peerEsc}')" style="cursor:pointer; background:${estNonLu ? 'rgba(239,68,68,0.12)' : '#1c1917'}; border:1px solid ${estNonLu ? '#ef4444' : '#292524'}; border-radius:8px; padding:9px 12px;" onmouseover="this.style.borderColor='#fbbf24'" onmouseout="this.style.borderColor='${estNonLu ? '#ef4444' : '#292524'}'">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.84em; color:#d6d3d1; margin-bottom:4px;">
+                            <span>${estRecu ? '📩' : '📤'} ${sens}${badgeLu}</span>
+                            <span style="color:#a8a29e;">${dt} • <strong style="color:#fbbf24;">↪️ Ouvrir</strong></span>
+                        </div>
+                        <div style="color:#f5f5f4; font-size:0.92em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${echapperHtmlChat(m.contenu)}</div>
+                    </div>
+                `;
+            }).join('')}
+            ${btnPlus}
+        `;
         return;
     }
 
@@ -209,7 +281,11 @@ async function rafraichirMessagesChat(forcerBas = false) {
     const isStaff = Boolean(document.getElementById('btn-admin-link')?.style.display !== 'none');
     const monNom = document.getElementById('stat-username')?.innerText || (typeof etat !== 'undefined' ? etat.username : '');
 
-    box.innerHTML = msgs.map(m => {
+    const btnRemonterConv = (chatCanalActif === 'PRIVE' && msgs.length >= (window._chatConvLimit || 60))
+        ? `<div style="text-align:center; margin-bottom:6px;"><button type="button" class="ui mini yellow basic button" onclick="remonterHistoriqueMpChat()">⬆️ Charger les messages plus anciens</button></div>`
+        : '';
+
+    box.innerHTML = btnRemonterConv + msgs.map(m => {
         const isMe = monNom && m.sender_name === monNom;
         const heure = new Date(m.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
         const tagHtml = m.sender_tag ? `<span style="color:#38bdf8; font-weight:800;">[${echapperHtmlChat(m.sender_tag)}]</span> ` : '';
