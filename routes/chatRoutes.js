@@ -45,7 +45,25 @@ router.get('/context', requireAuth, async (req, res) => {
             `SELECT sender_id, sender_name, COUNT(*) AS nb, MAX(id) AS last_id
              FROM game_chat_messages
              WHERE canal_type = 'PRIVE' AND recipient_id = $1 AND is_read = FALSE
-             GROUP BY sender_id, sender_name`,
+             GROUP BY sender_id, sender_name
+             ORDER BY MAX(id) DESC`,
+            [userId]
+        );
+        const recentConvRes = await pool.query(
+            `SELECT peer_id, peer_name,
+                    MAX(id) AS last_id,
+                    SUM(CASE WHEN recipient_id = $1 AND is_read = FALSE THEN 1 ELSE 0 END) AS unread_count
+             FROM (
+                 SELECT id, recipient_id, is_read,
+                        CASE WHEN sender_id = $1 THEN recipient_id ELSE sender_id END AS peer_id,
+                        CASE WHEN sender_id = $1 THEN recipient_name ELSE sender_name END AS peer_name
+                 FROM game_chat_messages
+                 WHERE canal_type = 'PRIVE' AND (sender_id = $1 OR recipient_id = $1)
+             ) sub
+             WHERE peer_id IS NOT NULL
+             GROUP BY peer_id, peer_name
+             ORDER BY unread_count DESC, MAX(id) DESC
+             LIMIT 10`,
             [userId]
         );
         const consRow = consRes.rows.at(0) || null;
@@ -65,6 +83,7 @@ router.get('/context', requireAuth, async (req, res) => {
             players: playersRes.rows,
             onlinePlayers: onlineRes.rows,
             unreadBySender: unreadRes.rows,
+            recentConversations: recentConvRes.rows,
             latestAllianceMsg
         });
     } catch (err) {
@@ -97,20 +116,42 @@ router.get('/messages', requireAuth, async (req, res) => {
         }
 
         if (canal === 'PRIVE') {
-            if (targetId <= 0) return res.json({ messages: [] });
+            if (targetId <= 0) {
+                const limitRecent = Math.min(100, Math.max(5, parseInt(req.query.limit, 10) || 5));
+                const recentMsgsRes = await pool.query(
+                    `SELECT m.*,
+                            CASE WHEN m.sender_id = $1 THEN m.recipient_id ELSE m.sender_id END AS peer_id,
+                            CASE WHEN m.sender_id = $1 THEN m.recipient_name ELSE m.sender_name END AS peer_name
+                     FROM game_chat_messages m
+                     WHERE m.canal_type = 'PRIVE' AND (m.sender_id = $1 OR m.recipient_id = $1)
+                     ORDER BY m.is_read ASC, m.id DESC
+                     LIMIT $2`,
+                    [userId, limitRecent]
+                );
+                const countRes = await pool.query(
+                    `SELECT COUNT(*) AS total FROM game_chat_messages WHERE canal_type = 'PRIVE' AND (sender_id = $1 OR recipient_id = $1)`,
+                    [userId]
+                );
+                return res.json({
+                    messages: recentMsgsRes.rows,
+                    isInboxOverview: true,
+                    totalCount: parseInt(countRes.rows.at(0)?.total, 10) || 0
+                });
+            }
             await pool.query(
                 `UPDATE game_chat_messages SET is_read = TRUE
                  WHERE canal_type = 'PRIVE' AND sender_id = $1 AND recipient_id = $2 AND is_read = FALSE`,
                 [targetId, userId]
             );
+            const limitConv = Math.min(200, Math.max(60, parseInt(req.query.limit, 10) || 60));
             const msgRes = await pool.query(
                 `SELECT * FROM (
                     SELECT * FROM game_chat_messages
                     WHERE canal_type = 'PRIVE'
                       AND ((sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1))
-                    ORDER BY id DESC LIMIT 60
+                    ORDER BY id DESC LIMIT $3
                  ) sub ORDER BY id ASC`,
-                [userId, targetId]
+                [userId, targetId, limitConv]
             );
             return res.json({ messages: msgRes.rows });
         }
