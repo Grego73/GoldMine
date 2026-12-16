@@ -40,12 +40,6 @@ async function initDB() {
             ALTER TABLE users ADD COLUMN IF NOT EXISTS register_ip VARCHAR(64) DEFAULT '';
             ALTER TABLE users ADD COLUMN IF NOT EXISTS last_ip VARCHAR(64) DEFAULT '';
             ALTER TABLE users ADD COLUMN IF NOT EXISTS is_bot BOOLEAN DEFAULT FALSE;
-
-            INSERT INTO game_settings (key, value, label) VALUES
-                ('botsActifs', 1, 'Activer les Robots Joueurs de test sur le serveur (1 = Oui, 0 = Non)'),
-                ('nbBotsServeur', 5, 'Nombre de Robots Joueurs actifs simultanément sur le serveur'),
-                ('botsParticipationMarche', 1, 'Autoriser les Bots à vendre aux clients, enchérir et animer le marché (1 = Oui, 0 = Non)')
-            ON CONFLICT (key) DO NOTHING;
         `);
 
         // 2. Mines & Entreprises des PDG
@@ -136,7 +130,19 @@ async function initDB() {
                 value NUMERIC NOT NULL,
                 label VARCHAR(150) NOT NULL
             );
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('botsActifs', 1, 'Activer les Robots Joueurs de test sur le serveur (1 = Oui, 0 = Non)'),
+                ('nbBotsServeur', 5, 'Nombre de Robots Joueurs actifs simultanément sur le serveur'),
+                ('botsParticipationMarche', 1, 'Autoriser les Bots à vendre aux clients, enchérir et animer le marché (1 = Oui, 0 = Non)'),
+                ('coutDetecteur1', 1500, 'Coût achat Détecteur VLF Niv. 1 (€)'),
+                ('bonusDetecteur1Pct', 0.25, 'Bonus rendement orpaillage Détecteur Niv. 1 (0.25 = +25%)'),
+                ('coutDetecteur2', 4500, 'Coût achat Détecteur Multi-Fréquences Niv. 2 (€)'),
+                ('bonusDetecteur2Pct', 0.60, 'Bonus rendement orpaillage Détecteur Niv. 2 (0.60 = +60%)'),
+                ('coutDetecteur3', 12000, 'Coût achat Détecteur Induction Pulsée Niv. 3 (€)'),
+                ('bonusDetecteur3Pct', 1.00, 'Bonus rendement orpaillage Détecteur Niv. 3 (1.00 = +100%)')
+            ON CONFLICT (key) DO NOTHING;
         `);
+
 
         // 7. Textes éditables du site
         await client.query(`
@@ -289,22 +295,6 @@ async function initDB() {
         if (parseInt(checkSettings.rows.at(0).count) === 0) {
             throw new Error('Base de données non configurée : table game_settings vide.');
         }
-        // 6. Variables d'équilibrage (gérées en Admin)
-        await client.query(`
-            CREATE TABLE IF NOT EXISTS game_settings (
-                key VARCHAR(60) PRIMARY KEY,
-                value NUMERIC NOT NULL,
-                label VARCHAR(150) NOT NULL
-            );
-            INSERT INTO game_settings (key, value, label) VALUES
-                ('coutDetecteur1', 1500, 'Coût achat Détecteur VLF Niv. 1 (€)'),
-                ('bonusDetecteur1Pct', 0.25, 'Bonus rendement orpaillage Détecteur Niv. 1 (0.25 = +25%)'),
-                ('coutDetecteur2', 4500, 'Coût achat Détecteur Multi-Fréquences Niv. 2 (€)'),
-                ('bonusDetecteur2Pct', 0.60, 'Bonus rendement orpaillage Détecteur Niv. 2 (0.60 = +60%)'),
-                ('coutDetecteur3', 12000, 'Coût achat Détecteur Induction Pulsée Niv. 3 (€)'),
-                ('bonusDetecteur3Pct', 1.00, 'Bonus rendement orpaillage Détecteur Niv. 3 (1.00 = +100%)')
-            ON CONFLICT (key) DO NOTHING;
-        `);
         await client.query(`
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS niveau INTEGER DEFAULT 1;
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS prestige_points INTEGER DEFAULT 0;
