@@ -52,6 +52,7 @@ Gold Mine/
 │
 ├── utils/
 │   ├── gameEngine.js             # Moteur temps réel (tick 60s, clôture marché 4h, cycles quotidien/hebdo)
+│   ├── botPlayersEngine.js       # Robots Joueurs IA de test et animation du marché
 │   ├── waterMarket.js            # Gestion du cours de l'eau (€/m³) et consommation au lavage
 │   ├── worldSeasonEngine.js      # Saturation serveur, Panthéon (world_hall_of_fame) & saisons mondiales
 │   ├── researchEngine.js         # Moteur Laboratoire R&D (5 technologies jusqu'au Niv. 5)
