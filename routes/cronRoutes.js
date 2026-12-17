@@ -14,7 +14,7 @@ function verifierCleCron(req) {
 router.get('/', async (req, res) => {
     if (!verifierCleCron(req)) return res.status(403).json({ error: 'Clé Cron invalide' });
 
-    const mode = (req.query.mode || 'all').toLowerCase();
+    const mode = (req.query.mode || 'hourly').toLowerCase();
     const rapports = {};
     const debutMs = Date.now();
 
@@ -31,10 +31,10 @@ router.get('/', async (req, res) => {
         if (mode === 'market-4h' || mode === 'all') {
             rapports.market4h = await forcerClotureMarche4h();
         }
-        if (mode === 'daily' || mode === 'all') {
+        if (mode === 'daily') {
             rapports.daily = await forcerCycleQuotidien();
         }
-        if (mode === 'weekly' || mode === 'all') {
+        if (mode === 'weekly') {
             rapports.weekly = await forcerFactureHebdomadaire();
         }
 

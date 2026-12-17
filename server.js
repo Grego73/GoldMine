@@ -108,6 +108,16 @@ function demarrerHorloge() {
 // Routes toujours accessibles (même en maintenance)
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/cron', cronRoutes);
+
+app.get('/api/health', async (req, res) => {
+    try {
+        await synchroniserHorlogeServeur();
+        res.json({ status: 'ok', timestamp: new Date().toISOString() });
+    } catch (err) {
+        res.status(500).json({ status: 'error', error: err.message });
+    }
+});
 
 // Verrou de maintenance pour les routes de jeu uniquement (avec tentative de reprise auto)
 app.use('/api', async (req, res, next) => {
@@ -134,19 +144,9 @@ app.use('/api/hr', hrRoutes);
 app.use('/api/bank', bankRoutes);
 app.use('/api/consortium', consortiumRoutes);
 app.use('/api/research', researchRoutes);
-app.use('/api/cron', cronRoutes);
 app.use('/api/vip', vipRoutes);
 app.use('/api/forum', forumRoutes);
 app.use('/api/chat', chatRoutes);
-
-app.get('/api/health', async (req, res) => {
-    try {
-        await synchroniserHorlogeServeur();
-        res.json({ status: 'ok', timestamp: new Date().toISOString() });
-    } catch (err) {
-        res.status(500).json({ status: 'error', error: err.message });
-    }
-});
 
 async function startServer() {
     try {
