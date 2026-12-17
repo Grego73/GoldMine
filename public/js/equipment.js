@@ -208,10 +208,17 @@ function rendreMaFlotte() {
     const foreusesMobiliseesMap = new Map();
     for (const secFor of foragesEnCours) {
         const profSec = parseInt(secFor.profondeurMetres, 10) || 20;
-        const idxMatch = foreusesDisponiblesTriees.findIndex(f => getCapForeuse(f) >= profSec);
-        if (idxMatch !== -1) {
-            const choisie = foreusesDisponiblesTriees.splice(idxMatch, 1).at(0);
-            foreusesMobiliseesMap.set(`${choisie._k}:${choisie.id}`, secFor);
+        const surSecteur = foreusesDisponiblesTriees.filter(f => parseInt(f.parcelle_index, 10) === secFor._idx && getCapForeuse(f) >= profSec);
+        if (surSecteur.length > 0) {
+            for (const fSec of surSecteur) {
+                foreusesMobiliseesMap.set(`${fSec._k}:${fSec.id}`, secFor);
+            }
+        } else {
+            const idxMatch = foreusesDisponiblesTriees.findIndex(f => !foreusesMobiliseesMap.has(`${f._k}:${f.id}`) && getCapForeuse(f) >= profSec);
+            if (idxMatch !== -1) {
+                const choisie = foreusesDisponiblesTriees.at(idxMatch);
+                foreusesMobiliseesMap.set(`${choisie._k}:${choisie.id}`, secFor);
+            }
         }
     }
 
