@@ -443,6 +443,11 @@ router.post('/action', requireAuth, async (req, res) => {
             }
 
             if (!p.estSondee) {
+                if (p.enAttenteNouveauFilon && p.nouveauFilonAt && Date.now() < Number(p.nouveauFilonAt)) {
+                    const minsAtt = Math.max(1, Math.ceil((Number(p.nouveauFilonAt) - Date.now()) / 60000));
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `⏳ ${p.nom} est en attente d'un nouveau filon (disponible dans ~${Math.floor(minsAtt / 60)}h${String(minsAtt % 60).padStart(2, '0')}).` });
+                }
                 if (p.enCoursForage && p.forageFinAt && Date.now() < Number(p.forageFinAt)) {
                     const minsRest = Math.max(1, Math.ceil((Number(p.forageFinAt) - Date.now()) / 60000));
                     const hR = Math.floor(minsRest / 60);

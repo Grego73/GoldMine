@@ -1123,6 +1123,10 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
         const pCible = parcelles.at(pIdx);
         const nomSecteur = pCible?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
 
+        if (pCible && pCible.enAttenteNouveauFilon && pCible.nouveauFilonAt && Date.now() < Number(pCible.nouveauFilonAt)) {
+            return res.status(400).json({ error: `⏳ ${nomSecteur} est gelé en attente d'un nouveau filon : impossible d'y affecter du matériel.` });
+        }
+
         if (estForeuse && pCible) {
             const cfg = getGameConfig();
             const niv = Math.min(10, Math.max(1, parseInt(mineRes.rows.at(0)?.niveau, 10) || 1));
