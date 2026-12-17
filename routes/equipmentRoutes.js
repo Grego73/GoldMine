@@ -618,6 +618,11 @@ router.post('/repair', requireAuth, async (req, res) => {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Cet engin n’est pas disponible pour une révision préventive.' });
         }
+        const errForageRev = await verifierForeuseDisponiblePourRetrait(client, userId, engin);
+        if (errForageRev) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: errForageRev });
+        }
 
         const usure = parseFloat(engin.usure_actuelle) || 0;
         if (usure <= 0) {
