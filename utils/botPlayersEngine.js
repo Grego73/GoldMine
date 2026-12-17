@@ -120,10 +120,16 @@ async function executerTourBots(clientDbExterne = null) {
             let niveau = parseInt(mine.niveau, 10) || 1;
             let prestige = parseInt(mine.prestige_points, 10) || 0;
             let moral = Math.min(100, Math.max(65, (parseFloat(mine.moral) || 80) + 2));
+            let parcelleActive = parseInt(mine.parcelle_active, 10) || 0;
+            let factureAttente = parseFloat(mine.facture_en_attente) || 0;
             const parcelles = Array.isArray(mine.parcelles) ? mine.parcelles : genererParcellesInitiales();
 
-            // 1. Présence en ligne réaliste
+            // 1. Présence en ligne réaliste & règlement facture hebdomadaire
             await clientDb.query('UPDATE users SET last_active_at = NOW() WHERE id = $1', [bot.id]);
+            if (factureAttente > 0 && argent >= factureAttente) {
+                argent -= factureAttente;
+                factureAttente = 0;
+            }
 
             // 2. Effectifs orpaillage & détecteur
             if (mineurs < 10 && argent > coutMineur * 4) {
@@ -198,22 +204,32 @@ async function executerTourBots(clientDbExterne = null) {
                     const vitesseInit = Math.round(((parseFloat(candidat.vitesse_min_th) || 30) + (parseFloat(candidat.vitesse_max_th) || 60)) / 2);
                     await clientDb.query(
                         `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
-                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, 'ACTIF')`,
-                        [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Moyen', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1]
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
+                        [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Moyen', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
                     );
                 }
             }
 
-            // 6. Prospection & ouverture d'une seconde fosse si la première s'épuise
-            const fosse0 = parcelles.at(0);
-            if (fosse0 && (parseFloat(fosse0.reserveReelle) || 0) < 250 && parcelles.length > 1) {
-                const fosse1 = parcelles.at(1);
-                if (fosse1 && !fosse1.estOuverte && argent > 12000) {
-                    fosse1.estSondee = true;
-                    fosse1.estOuverte = true;
-                    fosse1.estDecapee = true;
-                    fosse1.sterilesRestants = 0;
-                    argent -= 5000;
+            // 6. Prospection, ouverture et bascule de toute la flotte vers le secteur suivant dès épuisement
+            const fosseCourante = parcelles.at(parcelleActive);
+            if (fosseCourante && (parseFloat(fosseCourante.reserveReelle) || 0) < 250) {
+                const idxSuivant = parcelles.findIndex((p, i) => i !== parcelleActive && (parseFloat(p.reserveReelle) || 0) >= 250);
+                if (idxSuivant >= 0) {
+                    const fosseSuiv = parcelles.at(idxSuivant);
+                    if (!fosseSuiv.estOuverte && argent > 10000) {
+                        fosseSuiv.estSondee = true;
+                        fosseSuiv.estOuverte = true;
+                        fosseSuiv.estDecapee = true;
+                        fosseSuiv.sterilesRestants = 0;
+                        argent -= 5000;
+                    }
+                    if (fosseSuiv.estOuverte) {
+                        parcelleActive = idxSuivant;
+                        await clientDb.query(
+                            `UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2`,
+                            [parcelleActive, bot.id]
+                        );
+                    }
                 }
             }
 
@@ -254,8 +270,8 @@ async function executerTourBots(clientDbExterne = null) {
             }
 
             await clientDb.query(
-                `UPDATE mines SET argent = $1, stock_or = $2, mineurs = $3, conducteurs = $4, mecaniciens = $5, chefs_equipe = $6, detecteur_niveau = $7, niveau = $8, prestige_points = $9, moral = $10, parcelles = $11::jsonb, updated_at = NOW()
-                 WHERE user_id = $12`,
+                `UPDATE mines SET argent = $1, stock_or = $2, mineurs = $3, conducteurs = $4, mecaniciens = $5, chefs_equipe = $6, detecteur_niveau = $7, niveau = $8, prestige_points = $9, moral = $10, parcelles = $11::jsonb, parcelle_active = $12, facture_en_attente = $13, updated_at = NOW()
+                 WHERE user_id = $14`,
                 [
                     +argent.toFixed(2),
                     +stockOr.toFixed(2),
@@ -268,6 +284,8 @@ async function executerTourBots(clientDbExterne = null) {
                     prestige,
                     moral,
                     JSON.stringify(parcelles),
+                    parcelleActive,
+                    +factureAttente.toFixed(2),
                     bot.id
                 ]
             );
@@ -285,3 +303,4 @@ async function executerTourBots(clientDbExterne = null) {
 }
 
 module.exports = { assurerRobotsServeur, executerTourBots };
+
