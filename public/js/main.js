@@ -994,7 +994,39 @@ function dessinerCarte() {
                     st.manqueEmployesSecteur ? `<div style="color:#fb923c; font-weight:700; margin-top:2px;">⚠️ Manque d'employés</div>` : ''
                 ].join('');
 
-                const debitLiveSec = st.estEnDecapage ? 0 : +(st.totalTerreTh * multChefCarte).toFixed(2);
+                const hasRseEau = Array.isArray(etat.cadres) && etat.cadres.includes('RSE');
+                const coutEauBase = parseFloat(CONFIG.coutDossierPermisEau) || 1500;
+                const coutPermisEau = hasRseEau ? Math.round(coutEauBase * 0.75) : Math.round(coutEauBase);
+                const expEauMs = p.permisEauExpireAt ? new Date(p.permisEauExpireAt).getTime() : 0;
+                const instEauMs = p.permisEauInstructionFinAt ? new Date(p.permisEauInstructionFinAt).getTime() : 0;
+                const carenceEauMs = p.permisEauProchaineDemandeAt ? new Date(p.permisEauProchaineDemandeAt).getTime() : 0;
+                const permisEauValide = (p.permisEauStatut === 'ACCORDE' && expEauMs > Date.now()) || (i === 0 && !p.permisEauStatut);
+
+                let blocPermisEauTuile = '';
+                if (!p.enCoursRehab && (parseFloat(p.reserveReelle) || 0) > 0) {
+                    if (permisEauValide) {
+                        const finEauTxt = expEauMs > Date.now()
+                            ? ` (exp. ${new Date(expEauMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})`
+                            : ' (inclus)';
+                        blocPermisEauTuile = `<div style="color:#22d3ee; font-size:0.78em; margin-top:3px;">💧 Permis eau : <strong>OK</strong>${finEauTxt}</div>`;
+                    } else if (p.permisEauStatut === 'EN_INSTRUCTION') {
+                        const minInst = Math.max(1, Math.ceil((instEauMs - Date.now()) / 60000));
+                        blocPermisEauTuile = `<div style="color:#fbbf24; font-size:0.78em; margin-top:3px;">⏳ Permis eau en instruction (~${minInst} min)</div>`;
+                    } else if (p.permisEauStatut === 'REFUSE' && carenceEauMs > Date.now()) {
+                        const minCar = Math.max(1, Math.ceil((carenceEauMs - Date.now()) / 60000));
+                        blocPermisEauTuile = `<div style="color:#f87171; font-size:0.78em; margin-top:3px;">❌ Permis eau refusé (nouveau dossier dans ${minCar} min)</div>`;
+                    } else {
+                        const lblBtnEau = p.permisEauStatut === 'ACCORDE' ? '🔄 Renouveler permis eau' : '💧 Demander permis eau';
+                        blocPermisEauTuile = `
+                            <div style="margin-top:4px;">
+                                <div style="color:#f87171; font-size:0.78em; font-weight:700;">⚠️ Permis eau requis pour le lavage</div>
+                                <button class="ui mini teal button" style="margin-top:3px; padding:4px 8px;" onclick="event.stopPropagation(); demanderPermisEau(${p.id})">${lblBtnEau} (${coutPermisEau.toLocaleString()} €)</button>
+                            </div>
+                        `;
+                    }
+                }
+
+                const debitLiveSec = (st.estEnDecapage || !permisEauValide) ? 0 : +(st.totalTerreTh * multChefCarte).toFixed(2);
                 const resLiveInit = Math.max(0, (parseFloat(p.reserveReelle) || 0) - debitLiveSec * heuresDejaEcoulees);
 
                 let blocEtat = '';
@@ -1145,6 +1177,7 @@ function dessinerCarte() {
                     ${infoTeneurHtml}
                     <div style="margin-top:6px; padding:6px; background:rgba(0,0,0,0.35); border-radius:4px; font-size:0.82em;">
                         ${badgeOrp}
+                        ${blocPermisEauTuile}
                         ${blocEtat}
                     </div>
                     ${btnChantier}
@@ -2392,7 +2425,29 @@ function rendreChantierSecteur(idx) {
             `;
         }).join('');
 
-        if (st.debitChaine <= 0) {
+        const hasRseChantier = Array.isArray(etat.cadres) && etat.cadres.includes('RSE');
+        const coutEauChantierBase = parseFloat(CONFIG.coutDossierPermisEau) || 1500;
+        const coutPermisChantier = hasRseChantier ? Math.round(coutEauChantierBase * 0.75) : Math.round(coutEauChantierBase);
+        const expEauChantierMs = p.permisEauExpireAt ? new Date(p.permisEauExpireAt).getTime() : 0;
+        const instEauChantierMs = p.permisEauInstructionFinAt ? new Date(p.permisEauInstructionFinAt).getTime() : 0;
+        const carenceEauChantierMs = p.permisEauProchaineDemandeAt ? new Date(p.permisEauProchaineDemandeAt).getTime() : 0;
+        const permisEauChantierOk = (p.permisEauStatut === 'ACCORDE' && expEauChantierMs > Date.now()) || (idx === 0 && !p.permisEauStatut);
+
+        if (!permisEauChantierOk) {
+            if (p.permisEauStatut === 'EN_INSTRUCTION') {
+                const minInstC = Math.max(1, Math.ceil((instEauChantierMs - Date.now()) / 60000));
+                alertEl.innerHTML = `<span class="ui orange label">⏳ Permis d'utilisation des eaux en cours d'instruction (décision dans ~${minInstC} min) — Lavage industriel en pause.</span>`;
+            } else if (p.permisEauStatut === 'REFUSE' && carenceEauChantierMs > Date.now()) {
+                const minCarC = Math.max(1, Math.ceil((carenceEauChantierMs - Date.now()) / 60000));
+                alertEl.innerHTML = `<span class="ui red label">❌ Permis d'utilisation des eaux refusé — Nouvelle demande possible dans ${minCarC} min.</span>`;
+            } else {
+                const lblBtnC = p.permisEauStatut === 'ACCORDE' ? '🔄 Renouveler le permis eau' : '💧 Demander le permis eau';
+                alertEl.innerHTML = `
+                    <span class="ui red label">⚠️ Permis d'utilisation des eaux requis pour activer le Lavage (7. 💧 Lavage) !</span>
+                    <button class="ui mini teal button" onclick="demanderPermisEau(${p.id})">${lblBtnC} (${coutPermisChantier.toLocaleString()} €)</button>
+                `;
+            }
+        } else if (st.debitChaine <= 0) {
             alertEl.innerHTML = `<span class="ui red label">🚨 Chaîne incomplète (0 t/h mécanisé) : il faut les 7 étapes dans l'ordre (⛏️ Excavation → 🚛 Transport → 🏗️ Chargement → 📥 Trémie → ➿ Convoyeur → ⚙️ Traitement → 💧 Lavage) !</span>`;
         } else if (!st.estEquilibre) {
             const orHeure = +(st.totalTerreTh * p.pureteReelle).toFixed(2);
