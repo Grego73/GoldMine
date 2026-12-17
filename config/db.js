@@ -139,14 +139,13 @@ async function initDB() {
                 ('coutDetecteur2', 4500, 'Coût achat Détecteur Multi-Fréquences Niv. 2 (€)'),
                 ('bonusDetecteur2Pct', 0.60, 'Bonus rendement orpaillage Détecteur Niv. 2 (0.60 = +60%)'),
                 ('coutDetecteur3', 12000, 'Coût achat Détecteur Induction Pulsée Niv. 3 (€)'),
-                ('bonusDetecteur3Pct', 1.00, 'Bonus rendement orpaillage Détecteur Niv. 3 (1.00 = +100%)')
+                ('bonusDetecteur3Pct', 1.00, 'Bonus rendement orpaillage Détecteur Niv. 3 (1.00 = +100%)'),
                 ('coutDossierPermisEau', 1500, 'Frais de dossier demande de permis eau par parcelle (€)'),
                 ('dureeInstructionPermisEauMin', 15, 'Durée instruction administrative permis eau (minutes)'),
                 ('dureeValiditePermisEauHeures', 72, 'Durée de validité d un permis eau accordé (heures)'),
                 ('delaiRejetPermisEauHeures', 2, 'Délai avant nouvelle demande après refus permis eau (heures)'),
                 ('chanceBasePermisEauPct', 0.70, 'Chance de base acceptation permis eau (0.70 = 70%)'),
-                ('bonusRsePermisEauPct', 0.25, 'Bonus acceptation permis eau avec Directeur RSE (0.25 = +25%)'),
-
+                ('bonusRsePermisEauPct', 0.25, 'Bonus acceptation permis eau avec Directeur RSE (0.25 = +25%)')
             ON CONFLICT (key) DO NOTHING;
         `);
 
