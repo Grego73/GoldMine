@@ -1005,9 +1005,14 @@ function dessinerCarte() {
                 let blocPermisEauTuile = '';
                 if (!p.enCoursRehab && (parseFloat(p.reserveReelle) || 0) > 0) {
                     if (permisEauValide) {
-                        const finEauTxt = expEauMs > Date.now()
-                            ? ` (exp. ${new Date(expEauMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})`
-                            : ' (inclus)';
+                        let finEauTxt = ' (inclus)';
+                        if (expEauMs > Date.now()) {
+                            const hRestEau = Math.max(1, Math.round((expEauMs - Date.now()) / 3600000));
+                            const dEau = new Date(expEauMs);
+                            const dateStr = dEau.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+                            const heureStr = dEau.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                            finEauTxt = ` (~${hRestEau}h • exp. ${dateStr} ${heureStr})`;
+                        }
                         blocPermisEauTuile = `<div style="color:#22d3ee; font-size:0.78em; margin-top:3px;">💧 Permis eau : <strong>OK</strong>${finEauTxt}</div>`;
                     } else if (p.permisEauStatut === 'EN_INSTRUCTION') {
                         const minInst = Math.max(1, Math.ceil((instEauMs - Date.now()) / 60000));
