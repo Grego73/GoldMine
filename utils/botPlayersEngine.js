@@ -264,10 +264,24 @@ async function executerTourBots(clientDbExterne = null) {
             const multNiv = parseFloat(cfg.multiplicateurSeuilNiveau) || 2.5;
             const patrimoine = argent + (stockOr * coursOr);
             const seuilRequis = Math.round(seuilBase * Math.pow(multNiv, Math.max(0, niveau - 1)));
+            let niveauUpLog = '';
             if (patrimoine >= seuilRequis && niveau < 15) {
                 niveau += 1;
                 prestige += 100;
+                niveauUpLog = `🏆 Passage au Niveau ${niveau}`;
             }
+
+            const resumeBot = [
+                niveauUpLog,
+                `Trésorerie : ${Math.round(argent).toLocaleString()} €`,
+                `Coffre : ${Math.round(stockOr).toLocaleString()} g`,
+                `Flotte : ${flotte.length} engin(s) sur Secteur ${String.fromCharCode(65 + parcelleActive)}`
+            ].filter(Boolean).join(' • ');
+
+            await clientDb.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'BOT', $3)`,
+                [bot.id, bot.username, `🤖 Tour IA exécuté — ${resumeBot}`]
+            );
 
             await clientDb.query(
                 `UPDATE mines SET argent = $1, stock_or = $2, mineurs = $3, conducteurs = $4, mecaniciens = $5, chefs_equipe = $6, detecteur_niveau = $7, niveau = $8, prestige_points = $9, moral = $10, parcelles = $11::jsonb, parcelle_active = $12, facture_en_attente = $13, updated_at = NOW()

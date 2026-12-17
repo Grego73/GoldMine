@@ -12,6 +12,15 @@ function requireAuth(req, res, next) {
 
 const FAMILLES_MATERIEL = ['Forage', 'Levage', 'Décapage', 'Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
 
+async function logEquipement(db, userId, details) {
+    const uRes = await db.query('SELECT username FROM users WHERE id = $1', [userId]);
+    const username = uRes.rows.at(0)?.username || `PDG #${userId}`;
+    await db.query(
+        `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'MATERIEL', $3)`,
+        [userId, username, details]
+    );
+}
+
 function calculerPrixPiece(cfg, categorie, gabarit) {
     const cat = (categorie || '').toLowerCase();
     let base = parseFloat(cfg.prixPieceExcavation) || 500;
@@ -284,17 +293,19 @@ router.post('/list-sale', requireAuth, async (req, res) => {
         }
 
         const expiresAt = new Date(Date.now() + heures * 3600 * 1000);
+        const msgSale = `🏷️ ${engin.nom} mis en ${mode === 'BROCANTE' ? 'vente directe' : 'enchères'} (${prix.toLocaleString()} € / ${heures}h).`;
         await client.query(`UPDATE player_fleet SET statut = 'EN_VENTE' WHERE id = $1`, [fleetId]);
         await client.query(
             `INSERT INTO market_auctions (fleet_id, seller_id, mode_vente, prix_depart, prix_actuel, expires_at)
              VALUES ($1, $2, $3, $4, $4, $5)`,
             [fleetId, userId, mode, prix, expiresAt]
         );
+        await logEquipement(client, userId, msgSale);
 
         await client.query('COMMIT');
         res.json({
             success: true,
-            message: `${engin.nom} mis en ${mode === 'BROCANTE' ? 'vente directe' : 'enchères'} (${prix.toLocaleString()} € / ${heures}h).`
+            message: msgSale
         });
     } catch (err) {
         await client.query('ROLLBACK');
@@ -363,6 +374,8 @@ router.post('/bid', requireAuth, async (req, res) => {
             await client.query('UPDATE mines SET argent = argent + $1, foreuses = GREATEST(0, foreuses - 1) WHERE user_id = $2', [netVendeur, auc.seller_id]);
             await client.query(`UPDATE player_fleet SET owner_id = $1, statut = 'ACTIF', parcelle_index = -1 WHERE id = $2`, [userId, auc.fleet_id]);
             await client.query('DELETE FROM market_auctions WHERE id = $1', [auctionId]);
+            await logEquipement(client, userId, `🛒 Achat brocante : ${auc.nom} (-${prixActuel.toLocaleString()} €)`);
+            await logEquipement(client, auc.seller_id, `💰 Vente brocante : ${auc.nom} (+${Math.round(netVendeur).toLocaleString()} € net)`);
 
             await client.query('COMMIT');
             return res.json({ success: true, message: `Achat brocante réussi : ${auc.nom} pour ${prixActuel.toLocaleString()} € !` });
@@ -387,14 +400,16 @@ router.post('/bid', requireAuth, async (req, res) => {
             await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [prixActuel, auc.highest_bidder_id]);
         }
 
+        const msgBid = `🔨 Enchère placée : ${offre.toLocaleString()} € sur ${auc.nom} !`;
         await client.query('UPDATE mines SET argent = argent - $1 WHERE user_id = $2', [offre, userId]);
         await client.query(
             'UPDATE market_auctions SET prix_actuel = $1, highest_bidder_id = $2 WHERE id = $3',
             [offre, userId, auctionId]
         );
+        await logEquipement(client, userId, msgBid);
 
         await client.query('COMMIT');
-        res.json({ success: true, message: `Enchère placée : ${offre.toLocaleString()} € sur ${auc.nom} !` });
+        res.json({ success: true, message: msgBid });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur bid :', err);
@@ -639,11 +654,13 @@ router.post('/repair', requireAuth, async (req, res) => {
             return res.status(400).json({ error: `Trésorerie insuffisante pour cette révision (${coutRev.toLocaleString()} € requis).` });
         }
 
+        const msgRev = `🔧 Révision préventive effectuée sur ${engin.nom} : usure remise à 0 % (-${coutRev.toLocaleString()} €).`;
         await client.query('UPDATE mines SET argent = argent - $1 WHERE user_id = $2', [coutRev, userId]);
         await client.query('UPDATE player_fleet SET usure_actuelle = 0 WHERE id = $1', [fleetId]);
+        await logEquipement(client, userId, msgRev);
 
         await client.query('COMMIT');
-        res.json({ success: true, message: `🔧 Révision préventive effectuée sur ${engin.nom} : usure remise à 0 % (-${coutRev.toLocaleString()} €).` });
+        res.json({ success: true, message: msgRev });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur /repair :', err);
@@ -682,12 +699,14 @@ router.post('/buy-parts', requireAuth, async (req, res) => {
         const stock = mineRes.rows.at(0).pieces_stock || {};
         stock[stockKey] = (parseInt(stock[stockKey]) || 0) + quantite;
 
+        const msgParts = `🏢 Concessionnaire ${famNorm} (${gabNorm}) : +${quantite} pièce(s) achetée(s) (-${total.toLocaleString()} €).`;
         await client.query(
             'UPDATE mines SET argent = argent - $1, pieces_stock = $2 WHERE user_id = $3',
             [total, JSON.stringify(stock), userId]
         );
+        await logEquipement(client, userId, msgParts);
         await client.query('COMMIT');
-        res.json({ success: true, message: `🏢 Concessionnaire ${famNorm} (${gabNorm}) : +${quantite} pièce(s) achetée(s) (-${total.toLocaleString()} €).` });
+        res.json({ success: true, message: msgParts });
     } catch (err) {
         await client.query('ROLLBACK');
         res.status(500).json({ error: 'Erreur achat concessionnaire' });
@@ -794,15 +813,17 @@ router.post('/fix-breakdown', requireAuth, async (req, res) => {
         const finAt = new Date(Date.now() + dureeH * 3600 * 1000);
         stock[stockKey] = dispo - piecesRequises;
 
+        const msgGrue = grueAssigneeId ? ' + 1 grue avec équipage' : '';
+        const msgFix = `🔧 Réparation lancée sur ${engin.nom} (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}, 1 mécanicien${msgGrue} mobilisé pendant ${dureeH}h).`;
         await client.query('UPDATE mines SET pieces_stock = $1 WHERE user_id = $2', [JSON.stringify(stock), userId]);
         await client.query(
             `UPDATE player_fleet SET statut = 'EN_REPARATION', reparation_fin_at = $1, reparation_grue_id = $2 WHERE id = $3`,
             [finAt, grueAssigneeId, fleetId]
         );
+        await logEquipement(client, userId, msgFix);
 
         await client.query('COMMIT');
-        const msgGrue = grueAssigneeId ? ' + 1 grue avec équipage' : '';
-        res.json({ success: true, message: `🔧 Réparation lancée sur ${engin.nom} (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}, 1 mécanicien${msgGrue} mobilisé pendant ${dureeH}h).` });
+        res.json({ success: true, message: msgFix });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur /fix-breakdown :', err);

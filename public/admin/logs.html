@@ -102,9 +102,23 @@
     <div id="sub-logs-joueurs" class="logs-subtab" style="display:none;">
         <div class="ui segment mine-card">
             <h3 class="ui dividing header mine-header">📜 Logs d'Activité Joueurs</h3>
-            <div class="ui action input" style="margin-bottom:12px;">
-                <input type="text" id="filter-player-logs" placeholder="Filtrer par pseudo PDG...">
-                <button class="ui blue button" onclick="chargerLogsJoueurs()">Filtrer</button>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px;">
+                <input type="text" id="filter-player-logs" placeholder="Filtrer par pseudo PDG..." oninput="chargerLogsJoueurs()" style="padding:6px 10px;">
+                <select id="filter-player-category" onchange="chargerLogsJoueurs()" style="padding:6px 10px;">
+                    <option value="ALL">🌐 Toutes catégories</option>
+                    <option value="BOT">🤖 Robots IA (BOT)</option>
+                    <option value="MINE">⛏️ Mine & Incidents</option>
+                    <option value="PROSPECTION">🛢️ Prospection & Permis Eau</option>
+                    <option value="MATERIEL">🚜 Matériel & Atelier</option>
+                    <option value="FINANCE">💰 Finance & Bourse</option>
+                    <option value="VIP">👑 VIP & Boutique</option>
+                    <option value="TUTORIEL">🎓 Missions & Contrats</option>
+                    <option value="RH">👷 RH & Direction</option>
+                </select>
+                <label style="display:inline-flex; align-items:center; gap:5px; color:#d6d3d1; font-size:0.9em; cursor:pointer;">
+                    <input type="checkbox" id="filter-exclude-bots" onchange="chargerLogsJoueurs()"> Masquer les Robots IA
+                </label>
+                <button class="ui blue mini button" onclick="chargerLogsJoueurs()">🔄 Actualiser</button>
             </div>
             <div id="admin-player-logs" style="max-height:520px; overflow-y:auto; font-size:0.9em;"></div>
         </div>
@@ -136,7 +150,10 @@ function afficherSousOngletLogs(subId, btn) {
 
 async function chargerLogsJoueurs() {
     const username = document.getElementById('filter-player-logs').value.trim();
-    const res = await fetch('/api/admin/player-logs?username=' + encodeURIComponent(username));
+    const category = document.getElementById('filter-player-category')?.value || 'ALL';
+    const excludeBots = document.getElementById('filter-exclude-bots')?.checked ? '1' : '0';
+    const url = `/api/admin/player-logs?username=${encodeURIComponent(username)}&category=${encodeURIComponent(category)}&excludeBots=${excludeBots}`;
+    const res = await fetch(url);
     if (res.status === 401 || res.status === 403) {
         window.location.href = '/game.html';
         return;
