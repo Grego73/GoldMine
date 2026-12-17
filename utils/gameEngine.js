@@ -542,6 +542,74 @@ async function executerSynchronisationHorloge() {
             }
         }
 
+        // 0D. Instruction administrative des demandes de permis d'utilisation des eaux
+        const permisCheckRes = await client.query(`
+            SELECT m.user_id, m.marketing_points, m.cadres, m.parcelles, u.username
+            FROM mines m JOIN users u ON u.id = m.user_id
+            WHERE u.is_banned = FALSE
+              AND EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(m.parcelles) AS elem
+                  WHERE elem->>'permisEauStatut' = 'EN_INSTRUCTION'
+              )
+            FOR UPDATE OF m
+        `);
+        for (const mp of permisCheckRes.rows) {
+            const parcsP = Array.isArray(mp.parcelles) ? [...mp.parcelles] : [];
+            const cadresP = Array.isArray(mp.cadres) ? mp.cadres : [];
+            const hasRSEP = cadresP.includes('RSE');
+            const mktP = parseFloat(mp.marketing_points) || 10;
+            const chanceBase = parseFloat(cfg.chanceBasePermisEauPct) || 0.70;
+            const bonusRse = hasRSEP ? (parseFloat(cfg.bonusRsePermisEauPct) || 0.25) : 0;
+            const bonusMkt = Math.min(0.15, (mktP / 100) * 0.15);
+            const probaAcceptation = Math.min(0.98, chanceBase + bonusRse + bonusMkt);
+            const dureeValMs = (parseFloat(cfg.dureeValiditePermisEauHeures) || 72) * 3600 * 1000;
+            const delaiRejetMs = (parseFloat(cfg.delaiRejetPermisEauHeures) || 2) * 3600 * 1000;
+
+            let modifieP = false;
+            const logsPermis = [];
+
+            for (let i = 0; i < parcsP.length; i++) {
+                const p = parcsP.at(i);
+                if (!p || p.permisEauStatut !== 'EN_INSTRUCTION') continue;
+                const finInstMs = p.permisEauInstructionFinAt ? new Date(p.permisEauInstructionFinAt).getTime() : 0;
+                if (finInstMs > 0 && Date.now() >= finInstMs) {
+                    const accepte = Math.random() < probaAcceptation;
+                    modifieP = true;
+                    if (accepte) {
+                        const expireAt = new Date(Date.now() + dureeValMs).toISOString();
+                        parcsP[i] = {
+                            ...p,
+                            permisEauStatut: 'ACCORDE',
+                            permisEauInstructionFinAt: null,
+                            permisEauExpireAt: expireAt,
+                            permisEauProchaineDemandeAt: null
+                        };
+                        logsPermis.push(`💧 Permis d'utilisation des eaux ACCORDÉ sur ${p.nom || 'Secteur ' + (i + 1)} (valide ${Math.round(dureeValMs / 3600000)}h) !`);
+                    } else {
+                        const prochainAt = new Date(Date.now() + delaiRejetMs).toISOString();
+                        parcsP[i] = {
+                            ...p,
+                            permisEauStatut: 'REFUSE',
+                            permisEauInstructionFinAt: null,
+                            permisEauExpireAt: null,
+                            permisEauProchaineDemandeAt: prochainAt
+                        };
+                        logsPermis.push(`⚠️ Permis d'eau REFUSÉ sur ${p.nom || 'Secteur ' + (i + 1)} (nouvelle demande possible dans ${Math.round(delaiRejetMs / 3600000)}h).`);
+                    }
+                }
+            }
+
+            if (modifieP) {
+                await client.query(`UPDATE mines SET parcelles = $1 WHERE user_id = $2`, [JSON.stringify(parcsP), mp.user_id]);
+                for (const msgP of logsPermis) {
+                    await client.query(
+                        `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`,
+                        [mp.user_id, mp.username, msgP]
+                    );
+                }
+            }
+        }
+
         await client.query(`
             INSERT INTO market_state (id, cours_or, cours_carburant, cours_eau, last_market_tick, last_hourly_tick, last_daily_tick, last_weekly_tick)
             VALUES (1, $1, $2, $3, NOW() - INTERVAL '4 hours', NOW() - INTERVAL '1 hour', CURRENT_DATE, NOW())
@@ -873,9 +941,11 @@ async function executerSynchronisationHorloge() {
                     }
 
                     // PHASE 2 : EXTRACTION D'OR (Chaîne 7 étapes : Excavation -> Transport -> Chargement -> Trémie -> Convoyeur -> Traitement -> Lavage)
+                    const permisValide = (p.permisEauStatut === 'ACCORDE' && p.permisEauExpireAt && new Date(p.permisEauExpireAt).getTime() > Date.now())
+                        || (idx === 0 && !p.permisEauStatut);
                     const debitAmont = Math.min(d.Excavation, d.Transport, d.Chargement, d.Tremie, d.Convoyeur);
                     const debitTraitement = Math.min(debitAmont, d.Traitement);
-                    const debitChaine = Math.min(debitTraitement, d.Lavage);
+                    const debitChaine = permisValide ? Math.min(debitTraitement, d.Lavage) : 0;
 
                     let prodManuelle = 0;
                     if (idx === parseInt(mine.parcelle_active) && !greve) {

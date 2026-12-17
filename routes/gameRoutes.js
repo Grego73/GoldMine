@@ -1565,5 +1565,83 @@ router.post('/gold-market/buy-or-bid', requireAuth, async (req, res) => {
     }
 });
 
+// 10. DEMANDE OU RENOUVELLEMENT DU PERMIS D'UTILISATION DES EAUX SUR UNE PARCELLE
+router.post('/request-water-permit', requireAuth, async (req, res) => {
+    const parcelleIndex = parseInt(req.body.parcelleIndex, 10);
+    const cfg = getGameConfig();
+    const userId = req.session.userId;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const mineRes = await client.query('SELECT argent, parcelles, cadres FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const mine = mineRes.rows.at(0);
+        const username = userRes.rows.at(0).username;
+        const parcelles = Array.isArray(mine.parcelles) ? [...mine.parcelles] : [];
+        const p = parcelles.at(parcelleIndex);
+
+        if (!p || !p.estSondee) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Secteur invalide ou non encore sondé.' });
+        }
+        if (p.permisEauStatut === 'EN_INSTRUCTION') {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Une demande de permis d’eau est déjà en cours d’instruction sur ce secteur.' });
+        }
+        if (p.permisEauStatut === 'ACCORDE' && p.permisEauExpireAt && new Date(p.permisEauExpireAt).getTime() > Date.now() + 3600000) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Le permis d’eau de ce secteur est déjà valide.' });
+        }
+        if (p.permisEauStatut === 'REFUSE' && p.permisEauProchaineDemandeAt && Date.now() < new Date(p.permisEauProchaineDemandeAt).getTime()) {
+            const minsAttente = Math.max(1, Math.ceil((new Date(p.permisEauProchaineDemandeAt).getTime() - Date.now()) / 60000));
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Délai de carence après refus actif : nouvelle demande possible dans ${minsAttente} min.` });
+        }
+
+        const hasRse = Array.isArray(mine.cadres) && mine.cadres.includes('RSE');
+        const coutBase = parseFloat(cfg.coutDossierPermisEau) || 1500;
+        const coutDossier = hasRse ? Math.round(coutBase * 0.75) : Math.round(coutBase);
+        const argent = parseFloat(mine.argent) || 0;
+
+        if (argent < coutDossier) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Trésorerie insuffisante pour déposer le dossier (${coutDossier.toLocaleString()} € requis).` });
+        }
+
+        const dureeMinBase = parseFloat(cfg.dureeInstructionPermisEauMin) || 15;
+        const dureeMinReelle = Math.max(1, hasRse ? Math.round(dureeMinBase * 0.6) : Math.round(dureeMinBase));
+        const instructionFinAt = new Date(Date.now() + dureeMinReelle * 60 * 1000).toISOString();
+
+        parcelles[parcelleIndex] = {
+            ...p,
+            permisEauStatut: 'EN_INSTRUCTION',
+            permisEauInstructionFinAt: instructionFinAt,
+            permisEauExpireAt: null,
+            permisEauProchaineDemandeAt: null
+        };
+
+        await client.query(
+            'UPDATE mines SET argent = argent - $1, parcelles = $2 WHERE user_id = $3',
+            [coutDossier, JSON.stringify(parcelles), userId]
+        );
+
+        const msg = `💧 Dossier de permis d'utilisation des eaux déposé pour ${p.nom || 'Secteur ' + (parcelleIndex + 1)} (-${coutDossier.toLocaleString()} €) — décision sous ${dureeMinReelle} min.`;
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`,
+            [userId, username, msg]
+        );
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: msg });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /request-water-permit :', err);
+        res.status(500).json({ error: 'Erreur lors de la demande de permis eau' });
+    } finally {
+        client.release();
+    }
+});
+
 module.exports = router;
 

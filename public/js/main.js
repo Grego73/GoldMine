@@ -1288,6 +1288,17 @@ async function actionMine(type, payload = null) {
     }
 }
 
+async function demanderPermisEau(parcelleIndex) {
+    const res = await fetch('/api/game/request-water-permit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parcelleIndex })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerEtatJeu();
+}
+
 async function vendreAuClient(clientId) {
     const input = document.getElementById('qte-client-' + clientId);
     const quantiteGrammes = parseFloat(input.value);

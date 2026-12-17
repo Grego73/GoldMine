@@ -33,8 +33,10 @@ function calculerProfondeurSecteur(i) {
 }
 
 // Génère les 12 concessions d'une nouvelle mine
-// Génère les 12 concessions d'une nouvelle mine
 function genererParcellesInitiales() {
+    const dureeValiditeH = cachedConfig ? (parseFloat(cachedConfig.dureeValiditePermisEauHeures) || 72) : 72;
+    const expireSecteurA = new Date(Date.now() + dureeValiditeH * 3600 * 1000).toISOString();
+
     return Array.from({ length: 12 }, (_, i) => ({
         id: i,
         nom: "Secteur " + String.fromCharCode(65 + i),
@@ -46,7 +48,11 @@ function genererParcellesInitiales() {
         estOuverte: i === 0,
         sterilesTotal: 0,
         sterilesRestants: 0,
-        estimationPurete: i === 0 ? 5.0 : null
+        estimationPurete: i === 0 ? 5.0 : null,
+        permisEauStatut: i === 0 ? 'ACCORDE' : 'AUCUN',
+        permisEauInstructionFinAt: null,
+        permisEauExpireAt: i === 0 ? expireSecteurA : null,
+        permisEauProchaineDemandeAt: null
     }));
 }
 
