@@ -1208,7 +1208,7 @@ function dessinerCarte() {
                 </div>
                 <div id="forage-timer-${i}" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#38bdf8; font-weight:700;">⏳ Dispo dans ${hR}h ${mR}m ${sR}s</div>
                 <div style="font-size:0.78em; color:#a8a29e; margin-top:2px;">${formaterDateFinPrecise(finMs)}</div>
-                <button class="ui mini yellow basic button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le matériel</button>
+                <div style="font-size:0.76em; color:#78716c; margin-top:6px;">🔒 Secteur gelé jusqu'à apparition du nouveau filon</div>
             `;
         } else if (p.enCoursForage && p.forageFinAt) {
             const finMs = Number(p.forageFinAt);
@@ -1256,6 +1256,10 @@ function dessinerCarte() {
         }
 
         div.onclick = () => {
+            if (p.enAttenteNouveauFilon && p.nouveauFilonAt && Date.now() < Number(p.nouveauFilonAt)) {
+                afficherToast(`⏳ ${p.nom} est en attente d'un nouveau filon : aucune opération possible avant la fin du compte à rebours.`, true);
+                return;
+            }
             ouvrirChantierSecteur(i);
         };
         grid.appendChild(div);

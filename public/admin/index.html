@@ -35,105 +35,126 @@
         <div id="admin-market-trace" style="display:none; margin-top:12px; background:#141210; border:1px solid #44403c; border-radius:6px; padding:10px; font-family:monospace; font-size:0.86em; color:#d6d3d1;"></div>
     </div>
 
-    <div class="ui segment mine-card">
-        <h3 class="ui dividing header mine-header">👥 Gestion des PDG & Comptes</h3>
-        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px;">
-            <input type="text" id="admin-user-search" placeholder="🔍 Rechercher un joueur (pseudo, email ou #ID)..." oninput="filtrerJoueursAdmin()" style="flex:1; min-width:240px; padding:9px 12px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e;">
-            <span id="admin-user-count" style="color:#a8a29e; font-size:0.9em;"></span>
-        </div>
-
-        <div id="admin-selected-user-card" style="display:none; background:#1c1917; border:1px solid #fbbf24; border-radius:8px; padding:14px; margin-bottom:16px;"></div>
-
-        <table class="ui table">
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>PDG</th>
-                    <th>Statut</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
-            <tbody id="admin-users-tbody"></tbody>
-        </table>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-bottom:12px;">
+        <button type="button" class="ui mini yellow basic button" onclick="toggleTousTiroirsAdmin(true)">📂 Tout ouvrir</button>
+        <button type="button" class="ui mini basic button" onclick="toggleTousTiroirsAdmin(false)">📁 Tout fermer</button>
     </div>
 
-    <div class="ui segment mine-card" style="border-left: 4px solid #ef4444;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-            <div>
-                <h3 class="ui header mine-header" style="margin:0;">🛡️ Détection Multi-Comptes (Adresses IP partagées)</h3>
-                <small style="color:#a8a29e;">Repère automatiquement les comptes ayant utilisé la même adresse IP lors de l'inscription ou d'une connexion.</small>
+    <div class="ui segment mine-card" style="padding:0; overflow:hidden;">
+        <div onclick="toggleTiroirAdmin('users')" style="cursor:pointer; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; background:#292524;">
+            <h3 class="ui header mine-header" style="margin:0; border:none;">👥 Gestion des PDG & Comptes</h3>
+            <span id="admin-arrow-users" style="color:#fbbf24; font-weight:700; font-size:0.9em;">▲ Replier</span>
+        </div>
+        <div id="admin-body-users" style="padding:16px;">
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px;">
+                <input type="text" id="admin-user-search" placeholder="🔍 Rechercher un joueur (pseudo, email ou #ID)..." oninput="filtrerJoueursAdmin()" style="flex:1; min-width:240px; padding:9px 12px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e;">
+                <span id="admin-user-count" style="color:#a8a29e; font-size:0.9em;"></span>
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
-                <span id="admin-multi-badge" class="ui label">Analyse...</span>
-                <button class="ui mini red button" onclick="chargerMultiComptesAdmin()">🔄 Analyser</button>
-            </div>
-        </div>
-        <div id="admin-multi-list" style="display:flex; flex-direction:column; gap:10px;"></div>
-    </div>
 
-    <div class="ui segment mine-card" style="border-left: 4px solid #fbbf24;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-            <div>
-                <h3 class="ui header mine-header" style="margin:0;">👑 Historique Complet VIP & Boutique</h3>
-                <small style="color:#a8a29e;">Suivi des achats Stripe, conversions d'or en jetons, achats boutique et attributions administratives.</small>
-            </div>
-            <button class="ui mini yellow button" onclick="chargerHistoriqueVipAdmin()">🔄 Actualiser</button>
-        </div>
+            <div id="admin-selected-user-card" style="display:none; background:#1c1917; border:1px solid #fbbf24; border-radius:8px; padding:14px; margin-bottom:16px;"></div>
 
-        <div id="admin-vip-stats" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:14px;"></div>
-
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
-            <input type="text" id="admin-vip-search-user" placeholder="🔍 Filtrer par pseudo PDG..." oninput="chargerHistoriqueVipAdmin()" style="flex:1; min-width:200px; padding:8px 10px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e;">
-            <select id="admin-vip-filter-type" onchange="chargerHistoriqueVipAdmin()" style="padding:8px 10px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e;">
-                <option value="ALL">Toutes les opérations</option>
-                <option value="STRIPE">💳 Achats Stripe (€)</option>
-                <option value="ACHAT_BOUTIQUE">🛒 Dépenses Boutique VIP</option>
-                <option value="CONVERSION_OR">🪙 Conversions Or → Jetons</option>
-                <option value="ADMIN">🛡️ Attributions Admin</option>
-            </select>
-        </div>
-
-        <div style="overflow-x:auto;">
-            <table class="ui table">
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>PDG</th>
-                        <th>Type</th>
-                        <th>Montant €</th>
-                        <th>Jetons</th>
-                        <th>Détails</th>
-                    </tr>
-                </thead>
-                <tbody id="admin-vip-tbody"></tbody>
-            </table>
-        </div>
-    </div>
-
-    <div class="ui segment mine-card" style="border-left: 4px solid #a855f7;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-            <div>
-                <h3 class="ui header mine-header" style="margin:0;">🤝 Gestion des Consortiums / Alliances</h3>
-                <small style="color:#a8a29e;">Liste des alliances actives sur le serveur avec possibilité de dissolution administrative.</small>
-            </div>
-            <button class="ui mini purple button" onclick="chargerConsortiumsAdmin()">🔄 Actualiser</button>
-        </div>
-
-        <div style="overflow-x:auto;">
             <table class="ui table">
                 <thead>
                     <tr>
                         <th>ID</th>
-                        <th>Alliance</th>
-                        <th>Fondateur</th>
-                        <th>Niveau</th>
-                        <th>Membres</th>
-                        <th>Coffre</th>
+                        <th>PDG</th>
+                        <th>Statut</th>
                         <th>Action</th>
                     </tr>
                 </thead>
-                <tbody id="admin-consortiums-tbody"></tbody>
+                <tbody id="admin-users-tbody"></tbody>
             </table>
+        </div>
+    </div>
+
+    <div class="ui segment mine-card" style="border-left: 4px solid #ef4444; padding:0; overflow:hidden;">
+        <div onclick="toggleTiroirAdmin('multi')" style="cursor:pointer; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#292524;">
+            <div>
+                <h3 class="ui header mine-header" style="margin:0; border:none;">🛡️ Détection Multi-Comptes (Adresses IP partagées)</h3>
+                <small style="color:#a8a29e;">Repère automatiquement les comptes ayant utilisé la même adresse IP lors de l'inscription ou d'une connexion.</small>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span id="admin-multi-badge" class="ui label">Analyse...</span>
+                <button class="ui mini red button" onclick="event.stopPropagation(); chargerMultiComptesAdmin()">🔄 Analyser</button>
+                <span id="admin-arrow-multi" style="color:#fbbf24; font-weight:700; font-size:0.9em;">▼ Déplier</span>
+            </div>
+        </div>
+        <div id="admin-body-multi" style="display:none; padding:16px;">
+            <div id="admin-multi-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+        </div>
+    </div>
+
+    <div class="ui segment mine-card" style="border-left: 4px solid #fbbf24; padding:0; overflow:hidden;">
+        <div onclick="toggleTiroirAdmin('vip')" style="cursor:pointer; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#292524;">
+            <div>
+                <h3 class="ui header mine-header" style="margin:0; border:none;">👑 Historique Complet VIP & Boutique</h3>
+                <small style="color:#a8a29e;">Suivi des achats Stripe, conversions d'or en jetons, achats boutique et attributions administratives.</small>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button class="ui mini yellow button" onclick="event.stopPropagation(); chargerHistoriqueVipAdmin()">🔄 Actualiser</button>
+                <span id="admin-arrow-vip" style="color:#fbbf24; font-weight:700; font-size:0.9em;">▼ Déplier</span>
+            </div>
+        </div>
+        <div id="admin-body-vip" style="display:none; padding:16px;">
+            <div id="admin-vip-stats" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:14px;"></div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+                <input type="text" id="admin-vip-search-user" placeholder="🔍 Filtrer par pseudo PDG..." oninput="chargerHistoriqueVipAdmin()" style="flex:1; min-width:200px; padding:8px 10px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e;">
+                <select id="admin-vip-filter-type" onchange="chargerHistoriqueVipAdmin()" style="padding:8px 10px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e;">
+                    <option value="ALL">Toutes les opérations</option>
+                    <option value="STRIPE">💳 Achats Stripe (€)</option>
+                    <option value="ACHAT_BOUTIQUE">🛒 Dépenses Boutique VIP</option>
+                    <option value="CONVERSION_OR">🪙 Conversions Or → Jetons</option>
+                    <option value="ADMIN">🛡️ Attributions Admin</option>
+                </select>
+            </div>
+
+            <div style="overflow-x:auto; max-height:460px; overflow-y:auto;">
+                <table class="ui table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>PDG</th>
+                            <th>Type</th>
+                            <th>Montant €</th>
+                            <th>Jetons</th>
+                            <th>Détails</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-vip-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="ui segment mine-card" style="border-left: 4px solid #a855f7; padding:0; overflow:hidden;">
+        <div onclick="toggleTiroirAdmin('consortiums')" style="cursor:pointer; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#292524;">
+            <div>
+                <h3 class="ui header mine-header" style="margin:0; border:none;">🤝 Gestion des Consortiums / Alliances</h3>
+                <small style="color:#a8a29e;">Liste des alliances actives sur le serveur avec possibilité de dissolution administrative.</small>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button class="ui mini purple button" onclick="event.stopPropagation(); chargerConsortiumsAdmin()">🔄 Actualiser</button>
+                <span id="admin-arrow-consortiums" style="color:#fbbf24; font-weight:700; font-size:0.9em;">▼ Déplier</span>
+            </div>
+        </div>
+        <div id="admin-body-consortiums" style="display:none; padding:16px;">
+            <div style="overflow-x:auto;">
+                <table class="ui table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Alliance</th>
+                            <th>Fondateur</th>
+                            <th>Niveau</th>
+                            <th>Membres</th>
+                            <th>Coffre</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-consortiums-tbody"></tbody>
+                </table>
+            </div>
         </div>
     </div>
 </div>
@@ -547,10 +568,26 @@ async function supprimerConsortiumAdmin(id, tag, nom) {
     }
 }
 
+window._adminTiroirs = { users: true, multi: false, vip: false, consortiums: false };
+
+function toggleTiroirAdmin(cle, forceEtat = null) {
+    window._adminTiroirs[cle] = forceEtat !== null ? Boolean(forceEtat) : !window._adminTiroirs[cle];
+    const body = document.getElementById(`admin-body-${cle}`);
+    const arrow = document.getElementById(`admin-arrow-${cle}`);
+    if (body) body.style.display = window._adminTiroirs[cle] ? 'block' : 'none';
+    if (arrow) arrow.innerText = window._adminTiroirs[cle] ? '▲ Replier' : '▼ Déplier';
+}
+
+function toggleTousTiroirsAdmin(ouvrir) {
+    ['users', 'multi', 'vip', 'consortiums'].forEach(cle => toggleTiroirAdmin(cle, ouvrir));
+}
+
 chargerJoueurs();
 chargerHistoriqueVipAdmin();
 chargerMultiComptesAdmin();
 chargerConsortiumsAdmin();
 </script>
+
+
 </body>
 </html>
