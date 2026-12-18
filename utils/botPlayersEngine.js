@@ -196,22 +196,44 @@ async function executerTourBots(clientDbExterne = null) {
                 argent -= coutChef;
             }
 
-            // 5. Développement de la flotte (achat d'engins complémentaires selon le budget)
+            // 5. Développement de la flotte : compléter en priorité les 7 maillons de la chaîne d'extraction
+            const MAILLONS_CHAINE = ['Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
+            const normCat = (cat) => {
+                const c = (cat || '').toLowerCase();
+                if (c.includes('transport')) return 'Transport';
+                if (c.includes('charg')) return 'Chargement';
+                if (c.includes('trém') || c.includes('trem')) return 'Trémie';
+                if (c.includes('convoy')) return 'Convoyeur';
+                if (c.includes('traitement')) return 'Traitement';
+                if (c.includes('lavage')) return 'Lavage';
+                if (c.includes('excav') || c.includes('pelle')) return 'Excavation';
+                return cat || 'Autre';
+            };
+            const maillonsPresents = new Set(flotte.map(e => normCat(e.categorie)));
+            const maillonsManquants = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
+
             if (catalogue.length > 0 && flotte.length < 18) {
-                const categoriesPresentes = new Set(flotte.map(e => e.categorie));
-                const candidat = catalogue.find(c => !categoriesPresentes.has(c.categorie) && argent > parseFloat(c.prix_neuf) * 1.8)
-                    || catalogue.find(c => argent > parseFloat(c.prix_neuf) * 2.5);
+                let candidat = null;
+                for (const mManquant of maillonsManquants) {
+                    candidat = catalogue.find(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf) * 1.15);
+                    if (candidat) break;
+                }
+                if (!candidat && maillonsManquants.length === 0) {
+                    candidat = catalogue.find(c => MAILLONS_CHAINE.includes(normCat(c.categorie)) && argent > parseFloat(c.prix_neuf) * 2.2);
+                }
 
                 if (candidat) {
                     const prixAchat = parseFloat(candidat.prix_neuf);
                     argent -= prixAchat;
+                    maillonsPresents.add(normCat(candidat.categorie));
                     const vitesseInit = Math.round(((parseFloat(candidat.vitesse_min_th) || 30) + (parseFloat(candidat.vitesse_max_th) || 60)) / 2);
                     await clientDb.query(
                         `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
                          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
                         [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Moyen', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
                     );
-                    actionsBot.push(`Achat ${candidat.nom} (-${Math.round(prixAchat).toLocaleString()} €)`);
+                    flotte.push({ categorie: candidat.categorie, nom: candidat.nom });
+                    actionsBot.push(`Achat ${candidat.nom} [${normCat(candidat.categorie)}] (-${Math.round(prixAchat).toLocaleString()} €)`);
                 }
             }
 
@@ -279,12 +301,16 @@ async function executerTourBots(clientDbExterne = null) {
                 niveauUpLog = `🏆 Passage au Niveau ${niveau}`;
             }
 
+            const manquantsApres = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
+            const etatChaineBot = manquantsApres.length === 0
+                ? 'Chaîne 7/7 ✅'
+                : `Chaîne ${7 - manquantsApres.length}/7 (Manque : ${manquantsApres.join(', ')})`;
             const detailActions = actionsBot.length > 0 ? `Actions : ${actionsBot.join(', ')} • ` : '';
             const resumeBot = [
                 niveauUpLog,
                 `${detailActions}Trésorerie : ${Math.round(argent).toLocaleString()} €`,
                 `Coffre : ${Math.round(stockOr).toLocaleString()} g`,
-                `Flotte : ${flotte.length} engin(s) sur Secteur ${String.fromCharCode(65 + parcelleActive)}`
+                `Flotte : ${flotte.length} engin(s) (${etatChaineBot}) sur Secteur ${String.fromCharCode(65 + parcelleActive)}`
             ].filter(Boolean).join(' • ');
 
             await clientDb.query(
