@@ -1215,6 +1215,14 @@ function dessinerCarte() {
             const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
             const sR = String(secRest % 60).padStart(2, '0');
 
+            const enginsSurAttente = [
+                ...(Array.isArray(etat.fleetAll) ? etat.fleetAll.filter(f => parseInt(f.parcelle_index, 10) === i) : []),
+                ...(Array.isArray(etat.rentalsAll) ? etat.rentalsAll.filter(r => parseInt(r.parcelle_index, 10) === i) : [])
+            ];
+            const blocEnginsAttente = enginsSurAttente.length > 0
+                ? `<div style="font-size:0.78em; color:#fbbf24; font-weight:700; margin-top:6px;">🚜 ${enginsSurAttente.length} engin(s) encore sur zone (à retirer via Ma Flotte)</div>`
+                : `<div style="font-size:0.76em; color:#78716c; margin-top:6px;">🔒 Aucun engin sur zone — Secteur gelé</div>`;
+
             div.innerHTML = `
                 <div class="ui grey label">⏳ EN ATTENTE • ${prof} m</div>
                 <h4 style="margin:4px 0; color:#a8a29e;">${p.nom}</h4>
@@ -1224,7 +1232,7 @@ function dessinerCarte() {
                 </div>
                 <div id="forage-timer-${i}" data-prefix="Dispo dans" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#38bdf8; font-weight:700;">⏳ Dispo dans ${hR}h ${mR}m ${sR}s</div>
                 <div style="font-size:0.78em; color:#a8a29e; margin-top:2px;">${formaterDateFinPrecise(finMs)}</div>
-                <div style="font-size:0.76em; color:#78716c; margin-top:6px;">🔒 Secteur gelé jusqu'à apparition du nouveau filon</div>
+                ${blocEnginsAttente}
             `;
         } else if (p.enCoursForage && p.forageFinAt) {
             const finMs = Number(p.forageFinAt);
