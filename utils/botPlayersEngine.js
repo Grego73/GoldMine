@@ -64,7 +64,190 @@ async function assurerRobotsServeur(clientDb, nbCible) {
     return nouveaux;
 }
 
+async function verifierEtEncaisserMissionsBot(clientDb, userId, username, cfg) {
+    const actionsMissions = [];
+    const mineRes = await clientDb.query('SELECT * FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+    if (mineRes.rows.length === 0) return actionsMissions;
+    const mine = mineRes.rows.at(0);
+
+    // 1. Vérification des Missions de Carrière (1 à 10)
+    let step = parseInt(mine.tutorial_step, 10) || 1;
+    const primeBaseTut = parseFloat(cfg.recompenseTutorielEtape) || 2500;
+    const bonusPrestigeBase = parseInt(cfg.bonusPrestigeMissionCarriere, 10) || 25;
+    const bonusJetonsFin = parseInt(cfg.bonusJetonsMissionFinale, 10) || 50;
+    const multiplicateurs = [1, 1, 1.5, 1.5, 2.5, 5, 8, 12, 20, 40];
+
+    while (step <= 10) {
+        let ok = false;
+        let nomMission = '';
+        const parcs = Array.isArray(mine.parcelles) ? mine.parcelles : [];
+
+        if (step === 1) {
+            ok = parcs.filter(p => p.estSondee).length >= 2;
+            nomMission = 'Prospection géologique (2 secteurs sondés)';
+        } else if (step === 2) {
+            ok = (parseInt(mine.mineurs, 10) || 0) >= 6;
+            nomMission = 'Recrutement d’équipe (6 mineurs actifs)';
+        } else if (step === 3) {
+            const flRes = await clientDb.query('SELECT COUNT(*) FROM player_fleet WHERE owner_id = $1', [userId]);
+            ok = (parseInt(flRes.rows.at(0).count, 10) || 0) >= 2;
+            nomMission = 'Équipement lourd (2 engins dans la flotte)';
+        } else if (step === 4) {
+            ok = (parseFloat(mine.marketing_points) || 0) >= 20;
+            nomMission = 'Campagne commerciale (20 pts de notoriété)';
+        } else if (step === 5) {
+            const vRes = await clientDb.query(`SELECT COUNT(*) FROM player_logs WHERE user_id = $1 AND category = 'FINANCE' AND (details LIKE '💰 Vente%' OR details LIKE '📋 Offre de vente déposée%')`, [userId]);
+            ok = (parseInt(vRes.rows.at(0).count, 10) || 0) >= 1;
+            nomMission = 'Première offre de vente d’or sur le marché';
+        } else if (step === 6) {
+            const flActRes = await clientDb.query(`SELECT COUNT(*) FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index >= 0`, [userId]);
+            ok = (parseInt(flActRes.rows.at(0).count, 10) || 0) >= 7;
+            nomMission = 'Chaîne industrielle complète (7 engins actifs sur chantier)';
+        } else if (step === 7) {
+            const cadres = Array.isArray(mine.cadres) ? mine.cadres : [];
+            const rdObj = (mine.research_levels && typeof mine.research_levels === 'object') ? mine.research_levels : {};
+            const totalRd = Object.values(rdObj).reduce((acc, v) => acc + (parseInt(v, 10) || 0), 0);
+            ok = cadres.length >= 2 && totalRd >= 1;
+            nomMission = 'État-Major & Innovation (2 Cadres + 1 niveau R&D)';
+        } else if (step === 8) {
+            const nbOuvertes = parcs.filter((p, idx) =>
+                !p.enCoursRehab && (p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || idx === mine.parcelle_active)) && (parseFloat(p.reserveReelle) || 0) > 0
+            ).length;
+            ok = (parseInt(mine.niveau, 10) || 1) >= 2 || nbOuvertes >= 3;
+            nomMission = 'Expansion Géologique (Niveau 2 ou 3 concessions ouvertes)';
+        } else if (step === 9) {
+            const conRes = await clientDb.query('SELECT contribution_euros FROM consortium_members WHERE user_id = $1', [userId]);
+            ok = conRes.rows.length > 0 && (parseFloat(conRes.rows.at(0).contribution_euros) || 0) >= 50000;
+            nomMission = 'Alliance & Coopération (Membre d’un Consortium avec 50 000 € de contribution)';
+        } else if (step === 10) {
+            ok = (parseFloat(mine.argent) || 0) >= 500000 && (parseInt(mine.prestige_points, 10) || 0) >= 200;
+            nomMission = 'Magnat de l’Or (500 000 € en trésorerie & 200 pts de Prestige)';
+        }
+
+        if (!ok) break;
+
+        const gain = Math.round(primeBaseTut * (multiplicateurs.at(step - 1) || 1));
+        const gainPrestige = step >= 6 ? bonusPrestigeBase * (step - 5) : 0;
+        const gainJetons = step === 10 ? bonusJetonsFin : 0;
+
+        await clientDb.query(
+            `UPDATE mines
+             SET argent = argent + $1,
+                 prestige_points = COALESCE(prestige_points, 0) + $2,
+                 vip_tokens = COALESCE(vip_tokens, 0) + $3,
+                 tutorial_step = $4
+             WHERE user_id = $5`,
+            [gain, gainPrestige, gainJetons, step + 1, userId]
+        );
+        mine.argent = (parseFloat(mine.argent) || 0) + gain;
+        mine.prestige_points = (parseInt(mine.prestige_points, 10) || 0) + gainPrestige;
+
+        const msg = `🎓 Mission Carrière ${step}/10 validée (${nomMission}) : +${gain.toLocaleString()} €${gainPrestige > 0 ? ` (+${gainPrestige} pts Prestige)` : ''}${gainJetons > 0 ? ` (+${gainJetons} 🪙 Jetons VIP)` : ''} !`;
+        await clientDb.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'TUTORIEL', $3)`,
+            [userId, username, msg]
+        );
+        actionsMissions.push(`Mission ${step}/10 (+${gain.toLocaleString()} €)`);
+        step += 1;
+    }
+
+    // 2. Vérification des 3 Contrats Quotidiens du jour
+    const nivActuel = Math.max(1, parseInt(mine.niveau, 10) || 1);
+    const jourActuel = parseInt(mine.jour, 10) || 1;
+    const prefixeJour = `J${jourActuel}:`;
+    const rawClaimed = String(mine.daily_missions_claimed || '');
+    const claimedIds = rawClaimed.startsWith(prefixeJour)
+        ? rawClaimed.slice(prefixeJour.length).split(',').filter(Boolean).map(n => parseInt(n, 10))
+        : [];
+
+    if (claimedIds.length < 3) {
+        const primeBase = Math.round((parseFloat(cfg.recompenseContratQuotidienBase) || 4500) * nivActuel);
+        const gainPrestige = parseInt(cfg.bonusPrestigeContratQuotidien, 10) || 5;
+        const nouveauxClaimed = [...claimedIds];
+        let bonusTotalEuros = 0;
+        let bonusTotalPrestige = 0;
+
+        if (!nouveauxClaimed.includes(1)) {
+            const lastRapportRes = await clientDb.query(`
+                SELECT details FROM player_logs
+                WHERE user_id = $1 AND category = 'MINE' AND details LIKE '📊 Rapport du Jour %'
+                ORDER BY created_at DESC LIMIT 1
+            `, [userId]);
+            const ordresAujRes = await clientDb.query(`
+                SELECT COALESCE(SUM(quantite_grammes), 0) AS total_offert
+                FROM market_sell_orders
+                WHERE user_id = $1 AND created_at >= CURRENT_DATE
+            `, [userId]);
+            let stockDebutJour = 0;
+            if (lastRapportRes.rows.length > 0) {
+                const mStock = lastRapportRes.rows.at(0).details.match(/Stock coffre\s+([\d\s\u00a0\u202f]+)\s*g/i);
+                if (mStock) stockDebutJour = parseFloat(mStock.at(1).replace(/[\s\u00a0\u202f]/g, '')) || 0;
+            }
+            const totalOffertAuj = parseFloat(ordresAujRes.rows.at(0).total_offert) || 0;
+            const orAuj = Math.max(0, (parseFloat(mine.stock_or) || 0) + totalOffertAuj - stockDebutJour);
+            const cibleOr = Math.max(15, Math.round(25 * nivActuel));
+
+            if (orAuj >= cibleOr) {
+                nouveauxClaimed.push(1);
+                bonusTotalEuros += primeBase;
+                bonusTotalPrestige += gainPrestige;
+                actionsMissions.push(`Contrat Quota (${cibleOr}g)`);
+                await clientDb.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'TUTORIEL', $3)`,
+                    [userId, username, `📋 Contrat Quotidien J${jourActuel} validé (Quota d'Extraction ${cibleOr} g) : +${primeBase.toLocaleString()} € & +${gainPrestige} pts Prestige !`]
+                );
+            }
+        }
+
+        if (!nouveauxClaimed.includes(2)) {
+            const ordRes = await clientDb.query(
+                `SELECT COUNT(*) AS cnt FROM market_sell_orders WHERE user_id = $1 AND statut IN ('EN_ATTENTE', 'VENDU', 'PARTIEL')`,
+                [userId]
+            );
+            if ((parseInt(ordRes.rows.at(0).cnt, 10) || 0) >= 1) {
+                const g2 = Math.round(primeBase * 0.9);
+                nouveauxClaimed.push(2);
+                bonusTotalEuros += g2;
+                bonusTotalPrestige += gainPrestige;
+                actionsMissions.push('Contrat Marché');
+                await clientDb.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'TUTORIEL', $3)`,
+                    [userId, username, `📋 Contrat Quotidien J${jourActuel} validé (Trésorerie & Négociation) : +${g2.toLocaleString()} € & +${gainPrestige} pts Prestige !`]
+                );
+            }
+        }
+
+        if (!nouveauxClaimed.includes(3)) {
+            if ((parseFloat(mine.usure) || 0) <= 35 && (parseFloat(mine.moral) || 0) >= 80) {
+                const g3 = Math.round(primeBase * 1.1);
+                nouveauxClaimed.push(3);
+                bonusTotalEuros += g3;
+                bonusTotalPrestige += gainPrestige;
+                actionsMissions.push('Contrat Maintenance');
+                await clientDb.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'TUTORIEL', $3)`,
+                    [userId, username, `📋 Contrat Quotidien J${jourActuel} validé (Maintenance & Moral d’Équipe) : +${g3.toLocaleString()} € & +${gainPrestige} pts Prestige !`]
+                );
+            }
+        }
+
+        if (bonusTotalEuros > 0 || bonusTotalPrestige > 0) {
+            await clientDb.query(
+                `UPDATE mines
+                 SET argent = argent + $1,
+                     prestige_points = COALESCE(prestige_points, 0) + $2,
+                     daily_missions_claimed = $3
+                 WHERE user_id = $4`,
+                [bonusTotalEuros, bonusTotalPrestige, `${prefixeJour}${nouveauxClaimed.join(',')}`, userId]
+            );
+        }
+    }
+
+    return actionsMissions;
+}
+
 async function executerContremaitresVip(clientDb) {
+
     const cfg = getGameConfig();
     const vipRes = await clientDb.query(`
         SELECT u.id, u.username, m.*
@@ -281,6 +464,11 @@ async function executerContremaitresVip(clientDb) {
              WHERE user_id = $10`,
             [+argent.toFixed(2), +stockOr.toFixed(2), conducteurs, mecaniciens, chefsEquipe, moral, JSON.stringify(parcelles), parcelleActive, +factureAttente.toFixed(2), mine.id]
         );
+
+        if (mode >= 2) {
+            const gainsMissions = await verifierEtEncaisserMissionsBot(clientDb, mine.id, mine.username, cfg);
+            actions.push(...gainsMissions);
+        }
 
         if (actions.length > 0) {
             await clientDb.query(
@@ -575,6 +763,8 @@ async function executerTourBots(clientDbExterne = null) {
                     bot.id
                 ]
             );
+
+            await verifierEtEncaisserMissionsBot(clientDb, bot.id, bot.username, cfg);
         }
 
         if (ownsClient) await clientDb.query('COMMIT');
