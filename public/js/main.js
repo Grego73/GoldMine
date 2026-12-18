@@ -1263,11 +1263,18 @@ function dessinerCarte() {
             const hasGeo = Array.isArray(etat.cadres) && etat.cadres.includes('GEOLOGUE');
             const estVipCarte = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
             const multVipForage = estVipCarte ? Math.max(0.2, 1 - (parseFloat(CONFIG.vipBonusVitesseForagePct) || 0.20)) : 1;
-            const foreusesSurTuile = [
-                ...(Array.isArray(etat.fleet) ? etat.fleet : []),
-                ...(Array.isArray(etat.rentals) ? etat.rentals : [])
-            ].filter(e => parseInt(e.parcelle_index, 10) === i && (e.categorie || '').toLowerCase().includes('forag')).length;
-            const diviseurFor = Math.max(1, foreusesSurTuile);
+            const nivReqTuile = prof <= maxP ? 1 : (prof <= maxM ? 2 : 3);
+            const foreusesTuileList = [
+                ...(Array.isArray(etat.fleetAll) ? etat.fleetAll : []),
+                ...(Array.isArray(etat.rentalsAll) ? etat.rentalsAll : [])
+            ].filter(e => parseInt(e.parcelle_index, 10) === i && (e.categorie || '').toLowerCase().includes('forag'));
+            const foreusesSurTuile = foreusesTuileList.length;
+            const puissTuile = foreusesTuileList.reduce((acc, f) => {
+                const g = (f.gabarit || '').toLowerCase();
+                const nivGab = g.includes('g') ? 3 : (g === 'moyen' ? 2 : 1);
+                return acc + (1 + Math.max(0, nivGab - nivReqTuile) * 0.5);
+            }, 0);
+            const diviseurFor = Math.max(1, puissTuile);
             let dureeH = Math.max(1, +(((prof / vitForage) * multVipForage * (hasGeo ? 0.7 : 1)) / diviseurFor).toFixed(1));
 
             div.innerHTML = `
@@ -2280,7 +2287,19 @@ function rendreChantierSecteur(idx) {
         const hasGeo = Array.isArray(etat.cadres) && etat.cadres.includes('GEOLOGUE');
         const estVipFor = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
         const multVipFor = estVipFor ? Math.max(0.2, 1 - (parseFloat(CONFIG.vipBonusVitesseForagePct) || 0.20)) : 1;
-        const diviseur = Math.max(1, foreusesCompat.length);
+        const nivReqChantier = prof <= maxP ? 1 : (prof <= maxM ? 2 : 3);
+        const puissChantier = foreusesCompat.reduce((acc, f) => {
+            let g = (f.gabarit || '').toLowerCase();
+            if (!g) {
+                const nomL = (f.nom || '').toLowerCase();
+                if (nomL.includes('60m') || nomL.includes('géant') || nomL.includes('geant')) g = 'géant';
+                else if (nomL.includes('40m') || nomL.includes('moyen') || nomL.includes('hydraulique')) g = 'moyen';
+                else g = 'petit';
+            }
+            const nivGab = g.includes('g') ? 3 : (g === 'moyen' ? 2 : 1);
+            return acc + (1 + Math.max(0, nivGab - nivReqChantier) * 0.5);
+        }, 0);
+        const diviseur = Math.max(1, puissChantier);
         const dureeEstH = Math.max(1, +(((prof / vitForage) * multVipFor * (hasGeo ? 0.7 : 1)) / diviseur).toFixed(1));
 
         let statutForageTxt = `À l'arrêt — Affectez au moins 1 foreuse ${gabRequis}`;

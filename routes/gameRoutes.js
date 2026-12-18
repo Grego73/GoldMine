@@ -529,9 +529,19 @@ router.post('/action', requireAuth, async (req, res) => {
                 const estVipAction = Boolean(mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
                 const multVipForage = estVipAction ? Math.max(0.2, 1 - (parseFloat(cfg.vipBonusVitesseForagePct) || 0.20)) : 1;
                 const vitesseForageBase = Math.max(0.5, parseFloat(cfg.vitesseForageMetresHeure) || 5);
+                const nivRequisSec = profondeur <= maxPetit ? 1 : (profondeur <= maxMoyen ? 2 : 3);
                 const puissanceCumulee = foreusesCompatibles.reduce((acc, f) => {
+                    let g = (f.gabarit || '').toLowerCase();
+                    if (!g) {
+                        const nomL = (f.nom || '').toLowerCase();
+                        if (nomL.includes('60m') || nomL.includes('géant') || nomL.includes('geant')) g = 'géant';
+                        else if (nomL.includes('40m') || nomL.includes('moyen') || nomL.includes('hydraulique')) g = 'moyen';
+                        else g = 'petit';
+                    }
+                    const nivGab = g.includes('g') ? 3 : (g === 'moyen' ? 2 : 1);
+                    const multGab = 1 + Math.max(0, nivGab - nivRequisSec) * 0.5;
                     const ratioVit = Math.max(0.2, (parseFloat(f.vit) || 1) / Math.max(1, parseFloat(f.vmax) || 1));
-                    return acc + ratioVit;
+                    return acc + ratioVit * multGab;
                 }, 0) || nbForeuses;
 
                 const dureeSoloMs = Math.max(3600000, Math.round((profondeur / vitesseForageBase) * bonusRdForage.multForage * multVipForage * (hasGeologue ? 0.7 : 1) * 3600 * 1000));
@@ -543,6 +553,7 @@ router.post('/action', requireAuth, async (req, res) => {
                 p.estSondee = false;
                 p.enCoursForage = true;
                 p.forageNbForeuses = nbForeuses;
+                p.foragePuissance = +puissanceCumulee.toFixed(2);
                 p.forageBaseSoloMs = dureeSoloMs;
                 p.forageTotalMs = dureeMs;
                 p.forageFinAt = Date.now() + dureeMs;

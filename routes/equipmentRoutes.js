@@ -1128,23 +1128,39 @@ async function recalculerCarottageSecteur(userId, pIdx) {
         return cap >= prof;
     });
 
-    const nbAvant = Math.max(1, parseInt(p.forageNbForeuses, 10) || 1);
+    const nivReqRecalc = prof <= maxP ? 1 : (prof <= maxM ? 2 : 3);
+    const puissAvant = Math.max(0.5, parseFloat(p.foragePuissance) || parseInt(p.forageNbForeuses, 10) || 1);
     const nbApres = compatibles.length;
     if (nbApres === 0) {
         // Plus aucune foreuse compatible sur le secteur : le carottage est annulé / mis en pause
-        mine.parcelles[pIdx] = { ...p, enCoursForage: false, forageFinAt: null, forageTotalMs: null, forageNbForeuses: 0 };
+        mine.parcelles[pIdx] = { ...p, enCoursForage: false, forageFinAt: null, forageTotalMs: null, forageNbForeuses: 0, foragePuissance: 0 };
         await pool.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(mine.parcelles), userId]);
         return;
     }
 
+    const puissApres = compatibles.reduce((acc, f) => {
+        let g = (f.gabarit || '').toLowerCase();
+        if (!g) {
+            const nomL = (f.nom || '').toLowerCase();
+            if (nomL.includes('60m') || nomL.includes('géant') || nomL.includes('geant')) g = 'géant';
+            else if (nomL.includes('40m') || nomL.includes('moyen') || nomL.includes('hydraulique')) g = 'moyen';
+            else g = 'petit';
+        }
+        const nivGab = g.includes('g') ? 3 : (g === 'moyen' ? 2 : 1);
+        const multGab = 1 + Math.max(0, nivGab - nivReqRecalc) * 0.5;
+        const ratioVit = Math.max(0.2, (parseFloat(f.vit) || 1) / Math.max(1, parseFloat(f.vmax) || 1));
+        return acc + ratioVit * multGab;
+    }, 0) || nbApres;
+
     const restantActuelMs = Math.max(60000, Number(p.forageFinAt) - Date.now());
-    const nouveauRestantMs = Math.max(60000, Math.round((restantActuelMs * nbAvant) / nbApres));
+    const nouveauRestantMs = Math.max(60000, Math.round((restantActuelMs * puissAvant) / puissApres));
     const ancienTotalMs = Math.max(restantActuelMs, Number(p.forageTotalMs) || restantActuelMs);
     const dejaFaitMs = Math.max(0, ancienTotalMs - restantActuelMs);
 
     mine.parcelles[pIdx] = {
         ...p,
         forageNbForeuses: nbApres,
+        foragePuissance: +puissApres.toFixed(2),
         forageTotalMs: dejaFaitMs + nouveauRestantMs,
         forageFinAt: Date.now() + nouveauRestantMs
     };
