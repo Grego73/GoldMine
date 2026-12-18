@@ -815,7 +815,7 @@ function afficherTutoriel() {
             </div>
         `;
 
-    const dailiesBoxHtml = (window._dailyMissionsOpen || step > 10) && dailies.length > 0
+    const dailiesBoxHtml = window._dailyMissionsOpen && dailies.length > 0
         ? `<div style="margin-top:12px; padding-top:12px; border-top:1px solid #44403c; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px;">
             ${dailies.map(d => {
                 const pct = Math.min(100, Math.round((Math.min(d.actuel, d.cible) / Math.max(1, d.cible)) * 100));
