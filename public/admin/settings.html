@@ -251,6 +251,12 @@ const GROUPES_VARIABLES = [
         match: (k) => /prestige|niveau|saturation|monde|tutoriel|evenement|cloture|heure/i.test(k)
     },
     {
+        id: 'robots',
+        titre: '🤖 Robots IA & Simulation Serveur',
+        border: '#38bdf8',
+        match: (k) => /bots?/i.test(k)
+    },
+    {
         id: 'autres',
         titre: '⚙️ Autres Paramètres Généraux',
         border: '#78716c',
@@ -258,7 +264,7 @@ const GROUPES_VARIABLES = [
     }
 ];
 
-window._settingsGroupOpen = window._settingsGroupOpen || { vip: true, marche: true, prospection: false, rh: false, materiel: false, rd: false, prestige: false, autres: false };
+window._settingsGroupOpen = window._settingsGroupOpen || { vip: true, marche: true, prospection: false, rh: false, materiel: false, rd: false, prestige: false, robots: false, autres: false };
 
 function toggleGroupeSettings(id) {
     window._settingsGroupOpen[id] = !window._settingsGroupOpen[id];
