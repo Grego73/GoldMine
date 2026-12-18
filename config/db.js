@@ -67,10 +67,12 @@ async function initDB() {
                 pieces_stock JSONB DEFAULT '{}',
                 frais_semaine_accumules NUMERIC DEFAULT 0,
                 facture_en_attente NUMERIC DEFAULT 0,
+                facture_echeance_at TIMESTAMP DEFAULT NULL,
                 detecteur_niveau INTEGER DEFAULT 0,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS detecteur_niveau INTEGER DEFAULT 0;
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS facture_echeance_at TIMESTAMP DEFAULT NULL;
         `);
 
         // 3. État mondial de la Bourse & Horloge du serveur
@@ -145,7 +147,9 @@ async function initDB() {
                 ('dureeValiditePermisEauHeures', 72, 'Durée de validité d un permis eau accordé (heures)'),
                 ('delaiRejetPermisEauHeures', 2, 'Délai avant nouvelle demande après refus permis eau (heures)'),
                 ('chanceBasePermisEauPct', 0.70, 'Chance de base acceptation permis eau (0.70 = 70%)'),
-                ('bonusRsePermisEauPct', 0.25, 'Bonus acceptation permis eau avec Directeur RSE (0.25 = +25%)')
+                ('bonusRsePermisEauPct', 0.25, 'Bonus acceptation permis eau avec Directeur RSE (0.25 = +25%)'),
+                ('delaiPaiementFactureJours', 3, 'Délai accordé pour payer la facture hebdomadaire avant saisie automatique (jours)'),
+                ('penaliteRetardFacturePct', 0.20, 'Majoration de pénalité en cas de saisie automatique après délai (0.20 = +20%)')
             ON CONFLICT (key) DO NOTHING;
         `);
 

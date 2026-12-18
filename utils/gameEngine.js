@@ -1021,14 +1021,40 @@ async function executerSynchronisationHorloge() {
             await client.query(`UPDATE market_state SET last_hourly_tick = $1 WHERE id = 1`, [nouveauTickHeure]);
         }
 
+        // C0. SAISIE FISCALE AUTOMATIQUE SI DÉLAI DE PAIEMENT DE 3 JOURS DÉPASSÉ (+20 % MAJORATION)
+        const penalitePct = Math.max(0, parseFloat(cfg.penaliteRetardFacturePct) || 0.20);
+        const overdueRes = await client.query(`
+            SELECT m.user_id, m.facture_en_attente, u.username
+            FROM mines m JOIN users u ON u.id = m.user_id
+            WHERE u.is_banned = FALSE
+              AND COALESCE(m.facture_en_attente, 0) > 0
+              AND m.facture_echeance_at IS NOT NULL
+              AND m.facture_echeance_at <= NOW()
+            FOR UPDATE OF m
+        `);
+        for (const ov of overdueRes.rows) {
+            const principal = parseFloat(ov.facture_en_attente) || 0;
+            const majoration = +(principal * penalitePct).toFixed(2);
+            const totalSaisi = +(principal + majoration).toFixed(2);
+            await client.query(
+                `UPDATE mines SET argent = argent - $1, facture_en_attente = 0, facture_echeance_at = NULL WHERE user_id = $2`,
+                [totalSaisi, ov.user_id]
+            );
+            await client.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                [ov.user_id, ov.username, `🚨 SAISIE FISCALE AUTOMATIQUE : délai dépassé — prélèvement de ${Math.round(totalSaisi).toLocaleString()} € (${Math.round(principal).toLocaleString()} € + ${Math.round(penalitePct * 100)}% de majoration soit +${Math.round(majoration).toLocaleString()} €).`]
+            );
+        }
+
         // C. FACTURE HEBDOMADAIRE (1 FOIS PAR SEMAINE = 7 JOURS)
+        const delaiFactureJ = Math.max(1, parseInt(cfg.delaiPaiementFactureJours, 10) || 3);
         const msSemaine = 7 * 24 * 3600 * 1000;
         const baseTickSemaine = new Date(mkt.last_weekly_tick || mkt.last_hourly_tick).getTime();
         const tempsEcouleSemaine = Date.now() - baseTickSemaine;
 
         if (tempsEcouleSemaine >= msSemaine) {
             const resMinesWeek = await client.query(`
-                SELECT m.user_id, m.jour, m.frais_semaine_accumules, m.facture_en_attente, u.username
+                SELECT m.user_id, m.jour, m.frais_semaine_accumules, m.facture_en_attente, m.facture_echeance_at, u.username
                 FROM mines m JOIN users u ON u.id = m.user_id
                 WHERE u.is_banned = FALSE
                 FOR UPDATE OF m
@@ -1037,16 +1063,19 @@ async function executerSynchronisationHorloge() {
             for (const mw of resMinesWeek.rows) {
                 const cumul = parseFloat(mw.frais_semaine_accumules) || 0;
                 const nouvelleFacture = +(parseFloat(mw.facture_en_attente || 0) + cumul).toFixed(2);
+                const echeanceAt = nouvelleFacture > 0
+                    ? (mw.facture_echeance_at ? new Date(mw.facture_echeance_at) : new Date(Date.now() + delaiFactureJ * 86400000))
+                    : null;
 
                 await client.query(
-                    `UPDATE mines SET frais_semaine_accumules = 0, facture_en_attente = $1 WHERE user_id = $2`,
-                    [nouvelleFacture, mw.user_id]
+                    `UPDATE mines SET frais_semaine_accumules = 0, facture_en_attente = $1, facture_echeance_at = $2 WHERE user_id = $3`,
+                    [nouvelleFacture, echeanceAt, mw.user_id]
                 );
 
                 if (cumul > 0) {
                     await client.query(
                         `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
-                        [mw.user_id, mw.username, `🧾 Facture hebdomadaire générée : ${Math.round(cumul).toLocaleString()} € (Total à régler : ${Math.round(nouvelleFacture).toLocaleString()} €).`]
+                        [mw.user_id, mw.username, `🧾 Facture hebdomadaire générée : ${Math.round(cumul).toLocaleString()} € (Total à régler : ${Math.round(nouvelleFacture).toLocaleString()} € sous ${delaiFactureJ}j avant +${Math.round(penalitePct * 100)}% de majoration).`]
                     );
                 }
             }
@@ -1353,21 +1382,24 @@ async function forcerFactureHebdomadaire() {
             FOR UPDATE OF m
         `);
 
+        const delaiFactureJ = Math.max(1, parseInt(cfg.delaiPaiementFactureJours, 10) || 3);
+        const penalitePct = Math.max(0, parseFloat(cfg.penaliteRetardFacturePct) || 0.20);
         let nbFactures = 0;
         let totalEdite = 0;
         for (const mw of resMinesWeek.rows) {
             const cumul = parseFloat(mw.frais_semaine_accumules) || 0;
             const nouvelleFacture = +(parseFloat(mw.facture_en_attente || 0) + cumul).toFixed(2);
+            const echeanceAt = nouvelleFacture > 0 ? new Date(Date.now() + delaiFactureJ * 86400000) : null;
             await client.query(
-                `UPDATE mines SET frais_semaine_accumules = 0, facture_en_attente = $1 WHERE user_id = $2`,
-                [nouvelleFacture, mw.user_id]
+                `UPDATE mines SET frais_semaine_accumules = 0, facture_en_attente = $1, facture_echeance_at = COALESCE(facture_echeance_at, $2) WHERE user_id = $3`,
+                [nouvelleFacture, echeanceAt, mw.user_id]
             );
             if (cumul > 0) {
                 nbFactures += 1;
                 totalEdite += cumul;
                 await client.query(
                     `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
-                    [mw.user_id, mw.username, `🧾 Facture hebdomadaire éditée : ${Math.round(cumul).toLocaleString()} € (Total à régler : ${Math.round(nouvelleFacture).toLocaleString()} €).`]
+                    [mw.user_id, mw.username, `🧾 Facture hebdomadaire éditée : ${Math.round(cumul).toLocaleString()} € (Total à régler : ${Math.round(nouvelleFacture).toLocaleString()} € sous ${delaiFactureJ}j avant +${Math.round(penalitePct * 100)}% de majoration).`]
                 );
             }
         }

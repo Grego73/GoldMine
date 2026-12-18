@@ -281,6 +281,7 @@ router.get('/state', requireAuth, async (req, res) => {
                 dailyMissions,
                 fraisSemaine: parseFloat(mine.frais_semaine_accumules) || 0,
                 factureEnAttente: parseFloat(mine.facture_en_attente) || 0,
+                factureEcheanceAt: mine.facture_echeance_at || null,
                 detecteurNiveau: parseInt(mine.detecteur_niveau) || 0,
                 researchLevels: (mine.research_levels && typeof mine.research_levels === 'object') ? mine.research_levels : {},
                 niveau: nivActuel,
@@ -344,6 +345,7 @@ router.post('/action', requireAuth, async (req, res) => {
         let parcelleActive = mine.parcelle_active;
         let parcelles = mine.parcelles;
         let factureAttente = parseFloat(mine.facture_en_attente) || 0;
+        let factureEcheanceAt = mine.facture_echeance_at || null;
         let message = '';
 
         if (type === 'embaucher') {
@@ -719,8 +721,9 @@ router.post('/action', requireAuth, async (req, res) => {
                 return res.status(400).json({ error: 'Trésorerie insuffisante pour régler la facture.' });
             }
             argent -= factureAttente;
-            message = `🧾 Facture hebdomadaire réglée (-${Math.round(factureAttente).toLocaleString()} €).`;
+            message = `🧾 Facture hebdomadaire réglée à temps (-${Math.round(factureAttente).toLocaleString()} €).`;
             factureAttente = 0;
+            factureEcheanceAt = null;
         } else if (type === 'changer_niveau') {
             const coeffPalier = Math.pow(parseFloat(cfg.multiplicateurSeuilNiveau) || 2.5, nivJoueur - 1);
             const seuilRequis = Math.round((parseFloat(cfg.seuilPrestigePatrimoine) || 10000000) * coeffPalier);
@@ -776,9 +779,9 @@ router.post('/action', requireAuth, async (req, res) => {
         await client.query(
             `UPDATE mines SET argent = $1, mineurs = $2, usure = $3, moral = $4,
              cadence = $5, marketing_points = $6, parcelle_active = $7, parcelles = $8,
-             facture_en_attente = $9, updated_at = NOW()
-             WHERE user_id = $10`,
-            [argent, mineurs, usure, moral, cadence, marketingPoints, parcelleActive, JSON.stringify(parcelles), factureAttente, userId]
+             facture_en_attente = $9, facture_echeance_at = $10, updated_at = NOW()
+             WHERE user_id = $11`,
+            [argent, mineurs, usure, moral, cadence, marketingPoints, parcelleActive, JSON.stringify(parcelles), factureAttente, factureEcheanceAt, userId]
         );
 
         await client.query(

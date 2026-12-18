@@ -432,9 +432,25 @@ function majAffichage(logs = null) {
 
     const elFacture = document.getElementById('kpi-facture-attente');
     const btnFacture = document.getElementById('btn-payer-facture');
+    const montantFact = Math.round(etat.factureEnAttente || 0);
+    const majPct = Math.round((parseFloat(CONFIG.penaliteRetardFacturePct) || 0.20) * 100);
     if (elFraisSem) elFraisSem.innerText = `${Math.round(etat.fraisSemaine || 0).toLocaleString()} €`;
-    if (elFacture) elFacture.innerText = `${Math.round(etat.factureEnAttente || 0).toLocaleString()} €`;
-    if (btnFacture) btnFacture.style.display = (etat.factureEnAttente || 0) > 0 ? 'inline-block' : 'none';
+    if (elFacture) {
+        if (montantFact > 0 && etat.factureEcheanceAt) {
+            const restMs = Math.max(0, new Date(etat.factureEcheanceAt).getTime() - Date.now());
+            const totH = Math.ceil(restMs / 3600000);
+            const jRest = Math.floor(totH / 24);
+            const hRest = totH % 24;
+            const delaiStr = restMs <= 0 ? '⚠️ Saisie imminente' : (jRest > 0 ? `⏳ ${jRest}j ${hRest}h avant +${majPct}%` : `⏳ ${hRest}h avant +${majPct}%`);
+            elFacture.innerHTML = `${montantFact.toLocaleString()} € <div style="font-size:0.72em; color:#f87171; font-weight:700;">${delaiStr}</div>`;
+        } else {
+            elFacture.innerText = `${montantFact.toLocaleString()} €`;
+        }
+    }
+    if (btnFacture) {
+        btnFacture.style.display = montantFact > 0 ? 'inline-block' : 'none';
+        if (montantFact > 0) btnFacture.innerText = `🧾 Payer (${montantFact.toLocaleString()} €)`;
+    }
 
     const profMaxActuelle = Math.min(1000, nivActuel * 100);
     const elPresNiv = document.getElementById('prestige-niv-label');
