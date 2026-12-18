@@ -1032,7 +1032,7 @@ async function executerSynchronisationHorloge() {
                 const nouvelleFacture = +(parseFloat(mw.facture_en_attente || 0) + cumul).toFixed(2);
 
                 await client.query(
-                    `UPDATE mines SET jour = jour + 7, frais_semaine_accumules = 0, facture_en_attente = $1 WHERE user_id = $2`,
+                    `UPDATE mines SET frais_semaine_accumules = 0, facture_en_attente = $1 WHERE user_id = $2`,
                     [nouvelleFacture, mw.user_id]
                 );
 
@@ -1054,6 +1054,12 @@ async function executerSynchronisationHorloge() {
         const joursBanquePasses = Math.max(0, parseInt(dateParisRes.rows.at(0)?.diff_jours, 10) || 0);
 
         if (joursBanquePasses >= 1) {
+            await client.query(
+                `UPDATE mines m SET jour = COALESCE(m.jour, 1) + $1
+                 FROM users u WHERE u.id = m.user_id AND u.is_banned = FALSE`,
+                [joursBanquePasses]
+            );
+
             // 0. Rapport quotidien d'exploitation dans le journal radio
             const rapportRes = await client.query(`
                 SELECT m.user_id, m.jour, m.argent, m.stock_or, m.frais_semaine_accumules, u.username
@@ -1243,6 +1249,10 @@ async function forcerCycleQuotidien() {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
+        await client.query(`
+            UPDATE mines m SET jour = COALESCE(m.jour, 1) + 1
+            FROM users u WHERE u.id = m.user_id AND u.is_banned = FALSE
+        `);
         const rapportRes = await client.query(`
             SELECT m.user_id, m.jour, m.argent, m.stock_or, m.frais_semaine_accumules, u.username
             FROM mines m JOIN users u ON u.id = m.user_id
@@ -1334,7 +1344,7 @@ async function forcerFactureHebdomadaire() {
             const cumul = parseFloat(mw.frais_semaine_accumules) || 0;
             const nouvelleFacture = +(parseFloat(mw.facture_en_attente || 0) + cumul).toFixed(2);
             await client.query(
-                `UPDATE mines SET jour = jour + 7, frais_semaine_accumules = 0, facture_en_attente = $1 WHERE user_id = $2`,
+                `UPDATE mines SET frais_semaine_accumules = 0, facture_en_attente = $1 WHERE user_id = $2`,
                 [nouvelleFacture, mw.user_id]
             );
             if (cumul > 0) {
