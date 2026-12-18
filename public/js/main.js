@@ -1353,7 +1353,7 @@ function dessinerClientsMarche() {
         if (c.type_client === 'Événementiel') badgeType = 'orange';
 
         const infoEtude = market.etudeDebloquee && c.marge_acceptee_max !== null
-            ? `<span class="money-text">Tolérance : +${Math.round(c.marge_acceptee_max * 100)}%</span>`
+            ? `<span class="money-text">+${Math.round(c.marge_acceptee_max * 100)}%</span>`
             : `<span style="color:#78716c;">🔒 Étude requise</span>`;
 
         return `
