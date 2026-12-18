@@ -3,32 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin - Robots IA | Gold Mine</title>
-    <link rel="stylesheet" href="https://jsdelivr.net/npm/semantic-ui@2.5.0/dist/semantic.min.css">
+    <title>Admin — Supervision des Robots IA</title>
     <link rel="stylesheet" href="/css/style.css">
-
 </head>
 <body>
 
-<div class="ui container" style="margin-top: 20px; margin-bottom: 40px;">
+<div class="ui menu mine-nav">
+    <div class="header item">🛡️ ADMIN GOLD MINE</div>
+    <a href="/admin/index.html" class="item">👥 PDG & Comptes</a>
+    <a href="/admin/settings.html" class="item">⚙️ Variables</a>
+    <a href="/admin/catalog.html" class="item">🚜 Catalogues</a>
+    <a href="/admin/texts.html" class="item">📝 Textes</a>
+    <a href="/admin/bots.html" class="item active">🤖 Robots IA</a>
+    <a href="/admin/logs.html" class="item">📜 Logs</a>
+    <div class="right menu">
+        <span id="app-version" class="ui label" style="margin-right:8px;"></span>
+        <a href="/game.html" class="item">⛏️ Retour Mine</a>
+    </div>
+</div>
+
+<div class="ui container" style="margin-top: 25px; margin-bottom: 40px;">
     <div id="admin-toast" class="ui message" style="display:none; position:fixed; top:16px; left:16px; z-index:10000; max-width:420px; border-radius:8px; font-weight:700; box-shadow:0 8px 24px rgba(0,0,0,0.8);"></div>
 
-    <div class="ui segment mine-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <h2 class="ui header mine-header" style="margin:0;">🤖 Supervision & Pilotage des Robots IA</h2>
-            <a href="/game.html" class="ui yellow button">⛏️ Retour au Jeu</a>
-        </div>
-        <div class="ui secondary pointing menu" style="margin-top:12px; flex-wrap:wrap; border-bottom:1px solid #44403c;">
-            <a href="/admin/index.html" class="item" style="color:#d6d3d1;">👥 Joueurs & VIP</a>
-            <a href="/admin/settings.html" class="item" style="color:#d6d3d1;">⚙️ Variables</a>
-            <a href="/admin/catalog.html" class="item" style="color:#d6d3d1;">🚜 Catalogues</a>
-            <a href="/admin/texts.html" class="item" style="color:#d6d3d1;">📝 Textes du Site</a>
-            <a href="/admin/bots.html" class="active item" style="color:#fbbf24; border-bottom-color:#fbbf24; font-weight:800;">🤖 Robots IA</a>
-            <a href="/admin/logs.html" class="item" style="color:#d6d3d1;">📜 Logs & Ventes</a>
-        </div>
-    </div>
-
     <!-- PANNEAU DE CONTRÔLE RAPIDE -->
+
     <div class="ui segment mine-card" style="border-left:4px solid #38bdf8;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
@@ -91,6 +89,7 @@
     </div>
 </div>
 
+<script src="/js/version.js"></script>
 <script>
 window._botsLogsCache = [];
 
