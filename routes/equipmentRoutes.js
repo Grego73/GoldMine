@@ -549,14 +549,16 @@ router.post('/rent', requireAuth, async (req, res) => {
             const vMax = parseFloat(item.vitesse_max_th) || 60;
             const vDefaut = Math.round((vMin + vMax) / 2);
 
+            const msgLocOff = `🤝 Location officielle validée : ${item.nom} (${loyerJour.toLocaleString()} €/j pendant ${jours}j).`;
             await client.query(
                 `INSERT INTO active_rentals (source_type, catalog_id, renter_id, nom, categorie, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, loyer_jour, jours_restants, parcelle_index, statut)
                  VALUES ('OFFICIEL', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, -1, 'EN_COURS')`,
                 [item.id, userId, item.nom, item.categorie, item.prod_tonnes, vMin, vMax, vDefaut, item.carburant_jour, item.usure_jour, loyerJour, jours]
             );
+            await logEquipement(client, userId, msgLocOff);
 
             await client.query('COMMIT');
-            return res.json({ success: true, message: `Location officielle validée : ${item.nom} (${loyerJour.toLocaleString()} €/j pendant ${jours}j).` });
+            return res.json({ success: true, message: msgLocOff });
         }
 
         const rentRes = await client.query(
@@ -587,11 +589,14 @@ router.post('/rent', requireAuth, async (req, res) => {
         }
 
 
+        const msgLocPdg = `🤝 Contrat signé : ${offre.nom} loué pour ${offre.jours_restants}j (${offre.loyer_jour} €/j) !`;
         await client.query(`UPDATE active_rentals SET renter_id = $1, parcelle_index = -1, statut = 'EN_COURS' WHERE id = $2`, [userId, rentalId]);
         await client.query(`UPDATE player_fleet SET statut = 'LOUE' WHERE id = $1`, [offre.fleet_id]);
+        await logEquipement(client, userId, msgLocPdg);
+        await logEquipement(client, offre.owner_id, `💰 Votre engin ${offre.nom} a été loué (${offre.loyer_jour} €/j pendant ${offre.jours_restants}j).`);
 
         await client.query('COMMIT');
-        res.json({ success: true, message: `Contrat signé : ${offre.nom} loué pour ${offre.jours_restants}j (${offre.loyer_jour} €/j) !` });
+        res.json({ success: true, message: msgLocPdg });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur rent :', err);

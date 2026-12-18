@@ -123,10 +123,12 @@ async function executerTourBots(clientDbExterne = null) {
             let parcelleActive = parseInt(mine.parcelle_active, 10) || 0;
             let factureAttente = parseFloat(mine.facture_en_attente) || 0;
             const parcelles = Array.isArray(mine.parcelles) ? mine.parcelles : genererParcellesInitiales();
+            const actionsBot = [];
 
             // 1. Présence en ligne réaliste & règlement facture hebdomadaire
             await clientDb.query('UPDATE users SET last_active_at = NOW() WHERE id = $1', [bot.id]);
             if (factureAttente > 0 && argent >= factureAttente) {
+                actionsBot.push(`Facture réglée (-${Math.round(factureAttente).toLocaleString()} €)`);
                 argent -= factureAttente;
                 factureAttente = 0;
             }
@@ -136,12 +138,14 @@ async function executerTourBots(clientDbExterne = null) {
                 const ajout = Math.min(10 - mineurs, 2);
                 mineurs += ajout;
                 argent -= ajout * coutMineur;
+                actionsBot.push(`+${ajout} mineur(s)`);
             }
             if (detecteur < 3) {
                 const coutDet = parseFloat(cfg[`coutDetecteur${detecteur + 1}`]) || (1500 * (detecteur + 1));
                 if (argent > coutDet * 2.5) {
                     detecteur += 1;
                     argent -= coutDet;
+                    actionsBot.push(`Détecteur Niv.${detecteur} (-${Math.round(coutDet).toLocaleString()} €)`);
                 }
             }
 
@@ -207,6 +211,7 @@ async function executerTourBots(clientDbExterne = null) {
                          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
                         [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Moyen', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
                     );
+                    actionsBot.push(`Achat ${candidat.nom} (-${Math.round(prixAchat).toLocaleString()} €)`);
                 }
             }
 
@@ -222,6 +227,7 @@ async function executerTourBots(clientDbExterne = null) {
                         fosseSuiv.estDecapee = true;
                         fosseSuiv.sterilesRestants = 0;
                         argent -= 5000;
+                        actionsBot.push(`Ouverture Secteur ${String.fromCharCode(65 + idxSuivant)} (-5 000 €)`);
                     }
                     if (fosseSuiv.estOuverte) {
                         parcelleActive = idxSuivant;
@@ -249,12 +255,14 @@ async function executerTourBots(clientDbExterne = null) {
                              VALUES ($1, $2, $3, $4, $5, $6, 'EN_ATTENTE')`,
                             [bot.id, clientCible.id, clientCible.nom, qteAVendre, prixU, margeBornee]
                         );
+                        actionsBot.push(`Offre ${qteAVendre}g à ${clientCible.nom} (${prixU} €/g)`);
                     } else {
                         const prixPromo = +(coursOr * tauxPromo).toFixed(2);
                         const brut = qteAVendre * prixPromo;
                         const net = +(brut * (1 - taxeBase)).toFixed(2);
                         stockOr -= qteAVendre;
                         argent += net;
+                        actionsBot.push(`Vente Promoteur ${qteAVendre}g (+${Math.round(net).toLocaleString()} €)`);
                     }
                 }
             }
@@ -271,9 +279,10 @@ async function executerTourBots(clientDbExterne = null) {
                 niveauUpLog = `🏆 Passage au Niveau ${niveau}`;
             }
 
+            const detailActions = actionsBot.length > 0 ? `Actions : ${actionsBot.join(', ')} • ` : '';
             const resumeBot = [
                 niveauUpLog,
-                `Trésorerie : ${Math.round(argent).toLocaleString()} €`,
+                `${detailActions}Trésorerie : ${Math.round(argent).toLocaleString()} €`,
                 `Coffre : ${Math.round(stockOr).toLocaleString()} g`,
                 `Flotte : ${flotte.length} engin(s) sur Secteur ${String.fromCharCode(65 + parcelleActive)}`
             ].filter(Boolean).join(' • ');

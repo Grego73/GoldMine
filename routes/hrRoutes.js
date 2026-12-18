@@ -201,9 +201,15 @@ router.post('/worker', requireAuth, async (req, res) => {
             return res.status(400).json({ error: `Trésorerie insuffisante pour recruter ${qte} ${target.label}(s) (${coutTotal.toLocaleString()} € requis).` });
         }
 
+        const msgRh = `${qte > 1 ? '👑 ' : ''}👷 ${qte} ${target.label}(s) recruté(s) (-${coutTotal.toLocaleString()} €).`;
+        const uRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         await client.query(`UPDATE mines SET argent = argent - $1, ${target.col} = ${target.col} + $2 WHERE user_id = $3`, [coutTotal, qte, userId]);
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'RH', $3)`,
+            [userId, uRes.rows.at(0)?.username || `PDG #${userId}`, msgRh]
+        );
         await client.query('COMMIT');
-        res.json({ success: true, message: `${qte > 1 ? '👑 ' : ''}${qte} ${target.label}(s) recruté(s) (-${coutTotal.toLocaleString()} €).` });
+        res.json({ success: true, message: msgRh });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur /api/hr/worker :', err);
@@ -247,9 +253,17 @@ router.post('/cadre', requireAuth, async (req, res) => {
         }
 
         cadres.push(code);
+        const msgCadre = `👔 ${posteObj.poste} recruté (-${cout.toLocaleString()} €) !`;
+        const uCadreRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         await client.query('UPDATE mines SET argent = argent - $1, cadres = $2 WHERE user_id = $3', [cout, JSON.stringify(cadres), userId]);
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'RH', $3)`,
+            [userId, uCadreRes.rows.at(0)?.username || `PDG #${userId}`, msgCadre]
+        );
         await client.query('COMMIT');
-        res.json({ success: true, message: `👔 ${posteObj.poste} recruté (-${cout.toLocaleString()} €) !` });
+        res.json({ success: true, message: msgCadre });
+
+
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur /api/hr/cadre :', err);
