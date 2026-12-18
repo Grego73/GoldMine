@@ -797,38 +797,39 @@ router.post('/force-market-tick', requireAdmin, requireStrictAdmin, async (req, 
 router.get('/bots', requireAdmin, async (req, res) => {
     try {
         const cfg = getGameConfig();
-        const botsRes = await pool.query(`
-            SELECT u.id, u.username, u.last_active_at,
-                   m.argent, m.stock_or, m.mineurs, m.conducteurs, m.mecaniciens, m.chefs_equipe,
-                   m.detecteur_niveau, m.niveau, m.prestige_points, m.moral, m.parcelle_active, m.parcelles
-            FROM users u
-            JOIN mines m ON m.user_id = u.id
-            WHERE u.is_bot = TRUE
-            ORDER BY u.id ASC
-        `);
-
-        const fleetRes = await pool.query(`
-            SELECT f.owner_id, f.id, f.nom, f.categorie, f.gabarit, f.vitesse_reglee_th, f.usure_actuelle, f.statut, f.parcelle_index
-            FROM player_fleet f
-            JOIN users u ON u.id = f.owner_id
-            WHERE u.is_bot = TRUE
-            ORDER BY f.id ASC
-        `);
-
-        const ordersRes = await pool.query(`
-            SELECT o.user_id, o.client_nom, o.quantite_grammes, o.prix_unitaire, o.statut
-            FROM market_sell_orders o
-            JOIN users u ON u.id = o.user_id
-            WHERE u.is_bot = TRUE AND o.statut = 'EN_ATTENTE'
-        `);
-
-        const logsRes = await pool.query(`
-            SELECT id, user_id, username, details, created_at
-            FROM player_logs
-            WHERE UPPER(category) = 'BOT'
-            ORDER BY created_at DESC
-            LIMIT 100
-        `);
+        const [botsRes, fleetRes, ordersRes, logsRes] = await Promise.all([
+            pool.query(`
+                SELECT u.id, u.username, u.last_active_at,
+                       m.argent, m.stock_or, m.mineurs, m.conducteurs, m.mecaniciens, m.chefs_equipe,
+                       m.detecteur_niveau, m.niveau, m.prestige_points, m.moral, m.parcelle_active,
+                       (m.parcelles -> COALESCE(m.parcelle_active, 0))->>'nom' AS secteur_nom,
+                       (m.parcelles -> COALESCE(m.parcelle_active, 0))->>'reserveReelle' AS reserve_secteur
+                FROM users u
+                JOIN mines m ON m.user_id = u.id
+                WHERE u.is_bot = TRUE
+                ORDER BY u.id ASC
+            `),
+            pool.query(`
+                SELECT f.owner_id, f.id, f.nom, f.categorie, f.gabarit, f.vitesse_reglee_th, f.usure_actuelle, f.statut, f.parcelle_index
+                FROM player_fleet f
+                JOIN users u ON u.id = f.owner_id
+                WHERE u.is_bot = TRUE
+                ORDER BY f.id ASC
+            `),
+            pool.query(`
+                SELECT o.user_id, o.client_nom, o.quantite_grammes, o.prix_unitaire, o.statut
+                FROM market_sell_orders o
+                JOIN users u ON u.id = o.user_id
+                WHERE u.is_bot = TRUE AND o.statut = 'EN_ATTENTE'
+            `),
+            pool.query(`
+                SELECT id, user_id, username, details, created_at
+                FROM player_logs
+                WHERE category = 'BOT'
+                ORDER BY created_at DESC
+                LIMIT 100
+            `)
+        ]);
 
         const MAILLONS = ['Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
         const normCat = (cat) => {
@@ -843,13 +844,27 @@ router.get('/bots', requireAdmin, async (req, res) => {
             return cat || 'Autre';
         };
 
+        const fleetByOwner = new Map();
+        for (const f of fleetRes.rows) {
+            const oid = Number(f.owner_id);
+            if (!fleetByOwner.has(oid)) fleetByOwner.set(oid, []);
+            fleetByOwner.get(oid).push(f);
+        }
+
+        const ordersByOwner = new Map();
+        for (const o of ordersRes.rows) {
+            const oid = Number(o.user_id);
+            if (!ordersByOwner.has(oid)) ordersByOwner.set(oid, []);
+            ordersByOwner.get(oid).push(o);
+        }
+
         const bots = botsRes.rows.map(b => {
-            const flotte = fleetRes.rows.filter(f => Number(f.owner_id) === Number(b.id));
+            const bid = Number(b.id);
+            const flotte = fleetByOwner.get(bid) || [];
             const presents = new Set(flotte.map(f => normCat(f.categorie)));
             const manquants = MAILLONS.filter(m => !presents.has(m));
-            const offres = ordersRes.rows.filter(o => Number(o.user_id) === Number(b.id));
-            const parcs = Array.isArray(b.parcelles) ? b.parcelles : [];
-            const secActif = parcs.at(parseInt(b.parcelle_active, 10) || 0);
+            const offres = ordersByOwner.get(bid) || [];
+            const idxParc = parseInt(b.parcelle_active, 10) || 0;
 
             return {
                 ...b,
@@ -858,8 +873,8 @@ router.get('/bots', requireAdmin, async (req, res) => {
                 nbMaillons: 7 - manquants.length,
                 maillonsManquants: manquants,
                 offresEnAttente: offres,
-                secteurNom: secActif?.nom || `Secteur ${String.fromCharCode(65 + (parseInt(b.parcelle_active, 10) || 0))}`,
-                reserveSecteur: Math.round(parseFloat(secActif?.reserveReelle) || 0)
+                secteurNom: b.secteur_nom || `Secteur ${String.fromCharCode(65 + idxParc)}`,
+                reserveSecteur: Math.round(parseFloat(b.reserve_secteur) || 0)
             };
         });
 
@@ -878,11 +893,11 @@ router.get('/bots', requireAdmin, async (req, res) => {
     }
 });
 
-router.post('/bots/run-now', requireAdmin, async (req, res) => {
+router.post('/bots/run-now', requireAdmin, requireStrictAdmin, async (req, res) => {
     try {
         const { executerTourBots } = require('../utils/botPlayersEngine');
         const resultat = await executerTourBots();
-        await logAdmin(req.session.username, `Exécution manuelle d'un tour IA (${resultat.botsProcessed || 0} bot(s) traité(s)).`);
+        await logAdmin(req.adminUsername, `Exécution manuelle d'un tour IA (${resultat.botsProcessed || 0} bot(s) traité(s)).`);
         res.json({ success: true, message: `🤖 Tour IA exécuté avec succès (${resultat.botsProcessed || 0} robot(s) traité(s)).` });
     } catch (err) {
         console.error('Erreur POST /api/admin/bots/run-now :', err);
@@ -890,15 +905,14 @@ router.post('/bots/run-now', requireAdmin, async (req, res) => {
     }
 });
 
-router.post('/bots/config', requireAdmin, async (req, res) => {
+router.post('/bots/config', requireAdmin, requireStrictAdmin, async (req, res) => {
     const { botsActifs, nbBotsServeur, botsParticipationMarche } = req.body;
     try {
-        const { reloadGameConfig } = require('../config/gameConfig');
         await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'botsActifs'`, [botsActifs ? 1 : 0]);
         await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'nbBotsServeur'`, [Math.max(0, Math.min(20, parseInt(nbBotsServeur, 10) || 0))]);
         await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'botsParticipationMarche'`, [botsParticipationMarche ? 1 : 0]);
-        await reloadGameConfig();
-        await logAdmin(req.session.username, `Configuration Robots IA mise à jour (Actifs=${botsActifs ? 1 : 0}, Nb=${nbBotsServeur}, Marché=${botsParticipationMarche ? 1 : 0}).`);
+        await loadGameConfig();
+        await logAdmin(req.adminUsername, `Configuration Robots IA mise à jour (Actifs=${botsActifs ? 1 : 0}, Nb=${nbBotsServeur}, Marché=${botsParticipationMarche ? 1 : 0}).`);
         res.json({ success: true, message: '⚙️ Configuration des Robots IA enregistrée.' });
     } catch (err) {
         console.error('Erreur POST /api/admin/bots/config :', err);
