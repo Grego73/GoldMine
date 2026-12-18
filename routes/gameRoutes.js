@@ -876,7 +876,18 @@ router.post('/sell-client', requireAuth, async (req, res) => {
             [userId, clientId, acheteur.nom, qte, prixUnitaire, marge]
         );
 
-        const detailLog = `📋 Offre de vente déposée pour ${acheteur.nom} : ${qte}g à ${prixUnitaire} €/g (${marge >= 0 ? '+' : ''}${Math.round(marge * 100)}%) — en attente de la clôture 4h.`;
+        const expDate = acheteur.expires_at ? new Date(acheteur.expires_at) : null;
+        let infoClotureStr = 'lors de la prochaine clôture';
+        if (expDate && !isNaN(expDate.getTime())) {
+            const heureParis = expDate.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', 'h');
+            const diffMin = Math.max(1, Math.ceil((expDate.getTime() - Date.now()) / 60000));
+            const hRest = Math.floor(diffMin / 60);
+            const mRest = diffMin % 60;
+            const dansStr = hRest > 0 ? `${hRest}h${String(mRest).padStart(2, '0')}` : `${mRest} min`;
+            infoClotureStr = `à ${heureParis} (dans ${dansStr})`;
+        }
+
+        const detailLog = `📋 Offre de vente déposée pour ${acheteur.nom} : ${qte}g à ${prixUnitaire} €/g (${marge >= 0 ? '+' : ''}${Math.round(marge * 100)}%) — vente prévue ${infoClotureStr}.`;
         await clientDb.query(
             `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
             [userId, username, detailLog]
@@ -884,6 +895,7 @@ router.post('/sell-client', requireAuth, async (req, res) => {
 
         await clientDb.query('COMMIT');
         res.json({ success: true, message: detailLog });
+
     } catch (err) {
         await clientDb.query('ROLLBACK');
         console.error('Erreur POST /sell-client :', err);
