@@ -532,6 +532,9 @@ async function initDB() {
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_tokens INTEGER DEFAULT 0;
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_until TIMESTAMP DEFAULT NULL;
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_turbo_until TIMESTAMP DEFAULT NULL;
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_bot_mode INTEGER DEFAULT 0;
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_bot_until TIMESTAMP DEFAULT NULL;
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_bot_min_purete NUMERIC DEFAULT 3.0;
 
             CREATE TABLE IF NOT EXISTS vip_transactions (
                 id SERIAL PRIMARY KEY,
@@ -564,8 +567,14 @@ async function initDB() {
                 ('vipReductionUsureExpressPct', 25, 'Révision Express Atelier : Points d’usure retirés sur toute la flotte (25 = -25%)'),
                 ('vipCoutCaisseUrgenceJetons', 50, 'Boutique VIP : Coût Caisse de Trésorerie d’Urgence (Jetons)'),
                 ('vipMontantCaisseUrgenceBase', 25000, 'Caisse d’Urgence VIP : Montant de base crédité multiplié par le niveau (€)'),
-                ('vipGrammesOrParJeton', 50, 'Conversion en jeu : Grammes d’or requis pour 1 Jeton VIP (0 = désactivé)')
+                ('vipGrammesOrParJeton', 50, 'Conversion en jeu : Grammes d’or requis pour 1 Jeton VIP (0 = désactivé)'),
+                ('vipCoutBotMode1Jetons', 50, 'Boutique VIP : Coût Contremaître IA Mode 1 Éco/Maintenance (Jetons)'),
+                ('vipCoutBotMode2Jetons', 120, 'Boutique VIP : Coût Contremaître IA Mode 2 Standard/Exploitation (Jetons)'),
+                ('vipCoutBotMode3Jetons', 250, 'Boutique VIP : Coût Contremaître IA Mode 3 Intégral/Autonome (Jetons)'),
+                ('vipDureeBotJours', 7, 'Boutique VIP : Durée d’activation du Contremaître IA (jours)'),
+                ('vipBotDefautMinPurete', 3.0, 'Contremaître IA Mode 3 : Teneur minimale par défaut pour accepter une fosse (g/t)')
             ON CONFLICT (key) DO NOTHING;
+            CREATE INDEX IF NOT EXISTS idx_player_logs_cat_date ON player_logs (category, created_at DESC);
         `);
 
         // 21. Forum Communautaire, Entraide, Bugs & Guides Officiels

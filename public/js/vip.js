@@ -19,6 +19,11 @@ async function chargerModuleVip() {
         ? `<span class="ui orange label">⚡ TURBO 24H ACTIF (+${b.bonusTurboPct}%)</span> <small style="color:#fbbf24;">Fin le ${new Date(data.turboUntil).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>`
         : `<span style="color:#a8a29e; font-size:0.88em;">Booster Turbo 24h : Inactif</span>`;
 
+    const nomsModesBot = { 1: 'Mode 1 Éco', 2: 'Mode 2 Standard', 3: 'Mode 3 Intégral' };
+    const statutBotHtml = data.botActif
+        ? `<span class="ui blue label">🤖 CONTREMAÎTRE IA : ${nomsModesBot[data.botMode] || 'ACTIF'}</span> <small style="color:#38bdf8;">Fin le ${new Date(data.botUntil).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>`
+        : `<span style="color:#a8a29e; font-size:0.88em;">Contremaître IA : Inactif</span>`;
+
     const detailsBonusActifs = [];
     if (data.vipActif) {
         detailsBonusActifs.push(`+${b.bonusConcessions} concessions`, `+${b.bonusVitesseForagePct}% carottage`, `+${b.bonusOrPct}% Or`, `-${b.reductionUsurePct}% usure`, `-${b.reductionConsoPct}% carburant/eau`);
@@ -92,12 +97,76 @@ async function chargerModuleVip() {
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                 <div>
                     <h3 class="ui header mine-header" style="margin:0 0 6px;">👑 Espace VIP & Boutique Officielle</h3>
-                    <div>${statutVipHtml} • ${statutTurboHtml}</div>
+                    <div>${statutVipHtml} • ${statutTurboHtml} • ${statutBotHtml}</div>
                     ${resumeBonusHtml}
                 </div>
                 <div style="background:#1c1917; border:1px solid #fbbf24; border-radius:8px; padding:10px 18px; text-align:right;">
                     <div style="font-size:0.8em; color:#a8a29e;">Mon Solde VIP</div>
                     <div style="font-size:1.5em; font-weight:900; color:#fbbf24;">🪙 ${data.vipTokens.toLocaleString()} Jetons</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="ui segment mine-card" style="border-left:4px solid #38bdf8;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; border-bottom:1px solid #44403c; padding-bottom:8px;">
+                <h3 class="ui header mine-header" style="margin:0;">🤖 Contremaître Robot IA — Gestion Automatisée (${b.dureeBotJours || 7} jours)</h3>
+                <span style="color:#a8a29e; font-size:0.86em;">Pilote votre mine automatiquement toutes les heures même hors ligne</span>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px;">
+                <div style="background:#1c1917; border:1px solid ${data.botActif && data.botMode === 1 ? '#34d399' : '#44403c'}; border-radius:8px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <span class="ui green label">🛡️ MODE 1 • ÉCO</span>
+                        <h4 style="color:#34d399; margin:10px 0 6px;">Maintenance & Factures</h4>
+                        <ul style="color:#d6d3d1; padding-left:18px; font-size:0.88em; line-height:1.55;">
+                            <li>Révision préventive des engins avant la panne</li>
+                            <li>Paiement automatique des factures hebdomadaires</li>
+                            <li>Maintien du moral de l’équipe en cas de baisse</li>
+                        </ul>
+                    </div>
+                    <button class="ui fluid green button" onclick="acheterArticleVip('BOT_MODE_1')">
+                        ${data.botActif && data.botMode === 1 ? `Prolonger +${b.dureeBotJours}j (${b.coutBotMode1} 🪙)` : `Activer Mode 1 (${b.coutBotMode1} 🪙)`}
+                    </button>
+                </div>
+
+                <div style="background:#1c1917; border:1px solid ${data.botActif && data.botMode === 2 ? '#38bdf8' : '#44403c'}; border-radius:8px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <span class="ui blue label">⚙️ MODE 2 • STANDARD</span>
+                        <h4 style="color:#38bdf8; margin:10px 0 6px;">Exploitation & RH</h4>
+                        <ul style="color:#d6d3d1; padding-left:18px; font-size:0.88em; line-height:1.55;">
+                            <li><strong>Tout le Mode 1</strong> (révisions, factures, moral)</li>
+                            <li>Embauche automatique du personnel manquant (conducteurs, mécanos, chefs)</li>
+                            <li>Réparation des pannes à l’atelier & bascule sur secteur ouvert à épuisement</li>
+                        </ul>
+                    </div>
+                    <button class="ui fluid blue button" onclick="acheterArticleVip('BOT_MODE_2')">
+                        ${data.botActif && data.botMode === 2 ? `Prolonger +${b.dureeBotJours}j (${b.coutBotMode2} 🪙)` : `Activer Mode 2 (${b.coutBotMode2} 🪙)`}
+                    </button>
+                </div>
+
+                <div style="background:#1c1917; border:1px solid ${data.botActif && data.botMode === 3 ? '#fbbf24' : '#78350f'}; border-radius:8px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <span class="ui yellow label">👑 MODE 3 • INTÉGRAL</span>
+                        <h4 style="color:#fbbf24; margin:10px 0 6px;">Pilote Automatique Total</h4>
+                        <ul style="color:#d6d3d1; padding-left:18px; font-size:0.88em; line-height:1.55;">
+                            <li><strong>Tout le Mode 2</strong> (maintenance, RH, atelier)</li>
+                            <li>Prospection, carottage & ouverture de nouvelles fosses</li>
+                            <li>Achat d’engins (chaîne 7/7) & vente de l’or au meilleur client</li>
+                        </ul>
+                        <div style="background:#141210; border:1px solid #44403c; border-radius:6px; padding:8px 10px; margin-bottom:10px;">
+                            <label style="display:block; font-size:0.82em; color:#fbbf24; font-weight:700; margin-bottom:5px;">
+                                🎯 Refuser les fosses de moins de (g/t) :
+                            </label>
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <input type="number" id="vip-bot-min-purete" min="0.5" max="25" step="0.5" value="${data.botMinPurete || b.defautMinPurete || 3.0}" style="width:85px; padding:6px 8px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                                <span style="color:#a8a29e; font-size:0.85em;">g/t</span>
+                                <button type="button" class="ui mini yellow basic button" onclick="sauvegarderReglageBotVip()">💾 Enregistrer</button>
+                            </div>
+                        </div>
+                    </div>
+                    <button class="ui fluid yellow button" onclick="acheterArticleVip('BOT_MODE_3')">
+                        ${data.botActif && data.botMode === 3 ? `Prolonger +${b.dureeBotJours}j (${b.coutBotMode3} 🪙)` : `Activer Mode 3 (${b.coutBotMode3} 🪙)`}
+                    </button>
                 </div>
             </div>
         </div>
@@ -255,6 +324,24 @@ async function acheterArticleVip(itemId) {
     afficherToast(data.message || data.error, !data.success);
     if (data.success) {
         await chargerEtatJeu();
+        await chargerModuleVip();
+    }
+}
+
+async function sauvegarderReglageBotVip() {
+    const inp = document.getElementById('vip-bot-min-purete');
+    const minPurete = parseFloat(inp?.value);
+    if (isNaN(minPurete) || minPurete < 0.5 || minPurete > 25) {
+        return afficherToast('Saisissez une teneur entre 0.5 et 25 g/t.', true);
+    }
+    const res = await fetch('/api/vip/bot-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ minPurete })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
         await chargerModuleVip();
     }
 }

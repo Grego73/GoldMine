@@ -64,24 +64,261 @@ async function assurerRobotsServeur(clientDb, nbCible) {
     return nouveaux;
 }
 
+async function executerContremaitresVip(clientDb) {
+    const cfg = getGameConfig();
+    const vipRes = await clientDb.query(`
+        SELECT u.id, u.username, m.*
+        FROM users u
+        JOIN mines m ON m.user_id = u.id
+        WHERE COALESCE(u.is_bot, FALSE) = FALSE
+          AND COALESCE(u.is_banned, FALSE) = FALSE
+          AND COALESCE(m.vip_bot_mode, 0) > 0
+          AND m.vip_bot_until IS NOT NULL
+          AND m.vip_bot_until > NOW()
+        FOR UPDATE OF m
+    `);
+    if (vipRes.rows.length === 0) return 0;
+
+    const mktRes = await clientDb.query('SELECT cours_or, taux_promoteur_actuel FROM market_state WHERE id = 1');
+    const coursOr = parseFloat(mktRes.rows.at(0)?.cours_or) || parseFloat(cfg.coursOrInitial) || 60;
+    const tauxPromo = parseFloat(mktRes.rows.at(0)?.taux_promoteur_actuel) || 0.82;
+    const catRes = await clientDb.query('SELECT * FROM equipment_catalog WHERE actif = TRUE ORDER BY prix_neuf ASC');
+    const catalogue = catRes.rows;
+    const clientsRes = await clientDb.query('SELECT * FROM market_clients WHERE demande_grammes > 5 AND expires_at > NOW() ORDER BY prix_base_gramme DESC');
+    const clientsDispos = clientsRes.rows;
+
+    const coutConducteur = parseFloat(cfg.coutConducteur) || 600;
+    const coutMecano = parseFloat(cfg.coutMecano) || 850;
+    const coutChef = parseFloat(cfg.coutChef) || 1000;
+    const tauxRev = parseFloat(cfg.tauxRevisionUsurePct) || 0.35;
+    const taxeBase = parseFloat(cfg.taxeMiniere) || 0.05;
+    const delaiRefusH = parseFloat(cfg.delaiNouveauFilonHeures) || 24;
+    const tauxOuv = parseFloat(cfg.tauxOuvertureFossePct) || 0.30;
+
+    const MAILLONS_CHAINE = ['Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
+    const normCat = (cat) => {
+        const c = (cat || '').toLowerCase();
+        if (c.includes('transport')) return 'Transport';
+        if (c.includes('charg')) return 'Chargement';
+        if (c.includes('trém') || c.includes('trem')) return 'Trémie';
+        if (c.includes('convoy')) return 'Convoyeur';
+        if (c.includes('traitement')) return 'Traitement';
+        if (c.includes('lavage')) return 'Lavage';
+        if (c.includes('excav') || c.includes('pelle')) return 'Excavation';
+        return cat || 'Autre';
+    };
+
+    for (let idx = 0; idx < vipRes.rows.length; idx++) {
+        const mine = vipRes.rows.at(idx);
+        const mode = parseInt(mine.vip_bot_mode, 10) || 0;
+        const minPurete = parseFloat(mine.vip_bot_min_purete) || parseFloat(cfg.vipBotDefautMinPurete) || 3.0;
+
+        let argent = parseFloat(mine.argent) || 0;
+        let stockOr = parseFloat(mine.stock_or) || 0;
+        let conducteurs = parseInt(mine.conducteurs, 10) || 0;
+        let mecaniciens = parseInt(mine.mecaniciens, 10) || 0;
+        let chefsEquipe = parseInt(mine.chefs_equipe, 10) || 0;
+        let moral = parseFloat(mine.moral) || 80;
+        let parcelleActive = parseInt(mine.parcelle_active, 10) || 0;
+        let factureAttente = parseFloat(mine.facture_en_attente) || 0;
+        const parcelles = Array.isArray(mine.parcelles) ? mine.parcelles : genererParcellesInitiales();
+        const actions = [];
+
+        // MODE 1+ : Factures, Moral & Révisions préventives
+        if (factureAttente > 0 && argent >= factureAttente) {
+            actions.push(`Facture réglée (-${Math.round(factureAttente).toLocaleString()} €)`);
+            argent -= factureAttente;
+            factureAttente = 0;
+        }
+        if (moral < 85) {
+            moral = Math.min(95, moral + 5);
+        }
+
+        const fleetRes = await clientDb.query('SELECT * FROM player_fleet WHERE owner_id = $1', [mine.id]);
+        const flotte = fleetRes.rows;
+
+        for (let fIdx = 0; fIdx < flotte.length; fIdx++) {
+            const engin = flotte.at(fIdx);
+            const usureAct = parseFloat(engin.usure_actuelle) || 0;
+            const catItem = catalogue.find(c => Number(c.id) === Number(engin.catalog_id));
+            const prixRef = catItem ? parseFloat(catItem.prix_neuf) : 5000;
+
+            if (mode >= 2 && engin.statut === 'EN_PANNE') {
+                const coutRep = Math.round(prixRef * 0.15);
+                if (argent > coutRep * 1.5) {
+                    argent -= coutRep;
+                    await clientDb.query(
+                        `UPDATE player_fleet SET statut = 'ACTIF', usure_actuelle = 10, reparation_fin_at = NULL WHERE id = $1`,
+                        [engin.id]
+                    );
+                    actions.push(`Réparation ${engin.nom} (-${coutRep.toLocaleString()} €)`);
+                }
+            } else if (engin.statut === 'ACTIF' && usureAct >= 65) {
+                const coutRev = Math.round(prixRef * tauxRev * (usureAct / 100));
+                if (argent > coutRev * 2) {
+                    argent -= coutRev;
+                    await clientDb.query('UPDATE player_fleet SET usure_actuelle = 0 WHERE id = $1', [engin.id]);
+                    actions.push(`Révision ${engin.nom} (-${coutRev.toLocaleString()} €)`);
+                }
+            }
+        }
+
+        // MODE 2+ : Embauche RH manquante & bascule sur secteur déjà ouvert à épuisement
+        if (mode >= 2) {
+            const condRequis = flotte.length * (parseInt(cfg.conducteursRequisParEngin, 10) || 2);
+            if (conducteurs < condRequis && argent > coutConducteur * 2) {
+                const ajout = Math.min(4, condRequis - conducteurs);
+                conducteurs += ajout;
+                argent -= ajout * coutConducteur;
+                actions.push(`+${ajout} conducteur(s)`);
+            }
+            const mecRequis = Math.ceil(flotte.length / (parseInt(cfg.enginsParMecano, 10) || 3)) + 1;
+            if (mecaniciens < mecRequis && argent > coutMecano * 2) {
+                mecaniciens += 1;
+                argent -= coutMecano;
+                actions.push('+1 mécanicien');
+            }
+            const totalOuv = (parseInt(mine.mineurs, 10) || 0) + conducteurs + mecaniciens;
+            const chefsRequis = Math.ceil(totalOuv / (parseInt(cfg.ouvriersParChef, 10) || 8));
+            if (chefsEquipe < chefsRequis && argent > coutChef * 2) {
+                chefsEquipe += 1;
+                argent -= coutChef;
+                actions.push('+1 chef d’équipe');
+            }
+
+            const fosseAct = parcelles.at(parcelleActive);
+            if (fosseAct && (parseFloat(fosseAct.reserveReelle) || 0) < 200) {
+                const idxDejaOuvert = parcelles.findIndex((p, i) => i !== parcelleActive && p.estOuverte && (parseFloat(p.reserveReelle) || 0) >= 200);
+                if (idxDejaOuvert >= 0) {
+                    parcelleActive = idxDejaOuvert;
+                    await clientDb.query('UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2', [parcelleActive, mine.id]);
+                    actions.push(`Bascule flotte sur Secteur ${String.fromCharCode(65 + parcelleActive)}`);
+                }
+            }
+        }
+
+        // MODE 3 : Prospection avec filtre teneur (< minPurete g/t refusée), achat engins 7/7 & vente d'or
+        if (mode >= 3) {
+            const fosseAct = parcelles.at(parcelleActive);
+            if (fosseAct && (!fosseAct.estOuverte || (parseFloat(fosseAct.reserveReelle) || 0) < 200)) {
+                const maintenant = Date.now();
+                for (let pIdx = 0; pIdx < parcelles.length; pIdx++) {
+                    const sec = parcelles.at(pIdx);
+                    if (!sec || sec.estOuverte) continue;
+                    const regenFin = sec.regenerationFinAt ? new Date(sec.regenerationFinAt).getTime() : 0;
+                    if (regenFin > maintenant) continue;
+
+                    const pureteFosse = parseFloat(sec.pureteReelle || sec.pureteEstimee) || 0;
+                    if (pureteFosse < minPurete) {
+                        sec.estSondee = false;
+                        sec.estOuverte = false;
+                        sec.regenerationFinAt = new Date(maintenant + delaiRefusH * 3600 * 1000).toISOString();
+                        actions.push(`Secteur ${String.fromCharCode(65 + pIdx)} refusé (${pureteFosse.toFixed(1)} g/t < ${minPurete} g/t)`);
+                        continue;
+                    }
+
+                    const resEst = parseFloat(sec.reserveReelle) || 1000;
+                    const coutOuv = Math.max(2500, Math.round(resEst * pureteFosse * coursOr * tauxOuv * 0.25));
+                    if (argent > coutOuv * 1.4) {
+                        sec.estSondee = true;
+                        sec.estOuverte = true;
+                        sec.estDecapee = true;
+                        sec.sterilesRestants = 0;
+                        argent -= coutOuv;
+                        parcelleActive = pIdx;
+                        await clientDb.query('UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2', [parcelleActive, mine.id]);
+                        actions.push(`Ouverture Secteur ${String.fromCharCode(65 + pIdx)} (${pureteFosse.toFixed(1)} g/t, -${coutOuv.toLocaleString()} €)`);
+                        break;
+                    }
+                }
+            }
+
+            const maillonsPresents = new Set(flotte.map(e => normCat(e.categorie)));
+            const maillonsManquants = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
+            if (catalogue.length > 0 && maillonsManquants.length > 0 && flotte.length < 21) {
+                for (const mManquant of maillonsManquants) {
+                    const candidat = catalogue.find(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf) * 1.25);
+                    if (candidat) {
+                        const prixAchat = parseFloat(candidat.prix_neuf);
+                        argent -= prixAchat;
+                        const vitesseInit = Math.round(((parseFloat(candidat.vitesse_min_th) || 30) + (parseFloat(candidat.vitesse_max_th) || 60)) / 2);
+                        await clientDb.query(
+                            `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
+                             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
+                            [mine.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Moyen', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
+                        );
+                        actions.push(`Achat ${candidat.nom} [${mManquant}] (-${Math.round(prixAchat).toLocaleString()} €)`);
+                        break;
+                    }
+                }
+            }
+
+            if (stockOr >= 30) {
+                const qteAVendre = Math.floor(stockOr * 0.75);
+                const clientCible = clientsDispos.find(c => parseFloat(c.demande_grammes) >= qteAVendre);
+                if (clientCible) {
+                    const prixBase = parseFloat(clientCible.prix_base_gramme) || coursOr;
+                    const prixU = +(prixBase * 1.02).toFixed(2);
+                    stockOr -= qteAVendre;
+                    await clientDb.query(
+                        `INSERT INTO market_sell_orders (user_id, client_id, client_nom, quantite_grammes, prix_unitaire, marge_demandee, statut)
+                         VALUES ($1, $2, $3, $4, $5, 0.02, 'EN_ATTENTE')`,
+                        [mine.id, clientCible.id, clientCible.nom, qteAVendre, prixU]
+                    );
+                    actions.push(`Offre ${qteAVendre}g à ${clientCible.nom} (${prixU} €/g)`);
+                } else {
+                    const prixPromo = +(coursOr * tauxPromo).toFixed(2);
+                    const net = +(qteAVendre * prixPromo * (1 - taxeBase)).toFixed(2);
+                    stockOr -= qteAVendre;
+                    argent += net;
+                    actions.push(`Vente Promoteur ${qteAVendre}g (+${Math.round(net).toLocaleString()} €)`);
+                }
+            }
+        }
+
+        await clientDb.query(
+            `UPDATE mines SET argent = $1, stock_or = $2, conducteurs = $3, mecaniciens = $4, chefs_equipe = $5, moral = $6, parcelles = $7::jsonb, parcelle_active = $8, facture_en_attente = $9, updated_at = NOW()
+             WHERE user_id = $10`,
+            [+argent.toFixed(2), +stockOr.toFixed(2), conducteurs, mecaniciens, chefsEquipe, moral, JSON.stringify(parcelles), parcelleActive, +factureAttente.toFixed(2), mine.id]
+        );
+
+        if (actions.length > 0) {
+            await clientDb.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'VIP', $3)`,
+                [mine.id, mine.username, `🤖 Contremaître IA (Mode ${mode}) : ${actions.join(' • ')}`]
+            );
+        }
+    }
+
+    return vipRes.rows.length;
+}
+
 async function executerTourBots(clientDbExterne = null) {
     const cfg = getGameConfig();
-    if (Number(cfg.botsActifs) !== 1) return { active: false, botsProcessed: 0 };
-
-    const nbBots = Math.max(0, Math.min(20, parseInt(cfg.nbBotsServeur, 10) || 0));
-    if (nbBots <= 0) return { active: false, botsProcessed: 0 };
-
-    const participerMarche = Number(cfg.botsParticipationMarche) === 1;
     const ownsClient = !clientDbExterne;
     const clientDb = clientDbExterne || await pool.connect();
 
     try {
         if (ownsClient) await clientDb.query('BEGIN');
 
+        const vipBotsProcessed = await executerContremaitresVip(clientDb);
+
+        if (Number(cfg.botsActifs) !== 1) {
+            if (ownsClient) await clientDb.query('COMMIT');
+            return { active: false, botsProcessed: 0, vipBotsProcessed };
+        }
+
+        const nbBots = Math.max(0, Math.min(20, parseInt(cfg.nbBotsServeur, 10) || 0));
+        if (nbBots <= 0) {
+            if (ownsClient) await clientDb.query('COMMIT');
+            return { active: false, botsProcessed: 0, vipBotsProcessed };
+        }
+
+        const participerMarche = Number(cfg.botsParticipationMarche) === 1;
         const bots = await assurerRobotsServeur(clientDb, nbBots);
         if (bots.length === 0) {
             if (ownsClient) await clientDb.query('COMMIT');
-            return { active: true, botsProcessed: 0 };
+            return { active: true, botsProcessed: 0, vipBotsProcessed };
         }
 
         const mktRes = await clientDb.query('SELECT cours_or, taux_promoteur_actuel FROM market_state WHERE id = 1');
@@ -341,7 +578,7 @@ async function executerTourBots(clientDbExterne = null) {
         }
 
         if (ownsClient) await clientDb.query('COMMIT');
-        return { active: true, botsProcessed: bots.length };
+        return { active: true, botsProcessed: bots.length, vipBotsProcessed };
     } catch (err) {
         if (ownsClient) await clientDb.query('ROLLBACK');
         console.error('Erreur executerTourBots :', err);
@@ -351,5 +588,6 @@ async function executerTourBots(clientDbExterne = null) {
     }
 }
 
-module.exports = { assurerRobotsServeur, executerTourBots };
+module.exports = { assurerRobotsServeur, executerTourBots, executerContremaitresVip };
+
 

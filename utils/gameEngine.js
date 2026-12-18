@@ -1275,6 +1275,9 @@ async function executerCronHoraire() {
         if (resBotsH.active) {
             trace.push(`🤖 Robots Joueurs : ${resBotsH.botsProcessed} bot(s) ont géré leur mine.`);
         }
+        if ((resBotsH.vipBotsProcessed || 0) > 0) {
+            trace.push(`👑 Contremaîtres IA VIP : ${resBotsH.vipBotsProcessed} PDG assisté(s).`);
+        }
         const resStats = await pool.query(`
             SELECT COUNT(*) AS nb_mines, COALESCE(SUM(stock_or), 0) AS total_or
             FROM mines m JOIN users u ON u.id = m.user_id WHERE u.is_banned = FALSE

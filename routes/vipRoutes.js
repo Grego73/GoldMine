@@ -57,7 +57,11 @@ router.get('/state', requireAuth, async (req, res) => {
         const userId = req.session.userId;
 
         const mineRes = await pool.query(
-            'SELECT vip_tokens, vip_until, vip_turbo_until, stock_or, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1',
+            `SELECT vip_tokens, vip_until, vip_turbo_until,
+                    COALESCE(vip_bot_mode, 0) AS vip_bot_mode, vip_bot_until,
+                    COALESCE(vip_bot_min_purete, 3.0) AS vip_bot_min_purete,
+                    stock_or, COALESCE(niveau, 1) AS niveau
+             FROM mines WHERE user_id = $1`,
             [userId]
         );
         const txRes = await pool.query(
@@ -72,6 +76,8 @@ router.get('/state', requireAuth, async (req, res) => {
         const now = Date.now();
         const vipUntilMs = mine.vip_until ? new Date(mine.vip_until).getTime() : 0;
         const turboUntilMs = mine.vip_turbo_until ? new Date(mine.vip_turbo_until).getTime() : 0;
+        const botUntilMs = mine.vip_bot_until ? new Date(mine.vip_bot_until).getTime() : 0;
+        const botActif = botUntilMs > now && (parseInt(mine.vip_bot_mode, 10) || 0) > 0;
 
         res.json({
             stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
@@ -82,6 +88,10 @@ router.get('/state', requireAuth, async (req, res) => {
             vipUntil: vipUntilMs > now ? mine.vip_until : null,
             turboActif: turboUntilMs > now,
             turboUntil: turboUntilMs > now ? mine.vip_turbo_until : null,
+            botActif,
+            botMode: botActif ? (parseInt(mine.vip_bot_mode, 10) || 0) : 0,
+            botUntil: botActif ? mine.vip_bot_until : null,
+            botMinPurete: +(parseFloat(mine.vip_bot_min_purete) || parseFloat(cfg.vipBotDefautMinPurete) || 3.0).toFixed(2),
             packs: construirePacksStripe(cfg),
             boutique: {
                 coutPass30j: parseInt(cfg.vipCoutPass30jJetons, 10) || 150,
@@ -97,7 +107,12 @@ router.get('/state', requireAuth, async (req, res) => {
                 reductionUsureExpressPct: parseInt(cfg.vipReductionUsureExpressPct, 10) || 25,
                 coutCaisseUrgence: parseInt(cfg.vipCoutCaisseUrgenceJetons, 10) || 50,
                 montantCaisseUrgence: Math.round((parseFloat(cfg.vipMontantCaisseUrgenceBase) || 25000) * Math.max(1, parseInt(mine.niveau, 10) || 1)),
-                grammesOrParJeton: parseFloat(cfg.vipGrammesOrParJeton) || 0
+                grammesOrParJeton: parseFloat(cfg.vipGrammesOrParJeton) || 0,
+                coutBotMode1: parseInt(cfg.vipCoutBotMode1Jetons, 10) || 50,
+                coutBotMode2: parseInt(cfg.vipCoutBotMode2Jetons, 10) || 120,
+                coutBotMode3: parseInt(cfg.vipCoutBotMode3Jetons, 10) || 250,
+                dureeBotJours: parseInt(cfg.vipDureeBotJours, 10) || 7,
+                defautMinPurete: +(parseFloat(cfg.vipBotDefautMinPurete) || 3.0).toFixed(2)
             },
             transactions: txRes.rows
         });
@@ -333,6 +348,18 @@ router.post('/buy-item', requireAuth, async (req, res) => {
     } else if (itemId === 'CAISSE_URGENCE') {
         coutJetons = parseInt(cfg.vipCoutCaisseUrgenceJetons, 10) || 50;
         libelle = 'Caisse de Trésorerie d’Urgence';
+    } else if (itemId === 'BOT_MODE_1' || itemId === 'BOT_MODE_2' || itemId === 'BOT_MODE_3') {
+        const dureeJ = Math.max(1, parseInt(cfg.vipDureeBotJours, 10) || 7);
+        if (itemId === 'BOT_MODE_1') {
+            coutJetons = parseInt(cfg.vipCoutBotMode1Jetons, 10) || 50;
+            libelle = `Contremaître IA — Mode 1 Éco / Maintenance (${dureeJ}j)`;
+        } else if (itemId === 'BOT_MODE_2') {
+            coutJetons = parseInt(cfg.vipCoutBotMode2Jetons, 10) || 120;
+            libelle = `Contremaître IA — Mode 2 Standard / Exploitation (${dureeJ}j)`;
+        } else {
+            coutJetons = parseInt(cfg.vipCoutBotMode3Jetons, 10) || 250;
+            libelle = `Contremaître IA — Mode 3 Intégral / Autonome (${dureeJ}j)`;
+        }
     } else {
         return res.status(400).json({ error: 'Article VIP inconnu.' });
     }
@@ -341,7 +368,7 @@ router.post('/buy-item', requireAuth, async (req, res) => {
     try {
         await client.query('BEGIN');
         const mineRes = await client.query(
-            'SELECT vip_tokens, vip_until, vip_turbo_until, pieces_stock, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1 FOR UPDATE',
+            'SELECT vip_tokens, vip_until, vip_turbo_until, vip_bot_mode, vip_bot_until, pieces_stock, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1 FOR UPDATE',
             [userId]
         );
         const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
@@ -403,6 +430,17 @@ router.post('/buy-item', requireAuth, async (req, res) => {
                 'UPDATE mines SET vip_tokens = vip_tokens - $1, argent = argent + $2 WHERE user_id = $3',
                 [coutJetons, montant, userId]
             );
+        } else if (itemId === 'BOT_MODE_1' || itemId === 'BOT_MODE_2' || itemId === 'BOT_MODE_3') {
+            const modeNum = itemId === 'BOT_MODE_1' ? 1 : (itemId === 'BOT_MODE_2' ? 2 : 3);
+            const dureeJ = Math.max(1, parseInt(cfg.vipDureeBotJours, 10) || 7);
+            const curMode = parseInt(mine.vip_bot_mode, 10) || 0;
+            const curUntilMs = mine.vip_bot_until ? new Date(mine.vip_bot_until).getTime() : 0;
+            const baseMs = (curMode === modeNum && curUntilMs > Date.now()) ? curUntilMs : Date.now();
+            const nouvelleFin = new Date(baseMs + dureeJ * 24 * 3600 * 1000);
+            await client.query(
+                'UPDATE mines SET vip_tokens = vip_tokens - $1, vip_bot_mode = $2, vip_bot_until = $3 WHERE user_id = $4',
+                [coutJetons, modeNum, nouvelleFin, userId]
+            );
         }
 
         const msg = `👑 Achat Boutique VIP : ${libelle} (-${coutJetons} Jetons VIP)`;
@@ -423,6 +461,34 @@ router.post('/buy-item', requireAuth, async (req, res) => {
         res.status(500).json({ error: 'Erreur lors de l’achat en boutique VIP' });
     } finally {
         client.release();
+    }
+});
+
+// 6. RÉGLAGE DU SEUIL DE TENEUR MINIMALE POUR LE CONTREMAÎTRE IA (MODE 3)
+router.post('/bot-settings', requireAuth, async (req, res) => {
+    const minPureteRaw = parseFloat(req.body.minPurete);
+    if (isNaN(minPureteRaw) || minPureteRaw < 0.5 || minPureteRaw > 25) {
+        return res.status(400).json({ error: 'Teneur minimale invalide (doit être comprise entre 0.5 et 25 g/t).' });
+    }
+    const minPurete = +(minPureteRaw.toFixed(2));
+    const userId = req.session.userId;
+
+    try {
+        await pool.query(
+            'UPDATE mines SET vip_bot_min_purete = $1 WHERE user_id = $2',
+            [minPurete, userId]
+        );
+        const uRes = await pool.query('SELECT username FROM users WHERE id = $1', [userId]);
+        if (uRes.rows.length > 0) {
+            await pool.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'VIP', $3)`,
+                [userId, uRes.rows.at(0).username, `🤖 Réglage Contremaître IA Mode 3 : refus automatique des fosses < ${minPurete} g/t.`]
+            );
+        }
+        res.json({ success: true, minPurete, message: `🤖 Seuil du Contremaître IA enregistré : refus des fosses < ${minPurete} g/t.` });
+    } catch (err) {
+        console.error('Erreur POST /api/vip/bot-settings :', err);
+        res.status(500).json({ error: 'Erreur lors de la sauvegarde du réglage IA' });
     }
 });
 

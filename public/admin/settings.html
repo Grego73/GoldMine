@@ -203,6 +203,12 @@ async function chargerParametres() {
 
 const GROUPES_VARIABLES = [
     {
+        id: 'robots',
+        titre: '🤖 Robots IA & Contremaître VIP',
+        border: '#38bdf8',
+        match: (k) => /bots?/i.test(k)
+    },
+    {
         id: 'vip',
         titre: '👑 Espace VIP, Jetons & Boutique Stripe',
         border: '#fbbf24',
@@ -249,12 +255,6 @@ const GROUPES_VARIABLES = [
         titre: '🏆 Niveaux, Prestige, Saisons Mondiales & Tutoriel',
         border: '#eab308',
         match: (k) => /prestige|niveau|saturation|monde|tutoriel|evenement|cloture|heure/i.test(k)
-    },
-    {
-        id: 'robots',
-        titre: '🤖 Robots IA & Simulation Serveur',
-        border: '#38bdf8',
-        match: (k) => /bots?/i.test(k)
     },
     {
         id: 'autres',
