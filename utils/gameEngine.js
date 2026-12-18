@@ -212,12 +212,33 @@ async function calculerDynamiqueMarche4h(clientDb, coursActuel, coursCarburantAc
     `, [heuresCycle]);
     const nbAchats4h = parseInt(achatsRes.rows.at(0).nb) || 0;
 
+    const inclureBots = Number(cfg.botsActifs) === 1;
     const stocksRes = await clientDb.query(`
-        SELECT COALESCE(AVG(stock_or), 0) AS moy_stock
+        SELECT COALESCE(SUM(m.stock_or), 0) AS total_coffres
         FROM mines m JOIN users u ON u.id = m.user_id
         WHERE u.is_banned = FALSE
+          AND ($1::boolean = TRUE OR COALESCE(u.is_bot, FALSE) = FALSE)
+    `, [inclureBots]);
+    const ordersEnCoursRes = await clientDb.query(`
+        SELECT COALESCE(SUM(o.quantite_grammes), 0) AS total_ordres
+        FROM market_sell_orders o JOIN users u ON u.id = o.user_id
+        WHERE o.statut = 'EN_ATTENTE' AND u.is_banned = FALSE
     `);
-    const moyStock = parseFloat(stocksRes.rows.at(0).moy_stock) || 0;
+    const listingsRes = await clientDb.query(`
+        SELECT COALESCE(SUM(g.quantite_grammes), 0) AS total_annonces
+        FROM gold_market_listings g JOIN users u ON u.id = g.seller_id
+        WHERE u.is_banned = FALSE
+    `);
+    const catBaseRes = await clientDb.query(`
+        SELECT COALESCE(SUM((min_gr + max_gr) / 2.0), 1000) AS demande_base_totale
+        FROM clients_catalog WHERE actif = TRUE
+    `);
+
+    const totalCoffres = parseFloat(stocksRes.rows.at(0).total_coffres) || 0;
+    const totalOrdres = parseFloat(ordersEnCoursRes.rows.at(0).total_ordres) || 0;
+    const totalAnnonces = parseFloat(listingsRes.rows.at(0).total_annonces) || 0;
+    const totalStockOr = +(totalCoffres + totalOrdres + totalAnnonces).toFixed(1);
+    const demandeBaseCatalogue = Math.max(100, parseFloat(catBaseRes.rows.at(0).demande_base_totale) || 1000);
 
     const coursOrRef = parseFloat(cfg.coursOrInitial) || 60;
     const ratioVenteSurProd = orProduit4h > 0 ? (orVendu4h / orProduit4h) : (orVendu4h > 0 ? 1.2 : 0.8);
@@ -231,7 +252,10 @@ async function calculerDynamiqueMarche4h(clientDb, coursActuel, coursCarburantAc
         Math.min(cfg.coursOrMax || 110, +(coursActuel * (1 + variationTotale)).toFixed(2))
     );
 
-    const multDemande = Math.max(1.0, Math.min(4.0, 1 + (moyStock / 2500)));
+    const partStockCible = Math.max(0.1, parseFloat(cfg.partStockOrDemandeClientsPct) || 0.65);
+    const multMaxClients = Math.max(1.0, parseFloat(cfg.multMaxDemandeClients) || 20.0);
+    const ratioStockDemande = (totalStockOr * partStockCible) / demandeBaseCatalogue;
+    const multDemande = +Math.max(1.0, Math.min(multMaxClients, ratioStockDemande)).toFixed(2);
 
     const carbRef = parseFloat(cfg.coursCarburantInitial) || 1.85;
     const carbMin = parseFloat(cfg.coursCarburantMin) || 1.10;
@@ -240,9 +264,8 @@ async function calculerDynamiqueMarche4h(clientDb, coursActuel, coursCarburantAc
     const varCarb = (Math.random() * 0.08) - 0.04 + rappelCarb;
     const nouveauCoursCarburant = Math.max(carbMin, Math.min(carbMax, +(coursCarburantActuel * (1 + varCarb)).toFixed(2)));
 
-    return { nouveauCours, nouveauCoursCarburant, multDemande };
+    return { nouveauCours, nouveauCoursCarburant, multDemande, totalStockOr };
 }
-
 
 function getAncreCycleParisMs(heuresCycle) {
     const now = new Date();
@@ -1233,7 +1256,7 @@ async function forcerClotureMarche4h() {
         if (historiqueEau.length > 24) historiqueEau.shift();
 
         await genererClientsMarche(client, coursOr, cfg, dyn.multDemande, true);
-        trace.push(`🤝 Acheteurs internationaux renouvelés (Cours Or : ${coursOr} €/g | Carb : ${coursCarburant} €/L | Eau : ${coursEau} €/m³)`);
+        trace.push(`🤝 Acheteurs internationaux renouvelés — Stock or en jeu : ${Math.round(dyn.totalStockOr || 0).toLocaleString()} g (Demande ×${dyn.multDemande}) | Or : ${coursOr} €/g | Carb : ${coursCarburant} €/L | Eau : ${coursEau} €/m³`);
 
         const promMin = parseFloat(cfg.promoteurRachatMinPct) || 0.70;
         const promMax = parseFloat(cfg.promoteurRachatMaxPct) || 0.95;

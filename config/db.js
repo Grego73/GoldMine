@@ -354,7 +354,9 @@ async function initDB() {
 
             INSERT INTO game_settings (key, value, label) VALUES
                 ('penalitePrixParPctExces', 8.0, 'Réduction de volume (%) par point de marge au-dessus du plafond client (8.0 = -8% par +1%)'),
-                ('partMinVentePrixEleve', 0.10, 'Part minimale garantie d’une offre valide même au-dessus du budget client (0.10 = 10%)')
+                ('partMinVentePrixEleve', 0.10, 'Part minimale garantie d’une offre valide même au-dessus du budget client (0.10 = 10%)'),
+                ('partStockOrDemandeClientsPct', 0.65, 'Part du stock mondial d’or en jeu ciblée par la demande cumulée des clients internationaux (0.65 = 65%)'),
+                ('multMaxDemandeClients', 20.0, 'Multiplicateur maximal de demande des clients internationaux selon le stock mondial d’or')
             ON CONFLICT (key) DO NOTHING;
         `);
 
