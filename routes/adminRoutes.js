@@ -793,4 +793,117 @@ router.post('/force-market-tick', requireAdmin, requireStrictAdmin, async (req, 
     }
 });
 
+// 10. GESTION & SUPERVISION DÉTAILLÉE DES ROBOTS IA
+router.get('/bots', requireAdmin, async (req, res) => {
+    try {
+        const cfg = getGameConfig();
+        const botsRes = await pool.query(`
+            SELECT u.id, u.username, u.last_active_at,
+                   m.argent, m.stock_or, m.mineurs, m.conducteurs, m.mecaniciens, m.chefs_equipe,
+                   m.detecteur_niveau, m.niveau, m.prestige_points, m.moral, m.parcelle_active, m.parcelles
+            FROM users u
+            JOIN mines m ON m.user_id = u.id
+            WHERE u.is_bot = TRUE
+            ORDER BY u.id ASC
+        `);
+
+        const fleetRes = await pool.query(`
+            SELECT f.owner_id, f.id, f.nom, f.categorie, f.gabarit, f.vitesse_reglee_th, f.usure_actuelle, f.statut, f.parcelle_index
+            FROM player_fleet f
+            JOIN users u ON u.id = f.owner_id
+            WHERE u.is_bot = TRUE
+            ORDER BY f.id ASC
+        `);
+
+        const ordersRes = await pool.query(`
+            SELECT o.user_id, o.client_nom, o.quantite_grammes, o.prix_unitaire, o.statut
+            FROM market_sell_orders o
+            JOIN users u ON u.id = o.user_id
+            WHERE u.is_bot = TRUE AND o.statut = 'EN_ATTENTE'
+        `);
+
+        const logsRes = await pool.query(`
+            SELECT id, user_id, username, details, created_at
+            FROM player_logs
+            WHERE UPPER(category) = 'BOT'
+            ORDER BY created_at DESC
+            LIMIT 100
+        `);
+
+        const MAILLONS = ['Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
+        const normCat = (cat) => {
+            const c = (cat || '').toLowerCase();
+            if (c.includes('transport')) return 'Transport';
+            if (c.includes('charg')) return 'Chargement';
+            if (c.includes('trém') || c.includes('trem')) return 'Trémie';
+            if (c.includes('convoy')) return 'Convoyeur';
+            if (c.includes('traitement')) return 'Traitement';
+            if (c.includes('lavage')) return 'Lavage';
+            if (c.includes('excav') || c.includes('pelle')) return 'Excavation';
+            return cat || 'Autre';
+        };
+
+        const bots = botsRes.rows.map(b => {
+            const flotte = fleetRes.rows.filter(f => Number(f.owner_id) === Number(b.id));
+            const presents = new Set(flotte.map(f => normCat(f.categorie)));
+            const manquants = MAILLONS.filter(m => !presents.has(m));
+            const offres = ordersRes.rows.filter(o => Number(o.user_id) === Number(b.id));
+            const parcs = Array.isArray(b.parcelles) ? b.parcelles : [];
+            const secActif = parcs.at(parseInt(b.parcelle_active, 10) || 0);
+
+            return {
+                ...b,
+                flotte,
+                chaineComplete: manquants.length === 0,
+                nbMaillons: 7 - manquants.length,
+                maillonsManquants: manquants,
+                offresEnAttente: offres,
+                secteurNom: secActif?.nom || `Secteur ${String.fromCharCode(65 + (parseInt(b.parcelle_active, 10) || 0))}`,
+                reserveSecteur: Math.round(parseFloat(secActif?.reserveReelle) || 0)
+            };
+        });
+
+        res.json({
+            config: {
+                botsActifs: Number(cfg.botsActifs) === 1,
+                nbBotsServeur: parseInt(cfg.nbBotsServeur, 10) || 5,
+                botsParticipationMarche: Number(cfg.botsParticipationMarche) === 1
+            },
+            bots,
+            logs: logsRes.rows
+        });
+    } catch (err) {
+        console.error('Erreur GET /api/admin/bots :', err);
+        res.status(500).json({ error: 'Erreur chargement Robots IA' });
+    }
+});
+
+router.post('/bots/run-now', requireAdmin, async (req, res) => {
+    try {
+        const { executerTourBots } = require('../utils/botPlayersEngine');
+        const resultat = await executerTourBots();
+        await logAdmin(req.session.username, `Exécution manuelle d'un tour IA (${resultat.botsProcessed || 0} bot(s) traité(s)).`);
+        res.json({ success: true, message: `🤖 Tour IA exécuté avec succès (${resultat.botsProcessed || 0} robot(s) traité(s)).` });
+    } catch (err) {
+        console.error('Erreur POST /api/admin/bots/run-now :', err);
+        res.status(500).json({ error: 'Erreur exécution tour IA : ' + err.message });
+    }
+});
+
+router.post('/bots/config', requireAdmin, async (req, res) => {
+    const { botsActifs, nbBotsServeur, botsParticipationMarche } = req.body;
+    try {
+        const { reloadGameConfig } = require('../config/gameConfig');
+        await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'botsActifs'`, [botsActifs ? 1 : 0]);
+        await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'nbBotsServeur'`, [Math.max(0, Math.min(20, parseInt(nbBotsServeur, 10) || 0))]);
+        await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'botsParticipationMarche'`, [botsParticipationMarche ? 1 : 0]);
+        await reloadGameConfig();
+        await logAdmin(req.session.username, `Configuration Robots IA mise à jour (Actifs=${botsActifs ? 1 : 0}, Nb=${nbBotsServeur}, Marché=${botsParticipationMarche ? 1 : 0}).`);
+        res.json({ success: true, message: '⚙️ Configuration des Robots IA enregistrée.' });
+    } catch (err) {
+        console.error('Erreur POST /api/admin/bots/config :', err);
+        res.status(500).json({ error: 'Erreur mise à jour configuration bots' });
+    }
+});
+
 module.exports = router;
