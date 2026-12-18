@@ -1266,7 +1266,7 @@ function dessinerCarte() {
                 <div class="ui label">VIERGE • ${prof} m</div>
                 <h4 style="margin:4px 0; color:#a8a29e;">${p.nom}</h4>
                 <div style="font-size:0.82em; color:#fbbf24; margin-bottom:2px;">🛢️ Requis : ${badgeForeuse}${foreusesSurTuile > 0 ? ` (${foreusesSurTuile} affectée${foreusesSurTuile > 1 ? 's' : ''})` : ''}</div>
-                <small>Sonder : ${CONFIG.coutCarottage}€ (⏳ ~${dureeH}h${estVipCarte ? ' 👑' : ''})</small>
+                <div style="font-size:0.82em; color:#a8a29e;">Sonder : ${CONFIG.coutCarottage}€ (⏳ ~${dureeH}h${estVipCarte ? ' 👑' : ''})</div>
                 <button class="ui mini orange button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🛢️ Sonder</button>
             `;
         }
