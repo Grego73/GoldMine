@@ -959,7 +959,7 @@ function dessinerCarte() {
     const ancreHeureBaseMs = market.lastHourlyTick
         ? new Date(market.lastHourlyTick).getTime()
         : (Math.floor(Date.now() / 3600000) * 3600000);
-    const heuresDejaEcoulees = Math.max(0, (Date.now() - ancreHeureBaseMs) / 3600000);
+    const heuresDejaEcoulees = Math.min(1, Math.max(0, (Date.now() - ancreHeureBaseMs) / 3600000));
 
     parcelles.forEach((p, i) => {
         const div = document.createElement('div');
