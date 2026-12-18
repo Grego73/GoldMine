@@ -636,6 +636,42 @@ async function initDB() {
             ON CONFLICT (key) DO NOTHING;
         `);
 
+        // 21C. Location de Parcelles / Concessions entre PDG avec Royalties sur la récolte
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS parcel_leases (
+                id SERIAL PRIMARY KEY,
+                owner_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                owner_parcelle_index INTEGER NOT NULL,
+                renter_id INTEGER REFERENCES users(id) ON DELETE SET NULL DEFAULT NULL,
+                parcelle_nom VARCHAR(100) NOT NULL,
+                profondeur_metres INTEGER DEFAULT 20,
+                stade_initial VARCHAR(30) DEFAULT 'SONDEE',
+                est_ouverte BOOLEAN DEFAULT FALSE,
+                est_decapee BOOLEAN DEFAULT FALSE,
+                steriles_total NUMERIC DEFAULT 0,
+                steriles_restants NUMERIC DEFAULT 0,
+                permis_eau_statut VARCHAR(30) DEFAULT NULL,
+                permis_eau_expire_at TIMESTAMP DEFAULT NULL,
+                reserve_initiale NUMERIC NOT NULL,
+                reserve_restante NUMERIC NOT NULL,
+                purete_reelle NUMERIC NOT NULL,
+                royalty_pct NUMERIC NOT NULL,
+                total_royalties_or NUMERIC DEFAULT 0,
+                statut VARCHAR(20) DEFAULT 'DISPONIBLE',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                rented_at TIMESTAMP DEFAULT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_parcel_leases_statut ON parcel_leases (statut, owner_id, renter_id);
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('royaltyParcelleMinPct', 0.05, 'Royalties minimum exigibles lors de la location d’une parcelle (0.05 = 5%)'),
+                ('royaltyParcelleMaxPct', 0.50, 'Royalties maximum exigibles lors de la location d’une parcelle (0.50 = 50%)'),
+                ('maxBauxParcellesLocataire', 3, 'Nombre maximum de parcelles louées simultanément par un PDG locataire')
+            ON CONFLICT (key) DO NOTHING;
+
+            UPDATE game_settings SET value = 0.12 WHERE key = 'tauxOuvertureFossePct' AND value = 0.30;
+        `);
+
         // 22. Tchat Natif Intégré (Général, Alliance Consortium & Messages Privés)
         await client.query(`
             CREATE TABLE IF NOT EXISTS game_chat_messages (

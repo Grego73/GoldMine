@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gold Mine — Règles du Jeu & Guide TchatGC</title>
+    <title>Gold Mine — Règles du Jeu & Guide du PDG</title>
     <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -20,196 +20,273 @@
 
 <div class="ui container" style="margin-top: 25px; margin-bottom: 40px;">
 
-    <div style="background:rgba(245, 158, 11, 0.14); border:1px solid #d97706; border-left:5px solid #fbbf24; border-radius:8px; padding:12px 16px; margin-bottom:20px; color:#fef3c7;">
+    <div style="background:rgba(245, 158, 11, 0.14); border:1px solid #d97706; border-left:5px solid #fbbf24; border-radius:8px; padding:12px 16px; margin-bottom:18px; color:#fef3c7;">
         <strong style="color:#fbbf24;">⚠️ VERSION BÊTA — PHASE DE TEST :</strong>
         <span>Gold Mine est actuellement en phase de test ouverte. Les données de jeu, soldes et classements peuvent être <strong>remis à zéro à tout moment</strong> lors des mises à jour.</span>
     </div>
 
-    <!-- 1. PRINCIPE GÉNÉRAL & HORLOGE TEMPS RÉEL -->
-    <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">📖 1. Principe Général & Fonctionnement Temps Réel</h2>
-        <p style="color:#d6d3d1; line-height:1.6;">
-            <strong>Gold Mine</strong> est une simulation économique et industrielle multijoueur en temps réel. Vous incarnez le PDG d'une compagnie minière à ciel ouvert et gérez votre exploitation face aux fluctuations mondiales de l'or, du carburant et de l'eau industrielle.
-        </p>
-        <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
-            <li><strong>En continu (chaque minute) :</strong> Extraction de terre, décapage des terres stériles, avancement des réhabilitations écologiques, production d'or pur, consommation de carburant et d'eau de lavage, usure des engins et cumul des charges d'exploitation.</li>
-            <li><strong>Toutes les 4 heures (00h, 04h, 08h, 12h, 16h, 20h) :</strong> Actualisation du <strong>cours mondial de l'or</strong>, du <strong>carburant</strong> et de l'<strong>eau industrielle (€/m³)</strong>, renouvellement des acheteurs internationaux et <strong>résolution au prorata du carnet d'ordres de vente</strong>.</li>
-            <li><strong>Toutes les 24 heures (clôture quotidienne) :</strong> Avancement d'un jour de jeu, prélèvement automatique des échéances d'emprunts, versement des épargnes arrivées à terme, baisse naturelle de la notoriété et tirage d'un <strong>incident de chantier</strong>.</li>
-            <li><strong>Tous les 7 jours (clôture hebdomadaire) :</strong> Émission de la <strong>facture hebdomadaire</strong> regroupant vos salaires, carburant et loyers de la semaine.</li>
-        </ul>
+    <!-- BARRE DE NAVIGATION À 2 SOUS-ONGLETS -->
+    <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:22px; background:#1c1917; padding:8px; border-radius:10px; border:1px solid #44403c;">
+        <button id="btn-sub-regles" type="button" class="ui yellow button rules-subnav-btn" style="width:100%; margin:0; font-size:1.02em;" onclick="ouvrirSousOngletRules('regles')">
+            ⚖️ Règles du Jeu & Fair-Play
+        </button>
+        <button id="btn-sub-guide" type="button" class="ui button rules-subnav-btn" style="width:100%; margin:0; font-size:1.02em;" onclick="ouvrirSousOngletRules('guide')">
+            📘 Guide Pratique & Stratégie du PDG
+        </button>
     </div>
 
-    <!-- 2. PROSPECTION, FORAGE, DÉCAPAGE & RÉHABILITATION -->
-    <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">🗺️ 2. Prospection, Forage (10–60 m), Décapage & Réhabilitation</h2>
-        <p style="color:#d6d3d1; line-height:1.6;">
-            Votre domaine minier compte <strong>12 concessions (Secteurs A à L)</strong> dont la profondeur géologique augmente progressivement de <strong>10 m</strong> (Secteur A) jusqu'à <strong>60 m</strong> (Secteur L).
-        </p>
-        <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
-            <li><strong>Carottage géologique multi-foreuses :</strong> Affectez une ou plusieurs <strong>Foreuses (Forage)</strong> compatibles avec la profondeur du secteur (<strong>Petit</strong> ≤ 20 m, <strong>Moyen</strong> ≤ 40 m, <strong>Géant</strong> ≤ 60 m au Niv. 1, +100 m par niveau géologique) avec <strong>2 conducteurs par foreuse</strong>. Plus vous affectez de foreuses sur le secteur, plus le forage est rapide (recalculé dynamiquement si vous ajoutez ou retirez une foreuse, <strong>-30 %</strong> avec le <em>Chef Géologue</em>).</li>
-            <li><strong>Ouverture ou Refus de fosse :</strong> Une fois sondé, vous visualisez les tonnes estimées à traiter et la pureté. Vous pouvez <strong>Ouvrir la fosse</strong> (<strong>30 %</strong> de la valeur estimée de l'or en place, plafonné à <strong>5 concessions actives simultanément</strong>, ou <strong>7</strong> avec le Pass VIP) ou <strong>Refuser le filon</strong> (une nouvelle zone prospectable réapparaît après <strong>24h</strong>).</li>
-            <li><strong>Décapage obligatoire des terres stériles :</strong> Chaque fosse ouverte est recouverte de terres stériles (augmentant avec la profondeur), évacuées par le trio synchronisé <strong>Bulldozer (Décapage) + Excavatrice (Excavation) + Camion benne (Transport)</strong>.</li>
-            <li><strong>Réhabilitation écologique chronométrée :</strong> Une fosse épuisée (<code>0 t</code>) ou en cours de réhabilitation ne compte plus dans le quota des concessions actives. Rapatriez vos engins d'extraction/lavage et affectez le trio <strong>Bulldozer + Excavatrice + Camion benne</strong> pour niveler le remblai (<code>15 t/m</code> de profondeur). Une fois terminée, la parcelle redevient un <strong>nouveau filon vierge</strong> avec bonus de moral et de notoriété RSE.</li>
-        </ul>
-    </div>
+    <!-- ===================================================================== -->
+    <!-- SOUS-ONGLET 1 : RÈGLES DU JEU & FAIR-PLAY                             -->
+    <!-- ===================================================================== -->
+    <div id="subtab-regles" class="rules-subtab">
 
-    <!-- 3. CHAÎNE LOGISTIQUE 7 ÉTAPES & VARIATEUR -->
-    <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">⚙️ 3. Extraction d'Or & Chaîne Industrielle à 7 Étapes</h2>
-        <ul style="color:#d6d3d1; line-height:1.8; padding-left:20px;">
-            <li><strong>Orpaillage artisanal & Détecteurs d'or :</strong> Jusqu'à <strong>10 mineurs manuels</strong> (recrutables et licenciables depuis le QG) affectables sur n'importe quelle fosse ouverte et décapée. Leur rendement dépend de la cadence choisie (<code>0.7x</code>, <code>1.0x</code>, <code>1.4x</code>), du moral (grève totale sous <strong>25 %</strong>) et du niveau de détecteur équipé : <strong>Niv. 1 VLF (+25 %)</strong>, <strong>Niv. 2 Multi-Fréquences (+60 %)</strong> ou <strong>Niv. 3 Induction Pulsée (+100 %)</strong>.</li>
-            <li><strong>Chaîne mécanisée obligatoire (7 maillons dans l'ordre) :</strong> <strong>1. Excavation → 2. Transport → 3. Chargement → 4. Trémie → 5. Convoyeur → 6. Traitement → 7. Lavage</strong>. Le débit réel (<code>t/h</code>) est limité par le maillon le plus faible des 7 étapes.</li>
-            <li><strong>Variateur de régime (t/h) :</strong> Chaque engin est réglable selon son gabarit : <strong>Petit (2–5 t/h)</strong>, <strong>Moyen (8–16 t/h)</strong> ou <strong>Géant (25–50 t/h)</strong>. Synchroniser les 7 étapes sur le même débit réduit drastiquement le carburant et l'usure exponentielle.</li>
-        </ul>
-    </div>
-
-    <!-- 4. MAINTENANCE, GRUES & MARCHÉ MATÉRIEL -->
-    <div class="ui two column grid">
-        <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">🚜 4. Maintenance, Atelier & Concessionnaires</h3>
-            <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
-                <li><strong>Révision préventive :</strong> Remet l'usure à <strong>0 %</strong> pour un coût proportionnel à l'usure actuelle (<code>35 % du prix neuf × % usure</code>).</li>
-                <li><strong>Panne à 100 % & Atelier chronométré :</strong> L'engin s'arrête. Lancer sa réparation dure <strong>1h</strong> (Petit), <strong>2h</strong> (Moyen) ou <strong>4h</strong> (Géant) et mobilise <strong>1 mécanicien disponible</strong>, les <strong>pièces détachées</strong> correspondantes ainsi qu'<strong>1 Grue (Levage) libre avec ses 2 conducteurs</strong> (<strong>Niv. 1</strong> Petit, <strong>Niv. 2</strong> Moyen, <strong>Niv. 3</strong> Géant).</li>
-                <li><strong>Brocante, Enchères & Location :</strong> Vendez vos engins en direct ou aux enchères (1h à 7j, commission 5 %), ou louez du matériel (1 à 7j) au parc officiel ou aux autres PDG.</li>
+        <!-- 1. CHARTE FAIR-PLAY & COMPTES -->
+        <div class="ui segment mine-card" style="border-left:4px solid #ef4444;">
+            <h2 class="ui dividing header mine-header">🛡️ 1. Règlement Fair-Play, Comptes & Comportement</h2>
+            <p style="color:#d6d3d1; line-height:1.6;">
+                <strong>Gold Mine</strong> est une compétition économique multijoueur. Pour garantir une équité totale entre tous les PDG, les règles suivantes s'appliquent strictement :
+            </p>
+            <ul style="color:#d6d3d1; line-height:1.85; margin-top:10px; padding-left:20px;">
+                <li><strong>Un seul compte par joueur (Anti Multi-Comptes) :</strong> La création ou l'utilisation de plusieurs comptes par une même personne ou depuis un même foyer sans déclaration préalable est interdite. Les adresses IP et transactions croisées sont surveillées automatiquement et entraînent le <strong>bannissement définitif</strong> des comptes impliqués.</li>
+                <li><strong>Interdiction des transferts abusifs (Boosting) :</strong> Il est interdit d'utiliser un compte secondaire ou un complice pour fausser les enchères, brader de l'or ou du matériel, ou alimenter artificiellement la trésorerie d'un PDG ou d'un Consortium.</li>
+                <li><strong>Respect sur le Tchat & le Forum :</strong> Les propos insultants, discriminatoires, le spam ou la publicité externe sur les salons de tchat (<em>Général, Alliance, MP</em>) et le Forum sont sanctionnés par un bannissement immédiat.</li>
+                <li><strong>Exploitation de failles (Bugs) :</strong> Tout bug découvert doit être signalé dans la rubrique <em>Signalement de Bug</em> du Forum. Exploiter volontairement une faille entraîne la remise à zéro ou la suspension du compte.</li>
             </ul>
         </div>
 
+        <!-- 2. HORLOGES & CYCLES OFFICIELS DU SERVEUR -->
         <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">👷 5. Ressources Humaines & Trombinoscope</h3>
-            <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
-                <li><strong>Conducteurs :</strong> <strong>2 conducteurs requis par engin roulant</strong> (Forage, Levage, Décapage, Excavation, Transport, Chargement). Sans conducteur, l'engin reste à l'arrêt.</li>
-                <li><strong>Mécaniciens :</strong> <strong>1 mécanicien par installation fixe</strong> (Trémie, Convoyeur, Traitement, Lavage) + <strong>1 mécanicien d'atelier pour 3 engins roulants</strong> (sinon usure ×1,5).</li>
-                <li><strong>Chefs d'équipe :</strong> <strong>1 chef pour 8 ouvriers</strong> (sinon malus de -20 % sur la production).</li>
-                <li><strong>Trombinoscope (6 Directeurs) :</strong> Chaque cadre offre un bonus permanent (<em>DAF, Géologue, Métallurgiste, Maintenance, HSE, RSE</em>). Réunir les 6 débloque la <strong>Synergie Direction (+15 % d'or)</strong> !</li>
-            </ul>
+            <h2 class="ui dividing header mine-header">⏱️ 2. Horloges & Cycles Officiels de la Simulation</h2>
+            <table class="ui table">
+                <thead>
+                    <tr>
+                        <th>Cycle</th>
+                        <th>Fréquence</th>
+                        <th>Mécanismes exécutés par le serveur</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><span class="ui blue label">Temps Réel</span></td>
+                        <td><strong>Chaque minute</strong></td>
+                        <td>Extraction d'or, décapage des terres stériles, avancement des réhabilitations, consommation de carburant et d'eau, usure des engins et cumul des charges d'exploitation.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui yellow label">Bourse 4h</span></td>
+                        <td><strong>00h, 04h, 08h, 12h, 16h, 20h</strong> (Paris)</td>
+                        <td>Actualisation du cours de l'or (<code>35–110 €/g</code>), du carburant et de l'eau (<code>€/m³</code>), renouvellement des acheteurs internationaux (adaptés au stock mondial d'or en jeu) et <strong>résolution au prorata du carnet d'ordres</strong>.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui orange label">Clôture Jour</span></td>
+                        <td><strong>Toutes les 24h</strong> (minuit Paris)</td>
+                        <td>Avancement de <code>+1 Jour</code>, prélèvement automatique des échéances d'emprunts, versement des épargnes à terme, baisse naturelle de la notoriété et tirage éventuel d'un incident de chantier.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui purple label">Facture Hebdo</span></td>
+                        <td><strong>Tous les 7 jours</strong></td>
+                        <td>Édition de la facture hebdomadaire (salaires, carburant, loyers). Vous disposez de <strong>3 jours</strong> pour la régler avant saisie fiscale automatique majorée de <strong>+20 %</strong>.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 3. RÈGLES D'EXPLOITATION, QUOTAS & PERMIS -->
+        <div class="ui two column grid">
+            <div class="ui segment mine-card">
+                <h3 class="ui dividing header mine-header">⛏️ 3. Règles d'Exploitation & Environnement</h3>
+                <ul style="color:#d6d3d1; line-height:1.75; padding-left:18px;">
+                    <li><strong>Quota de concessions actives :</strong> Maximum <strong>5 fosses ouvertes simultanément</strong> (ou <strong>7</strong> avec le Pass VIP). Une fosse épuisée (<code>0 t</code>) ou en réhabilitation est libérée du quota.</li>
+                    <li><strong>Permis d'Utilisation des Eaux :</strong> Obligatoire sur chaque nouvelle concession (hors Secteur A initial) pour faire tourner l'étape <em>Lavage</em>. Validité de <strong>72h</strong> après instruction administrative.</li>
+                    <li><strong>Décapage préalable :</strong> Aucune extraction d'or n'est possible tant que les terres stériles de couverture n'ont pas été évacuées.</li>
+                    <li><strong>Grève sous 25 % de moral :</strong> Si le moral de l'équipe tombe sous <strong>25 %</strong>, l'extraction manuelle est totalement stoppée jusqu'au versement d'une prime ou baisse de cadence.</li>
+                </ul>
+            </div>
+
+            <div class="ui segment mine-card">
+                <h3 class="ui dividing header mine-header">⚖️ 4. Règles Commerciales, Bancaires & Saisons</h3>
+                <ul style="color:#d6d3d1; line-height:1.75; padding-left:18px;">
+                    <li><strong>Plafond d'endettement :</strong> Le cumul de vos emprunts bancaires ne peut pas dépasser <strong>33 % de votre patrimoine net</strong>.</li>
+                    <li><strong>Encadrement des prix de l'or :</strong> Sur le marché entre PDG, la remise maximale autorisée sous le cours officiel est plafonnée à <strong>-30 %</strong> (commission 5 %).</li>
+                    <li><strong>Écart de niveaux (Occasion) :</strong> L'achat ou la location de matériel entre PDG est limité à un écart maximal de <strong>3 niveaux géologiques</strong>.</li>
+                    <li><strong>Saisons Mondiales & Nouveau Monde :</strong> Dès que <strong>70 % des PDG actifs</strong> atteignent le Niveau 10 (1 000 m), le Top 10 est inscrit au <strong>Panthéon</strong> et une nouvelle saison démarre collectivement pour tous.</li>
+                </ul>
+            </div>
+        </div>
+
+        <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="ui blue button" onclick="ouvrirSousOngletRules('guide')">📘 Lire le Guide Pratique du PDG →</button>
+            <a href="/game.html" class="ui yellow button">⛏️ Retour à ma Mine</a>
         </div>
     </div>
 
-    <!-- 5. BOURSE, CARNET D'ORDRES & BANQUES -->
-    <div class="ui two column grid">
+    <!-- ===================================================================== -->
+    <!-- SOUS-ONGLET 2 : GUIDE PRATIQUE & STRATÉGIE DU PDG                     -->
+    <!-- ===================================================================== -->
+    <div id="subtab-guide" class="rules-subtab" style="display:none;">
+
+        <!-- 1. DÉMARRAGE RAPIDE & PROSPECTION -->
         <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">📈 6. Bourse (Or, Carburant, Eau) & Carnet d'Ordres (4h)</h3>
-            <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
-                <li><strong>Cours dynamiques (4h) :</strong> L'or (<code>35–110 €/g</code>), le carburant (<code>1,20–3,20 €/L</code>) et l'eau industrielle (<code>1,20–5,50 €/m³</code>, consommée au Lavage) s'actualisent à heures fixes (<code>00h, 04h, 08h, 12h, 16h, 20h</code>).</li>
-                <li><strong>1. Clients Internationaux (clôture 4h) :</strong> Déposez vos offres (<code>-15 %</code> à <code>+15 %</code> ; étude de marché débloquée à <strong>25 pts marketing</strong>). À la clôture 4h, les offres acceptées sont réparties <strong>au prorata</strong> de la demande et le surplus est restitué dans votre coffre.</li>
-                <li><strong>2. Vente entre PDG (Direct & Enchères) :</strong> Publiez vos lots d'or aux autres PDG (remise maximale autorisée de <strong>-30 % maximum</strong> sous le cours officiel de l'or ; commission 5 %).</li>
-                <li><strong>3. Promoteur Express (Immédiat) :</strong> Rachat instantané sans attente entre <strong>70 % et 95 %</strong> du cours officiel (taux renouvelé toutes les 4h, redevance minière 8 % ou 6 % avec le DAF).</li>
+            <h2 class="ui dividing header mine-header">🚀 1. Démarrer & Prospecter de Nouveaux Filons (Secteurs A à L)</h2>
+            <p style="color:#d6d3d1; line-height:1.6;">
+                Votre domaine compte <strong>12 concessions (Secteurs A à L)</strong> dont la profondeur augmente de <strong>10 m</strong> (Secteur A) à <strong>60 m</strong> (Secteur L) au Niveau 1 (puis <strong>+100 m par niveau</strong> jusqu'à <strong>1 000 m</strong>).
+            </p>
+            <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
+                <li><strong>Étape 1 — Orpaillage artisanal :</strong> Recrutez jusqu'à <strong>10 mineurs manuels</strong> depuis le QG et équipez-les des <strong>Détecteurs d'or</strong> (Niv. 1 VLF <code>+25 %</code>, Niv. 2 Multi-Fréquences <code>+60 %</code>, Niv. 3 Induction Pulsée <code>+100 %</code>) pour générer vos premiers grammes d'or sans installation lourde.</li>
+                <li><strong>Étape 2 — Carottage multi-foreuses :</strong> Dans <em>Prospection</em>, affectez une ou plusieurs <strong>Foreuses</strong> compatibles avec la profondeur du secteur (<strong>Petit</strong> &le; 20 m, <strong>Moyen</strong> &le; 40 m, <strong>Géant</strong> &le; 60 m au Niv. 1) avec <strong>2 conducteurs par foreuse</strong>. Mettre plusieurs foreuses sur un même secteur divise d'autant la durée du sondage (<strong>-30 %</strong> supplémentaires avec le <em>Chef Géologue</em>).</li>
+                <li><strong>Étape 3 — Ouvrir ou Refuser le filon :</strong> Comparez la teneur estimée (<code>g/t</code>) et la réserve. Ouvrez la fosse (coût : <strong>30 %</strong> de la valeur estimée) ou <strong>Refusez le filon</strong> pour laisser un nouveau gisement se former en <strong>24h</strong>.</li>
+                <li><strong>Étape 4 — Décapage & Réhabilitation :</strong> Affectez le trio <strong>Bulldozer (Décapage) + Excavatrice + Camion benne</strong> pour évacuer les terres stériles avant l'extraction, puis réutilisez ce même trio lorsque la fosse atteint <code>0 t</code> pour la réhabiliter et regagner un filon neuf + bonus de notoriété RSE.</li>
             </ul>
         </div>
 
+        <!-- 2. CHAÎNE LOGISTIQUE 7 ÉTAPES & VARIATEUR -->
         <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">🏦 7. Banques, Épargne & Facture Hebdo</h3>
-            <ul style="color:#d6d3d1; line-height:1.7; padding-left:18px;">
-                <li><strong>Emprunts (plafond 33 %) :</strong> Empruntez jusqu'à <strong>33 % de votre patrimoine net</strong> auprès de 3 banques (taux 5 %, 8 % ou 12 %, réduits de -1 % avec le DAF).</li>
-                <li><strong>Épargne bloquée :</strong> Placez votre trésorerie sur <strong>7 jours (+3 %)</strong> ou <strong>14 jours (+7 %)</strong>.</li>
-                <li><strong>Facture hebdomadaire :</strong> Vos salaires, carburant et loyers s'accumulent chaque heure et sont facturés tous les <strong>7 jours</strong>.</li>
+            <h2 class="ui dividing header mine-header">⚙️ 2. Maîtriser la Chaîne Industrielle à 7 Étapes</h2>
+            <ul style="color:#d6d3d1; line-height:1.8; padding-left:20px;">
+                <li><strong>Les 7 maillons obligatoires dans l'ordre :</strong> <strong>1. Excavation &rarr; 2. Transport &rarr; 3. Chargement &rarr; 4. Trémie &rarr; 5. Convoyeur &rarr; 6. Traitement &rarr; 7. Lavage</strong>.</li>
+                <li><strong>Règle du maillon limitant :</strong> Le débit réel de la mine (<code>t/h</code>) est égal au débit de l'étape la plus faible. Si votre Convoyeur tourne à <code>10 t/h</code> et votre Lavage à <code>4 t/h</code>, toute la chaîne est bridée à <code>4 t/h</code>.</li>
+                <li><strong>Astuce Variateur de régime (t/h) :</strong> Réglez chaque engin (<strong>Petit 2–5 t/h</strong>, <strong>Moyen 8–16 t/h</strong>, <strong>Géant 25–50 t/h</strong>) pour aligner exactement les 7 étapes au même débit : vous réduisez fortement la consommation de carburant et l'usure exponentielle.</li>
             </ul>
         </div>
-    </div>
 
-    <!-- 6. EXPANSION GÉOLOGIQUE, R&D, CONSORTIUMS & SAISONS MONDIALES -->
-    <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">🏆 8. Expansion Géologique (1 000 m), R&D, Consortiums & Saisons</h2>
-        <p style="color:#d6d3d1; line-height:1.6;">
-            Lorsque votre compagnie atteint la trésorerie requise (<strong>10 000 000 €</strong> au Niveau 1, puis <code>×2,5</code> par palier), vous pouvez passer au <strong>Niveau Supérieur</strong> depuis votre QG :
-        </p>
-        <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
-            <li><strong>Conservation Intégrale & Fosses jusqu'à 1 000 m :</strong> Vous gardez <strong>100 % de votre flotte, votre équipe, vos cadres et votre trésorerie</strong>. Chaque niveau géologique (Niv. 1 à 10) approfondit vos concessions (+100 m par niveau jusqu'à <strong>1 000 m</strong>) et augmente la portée de vos foreuses, avant d'accéder aux <strong>Rangs d'Entreprise</strong>.</li>
-            <li><strong>Points de Prestige :</strong> Vous gagnez au moins <strong>+100 Points de Prestige</strong> (plus un bonus selon votre surplus), conférant <strong>+0,2 % d'or permanent par point</strong>.</li>
-            <li><strong>Laboratoire R&D (5 Technologies, Niv. 1 à 5) :</strong> Investissez dans l'<em>Hydrométallurgie</em> (+or), la <em>Motorisation</em> (-carburant), le <em>Recyclage d'Eau</em> (-eau), les <em>Alliages</em> (-usure) et la <em>Géophysique</em> (-coût/durée forage).</li>
-            <li><strong>Consortiums & Alliances (Niv. 1 à 5) :</strong> Créez ou rejoignez un Consortium (<code>[TAG]</code>, recrutement ouvert ou sur candidature). Alimentez le coffre commun en <strong>€</strong> ou en <strong>grammes d'or</strong> pour faire monter l'Alliance jusqu'au <strong>Niveau 5</strong> et offrir à tous les membres jusqu'à <strong>+10 % de rendement d'or</strong>, <strong>-10 % de carburant</strong> et une capacité élargie.</li>
-            <li><strong>5 Mégaprojets Coopératifs (600 m à 1 500 m) :</strong> Le Fondateur et les Officiers lancent des chantiers géants financés collectivement. À l'achèvement, les dividendes sont redistribués au prorata exact de la participation de chacun sur le chantier, avec +15 % reversés au coffre commun et des points de Prestige d'Alliance pour le classement.</li>
-            <li><strong>Saisons Mondiales & Panthéon :</strong> Lorsque <strong>70 % des PDG actifs</strong> atteignent les fosses de 1 000 m (Niveau 10), le Top 10 entre au <strong>Panthéon</strong> et un <strong>Nouveau Monde</strong> démarre collectivement pour tous les joueurs.</li>
-        </ul>
-    </div>
+        <!-- 3. ATELIER, GRUES & RH -->
+        <div class="ui two column grid">
+            <div class="ui segment mine-card">
+                <h3 class="ui dividing header mine-header">🔧 3. Atelier, Grues & Marché Matériel</h3>
+                <ul style="color:#d6d3d1; line-height:1.75; padding-left:18px;">
+                    <li><strong>Révision préventive :</strong> Remet l'usure à <strong>0 %</strong> instantanément (coût : <code>35 % prix neuf &times; % usure</code>). Faites-la vers <code>60–75 %</code> pour éviter la panne.</li>
+                    <li><strong>Réparation de panne (100 %) :</strong> Mobilise <strong>1 mécanicien libre</strong>, les <strong>pièces détachées</strong> du gabarit et <strong>1 Grue (Levage) libre avec 2 conducteurs</strong> (Niv. 1 Petit = 1h, Niv. 2 Moyen = 2h, Niv. 3 Géant = 4h).</li>
+                    <li><strong>Brocante & Location :</strong> Revendez vos anciens engins en direct ou aux enchères, ou louez temporairement du matériel pour accélérer un décapage.</li>
+                </ul>
+            </div>
 
-    <!-- 7. MISSIONS DE CARRIÈRE & CONTRATS QUOTIDIENS -->
-    <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">🎓 9. Missions de Carrière (1 à 10) & Contrats Quotidiens</h2>
-        <p style="color:#d6d3d1; margin-bottom:14px;">
-            Progressez à travers les <strong>10 Missions de Carrière</strong> pour encaisser des primes croissantes en <strong>€</strong>, des <strong>Points de Prestige</strong> et <strong>50 Jetons VIP</strong> à la Mission 10, et validez chaque jour vos <strong>3 Contrats Quotidiens</strong> :
-        </p>
-        <table class="ui table">
-            <thead>
-                <tr>
-                    <th>Étape</th>
-                    <th>Mission de Carrière à accomplir</th>
-                    <th>Récompense & Conseil</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td><span class="ui yellow label">Mission 1</span></td>
-                    <td><strong>Prospection géologique :</strong> Sonder au moins 2 secteurs dans l'onglet <em>Prospection</em>.</td>
-                    <td>Prime en € — Permet de repérer un filon plus riche (g/t) que le Secteur A.</td>
-                </tr>
-                <tr>
-                    <td><span class="ui yellow label">Mission 2</span></td>
-                    <td><strong>Recrutement d'équipe :</strong> Posséder au moins 6 mineurs actifs.</td>
-                    <td>Prime en € — Surveillez le moral : sous 25 %, l'équipe se met en grève.</td>
-                </tr>
-                <tr>
-                    <td><span class="ui yellow label">Mission 3</span></td>
-                    <td><strong>Équipement lourd :</strong> Posséder au moins 2 engins dans votre flotte.</td>
-                    <td>Prime en € — Achetez neuf, enchérissez ou louez dans <em>Matériel</em>.</td>
-                </tr>
-                <tr>
-                    <td><span class="ui yellow label">Mission 4</span></td>
-                    <td><strong>Notoriété commerciale :</strong> Atteindre 20 points de marketing.</td>
-                    <td>Prime en € — Augmente les volumes demandés par les acheteurs internationaux.</td>
-                </tr>
-                <tr>
-                    <td><span class="ui yellow label">Mission 5</span></td>
-                    <td><strong>Première offre de vente :</strong> Déposer une offre de vente d'or dans <em>Acheteurs & Ventes</em>.</td>
-                    <td>Prime en € — Exécutée lors de la prochaine résolution de marché (4h).</td>
-                </tr>
-                <tr>
-                    <td><span class="ui orange label">Mission 6</span></td>
-                    <td><strong>Chaîne industrielle complète :</strong> Déployer au moins 7 engins actifs sur vos chantiers.</td>
-                    <td>Prime € + <strong>+25 pts Prestige</strong> — Alignez les 7 maillons d'extraction.</td>
-                </tr>
-                <tr>
-                    <td><span class="ui orange label">Mission 7</span></td>
-                    <td><strong>État-Major & Innovation R&D :</strong> Recruter 2 Cadres de Direction et débloquer 1 niveau R&D.</td>
-                    <td>Prime € + <strong>+50 pts Prestige</strong> — Bonus permanents sur toute la mine.</td>
-                </tr>
-                <tr>
-                    <td><span class="ui orange label">Mission 8</span></td>
-                    <td><strong>Expansion Géologique :</strong> Atteindre le Niveau 2 (200 m) ou exploiter 3 concessions ouvertes.</td>
-                    <td>Prime € + <strong>+75 pts Prestige</strong> — Multipliez vos fronts d'extraction.</td>
-                </tr>
-                <tr>
-                    <td><span class="ui purple label">Mission 9</span></td>
-                    <td><strong>Alliance & Coopération :</strong> Rejoindre ou fonder un Consortium et contribuer à hauteur de 50 000 €.</td>
-                    <td>Prime € + <strong>+100 pts Prestige</strong> — Débloquez les bonus passifs d'Alliance.</td>
-                </tr>
-                <tr>
-                    <td><span class="ui green label">Mission 10</span></td>
-                    <td><strong>Magnat de l'Or :</strong> Accumuler 500 000 € en trésorerie et 200 pts de Prestige.</td>
-                    <td>Prime majeure € + <strong>+125 pts Prestige</strong> + <strong>50 🪙 Jetons VIP</strong> !</td>
-                </tr>
-            </tbody>
-        </table>
-        <p style="color:#d6d3d1; margin-top:12px;">
-            <strong>📋 Contrats Quotidiens du Jour (3/jour) :</strong> Dépliez le bouton <em>Contrats du Jour</em> dans la bannière des missions pour valider chaque jour votre <strong>Quota d'Extraction</strong>, votre <strong>Activité Commerciale</strong> et votre <strong>Maintenance & Moral (≥ 80 %, usure ≤ 35 %)</strong> contre des primes indexées sur votre niveau et des points de Prestige.
-        </p>
-    </div>
+            <div class="ui segment mine-card">
+                <h3 class="ui dividing header mine-header">👷 4. Effectifs RH & Synergie Direction</h3>
+                <ul style="color:#d6d3d1; line-height:1.75; padding-left:18px;">
+                    <li><strong>Conducteurs :</strong> <strong>2 par engin roulant</strong> (Forage, Levage, Décapage, Excavation, Transport, Chargement).</li>
+                    <li><strong>Mécaniciens :</strong> <strong>1 par installation fixe</strong> (Trémie, Convoyeur, Traitement, Lavage) + <strong>1 pour 3 engins roulants</strong> (sinon usure &times;1,5).</li>
+                    <li><strong>Chefs d'équipe :</strong> <strong>1 pour 8 ouvriers</strong> (sinon malus de -20 % de production).</li>
+                    <li><strong>Trombinoscope (6 Directeurs) :</strong> Recrutez <em>DAF, Géologue, Métallurgiste, Maintenance, HSE et RSE</em> pour activer la <strong>Synergie Direction (+15 % d'or)</strong>.</li>
+                </ul>
+            </div>
+        </div>
 
-    <!-- 8. TCHAT INTÉGRÉ, FORUM, VIP & FAIR-PLAY -->
-    <div class="ui segment mine-card">
-        <h2 class="ui dividing header mine-header">💬 10. Tchat Intégré, Forum, Espace VIP & Fair-Play</h2>
-        <ul style="color:#d6d3d1; line-height:1.8; padding-left:20px;">
-            <li><strong>Radio & Messagerie des PDG (💬 Tchat Joueurs) :</strong> Discutez directement dans le jeu avec palette de smileys (😀) sur le salon <strong>🌍 Général</strong>, le canal privé de votre <strong>🤝 Alliance [TAG]</strong> ou en <strong>✉️ Messages Privés</strong> (recherche instantanée de destinataire dès la 1re lettre). Cliquez sur <code>🟢 X connecté(s)</code> en bas de page pour voir les PDG en ligne, consulter leur fiche profil ou éditer la vôtre.</li>
-            <li><strong>Forum & Entraide (🏛️) :</strong> Consultez les guides officiels, posez vos questions d'optimisation et signalez les bugs directement à l'équipe d'administration.</li>
-            <li><strong>Espace VIP & Jetons (👑) :</strong> Obtenez des Jetons VIP en convertissant vos grammes d'or pur en jeu ou via la boutique sécurisée Stripe pour activer le <strong>Pass VIP 30 jours</strong> (+2 concessions actives, +20 % vitesse de forage, +10 % d'or, -15 % d'usure, variateur global et actions groupées) et des consommables d'atelier.</li>
-            <li><strong>Règles de Fair-Play & Anti Multi-Comptes :</strong> <strong>Un seul compte par joueur est autorisé.</strong> La création ou l'utilisation de multi-comptes (surveillée automatiquement par l'administration) ainsi que tout transfert abusif ou insulte entraînent le bannissement définitif des comptes concernés.</li>
-        </ul>
-        <div style="margin-top:16px;">
+        <!-- 4. STRATÉGIES COMMERCIALES, R&D, CONSORTIUMS & VIP -->
+        <div class="ui segment mine-card">
+            <h2 class="ui dividing header mine-header">💰 5. Vendre son Or, R&amp;D, Consortiums &amp; Contremaître IA VIP</h2>
+            <ul style="color:#d6d3d1; line-height:1.8; padding-left:20px;">
+                <li><strong>3 canaux de vente d'or :</strong> <em>Clients Internationaux</em> (clôture toutes les 4h, offres de <code>-15 %</code> à <code>+15 %</code>, étude de marché à 25 pts marketing), <em>Marché entre PDG</em> (vente directe ou enchères jusqu'à -30 % sous le cours officiel), et <em>Promoteur Express</em> (rachat immédiat entre <strong>70 % et 95 %</strong> du cours officiel).</li>
+                <li><strong>Expansion Géologique (1 000 m) &amp; R&amp;D :</strong> Passez les paliers de niveau (<code>10 000 000 € &times; 2,5</code>) en conservant <strong>100 % de votre flotte et de votre équipe</strong> pour gagner <strong>+100 pts Prestige</strong> (+0,2 % d'or/pt) et approfondir vos fosses jusqu'à 1 000 m.</li>
+                <li><strong>Consortiums &amp; Mégaprojets :</strong> Rejoignez une Alliance (<code>[TAG]</code>) pour profiter des bonus passifs jusqu'au Niveau 5 (<code>+10 % or</code>, <code>-10 % carburant</code>) et investir dans les <strong>5 Mégaprojets coopératifs</strong>.</li>
+                <li><strong>Espace VIP &amp; Contremaître Robot IA (👑) :</strong> Convertissez votre or en Jetons VIP (ou rechargez via Stripe) pour activer le <strong>Pass VIP 30j</strong> ou recruter un <strong>Contremaître Robot IA</strong> (<em>Mode 1 Éco</em>, <em>Mode 2 Standard</em> ou <em>Mode 3 Intégral</em> avec réglage du <strong>seuil de teneur minimale g/t</strong> pour refuser automatiquement les fosses trop pauvres).</li>
+            </ul>
+        </div>
+
+        <!-- 5. MISSIONS DE CARRIÈRE & CONTRATS QUOTIDIENS -->
+        <div class="ui segment mine-card">
+            <h2 class="ui dividing header mine-header">🎓 6. Tableau des 10 Missions de Carrière &amp; Contrats Quotidiens</h2>
+            <p style="color:#d6d3d1; margin-bottom:14px;">
+                Suivez ces <strong>10 étapes de progression</strong> pour débloquer des primes croissantes en <strong>€</strong>, des <strong>Points de Prestige</strong> et <strong>50 Jetons VIP</strong> à l'étape finale :
+            </p>
+            <table class="ui table">
+                <thead>
+                    <tr>
+                        <th>Étape</th>
+                        <th>Objectif à accomplir</th>
+                        <th>Récompense &amp; Conseil</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><span class="ui yellow label">Mission 1</span></td>
+                        <td><strong>Prospection géologique :</strong> Sonder au moins 2 secteurs dans <em>Prospection</em>.</td>
+                        <td>Prime en € — Repérez un filon plus riche (g/t) que le Secteur A.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui yellow label">Mission 2</span></td>
+                        <td><strong>Recrutement d'équipe :</strong> Posséder au moins 6 mineurs actifs.</td>
+                        <td>Prime en € — Maintenez le moral au-dessus de 25 % pour éviter la grève.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui yellow label">Mission 3</span></td>
+                        <td><strong>Équipement lourd :</strong> Posséder au moins 2 engins dans votre flotte.</td>
+                        <td>Prime en € — Achetez neuf, enchérissez ou louez dans <em>Matériel</em>.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui yellow label">Mission 4</span></td>
+                        <td><strong>Notoriété commerciale :</strong> Atteindre 20 points de marketing.</td>
+                        <td>Prime en € — Augmente votre part de marché face aux concurrents.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui yellow label">Mission 5</span></td>
+                        <td><strong>Première offre de vente :</strong> Déposer une offre d'or dans <em>Acheteurs &amp; Ventes</em>.</td>
+                        <td>Prime en € — Résolue lors de la prochaine clôture 4h.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui orange label">Mission 6</span></td>
+                        <td><strong>Chaîne industrielle complète :</strong> Déployer 7 engins actifs sur vos chantiers.</td>
+                        <td>Prime € + <strong>+25 pts Prestige</strong> — Alignez les 7 maillons d'extraction.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui orange label">Mission 7</span></td>
+                        <td><strong>État-Major &amp; Innovation R&amp;D :</strong> Recruter 2 Cadres et débloquer 1 niveau R&amp;D.</td>
+                        <td>Prime € + <strong>+50 pts Prestige</strong> — Bonus permanents sur toute la mine.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui orange label">Mission 8</span></td>
+                        <td><strong>Expansion Géologique :</strong> Atteindre le Niveau 2 (200 m) ou 3 concessions ouvertes.</td>
+                        <td>Prime € + <strong>+75 pts Prestige</strong> — Multipliez vos fronts d'extraction.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui purple label">Mission 9</span></td>
+                        <td><strong>Alliance &amp; Coopération :</strong> Rejoindre un Consortium et contribuer à hauteur de 50 000 €.</td>
+                        <td>Prime € + <strong>+100 pts Prestige</strong> — Débloquez les bonus d'Alliance.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui green label">Mission 10</span></td>
+                        <td><strong>Magnat de l'Or :</strong> Accumuler 500 000 € en trésorerie et 200 pts de Prestige.</td>
+                        <td>Prime majeure € + <strong>+125 pts Prestige</strong> + <strong>50 🪙 Jetons VIP</strong> !</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p style="color:#d6d3d1; margin-top:12px;">
+                <strong>📋 Contrats Quotidiens du Jour (3/jour) :</strong> Ouvrez <em>Contrats du Jour</em> dans la bannière des missions pour encaisser chaque jour votre <strong>Quota d'Extraction</strong>, votre <strong>Activité Commerciale</strong> et votre <strong>Maintenance &amp; Moral (&ge; 80 %, usure &le; 35 %)</strong>.
+            </p>
+        </div>
+
+        <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="ui blue button" onclick="ouvrirSousOngletRules('regles')">&larr; ⚖️ Revoir les Règles du Jeu</button>
             <a href="/game.html" class="ui yellow button">⛏️ Accéder à ma Mine</a>
         </div>
     </div>
+
 </div>
 
 <script src="/js/version.js"></script>
+<script>
+function ouvrirSousOngletRules(tab) {
+    const isGuide = tab === 'guide';
+    const elRegles = document.getElementById('subtab-regles');
+    const elGuide = document.getElementById('subtab-guide');
+    const btnRegles = document.getElementById('btn-sub-regles');
+    const btnGuide = document.getElementById('btn-sub-guide');
+
+    if (elRegles) elRegles.style.display = isGuide ? 'none' : 'block';
+    if (elGuide) elGuide.style.display = isGuide ? 'block' : 'none';
+
+    if (btnRegles) btnRegles.classList.toggle('yellow', !isGuide);
+    if (btnGuide) btnGuide.classList.toggle('yellow', isGuide);
+
+    if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, document.title, isGuide ? '#guide' : '#regles');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (window.location.hash === '#guide') {
+        ouvrirSousOngletRules('guide');
+    }
+});
+</script>
 </body>
 </html>

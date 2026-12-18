@@ -169,7 +169,7 @@ async function chargerEtatJeu() {
         const bonusVipConc = parseInt(CONFIG.vipBonusConcessions, 10) || 5;
         const maxActives = parseInt(CONFIG.maxConcessionsActives, 10) || 5;
         const nbOuvertes = parcelles.filter((p, idx) => !p.enCoursRehab && (p.estOuverte || idx === 0 || idx === etat.parcelleActive) && (parseFloat(p.reserveReelle) || 0) > 0).length;
-        const pctOuv = Math.round((parseFloat(CONFIG.tauxOuvertureFossePct) || 0.30) * 100);
+        const pctOuv = Math.round((parseFloat(CONFIG.tauxOuvertureFossePct) || 0.12) * 100);
         setTxt('btn-marketing', `Campagne Marketing +10 pts (${CONFIG.coutUniteMarketing} €)`);
         setTxt('desc-prospection', `Carottage : ${CONFIG.coutCarottage} € | Ouverture fosse (décapage) : ${pctOuv}% de la valeur en or | Concessions ouvertes : ${nbOuvertes} / ${maxActives}${estVipCfg ? ` (👑 +${bonusVipConc} VIP)` : ''}`);
         setTxt('desc-taxe', `Redevance minière : ${Math.round(CONFIG.taxeMiniere * 100)}%`);
@@ -796,7 +796,7 @@ function afficherTutoriel() {
                     <button type="button" class="ui ${nbDailiesReady > 0 ? 'green' : 'teal'} button" onclick="toggleContratsQuotidiens()">
                         📋 Contrats du Jour (${nbDailiesDone}/3)${nbDailiesReady > 0 ? ` • 🎁 ${nbDailiesReady} prêt(s)` : ''} ${window._dailyMissionsOpen ? '▲' : '▼'}
                     </button>
-                    <a href="/regles.html" class="ui blue button">📖 Guide</a>
+                    <a href="/regles.html#guide" class="ui blue button">📘 Guide</a>
                     ${btnHtml}
                 </div>
             `;
@@ -811,7 +811,7 @@ function afficherTutoriel() {
                 <button type="button" class="ui ${nbDailiesReady > 0 ? 'green' : 'teal'} button" onclick="toggleContratsQuotidiens()">
                     📋 Contrats du Jour (${nbDailiesDone}/3)${nbDailiesReady > 0 ? ` • 🎁 ${nbDailiesReady} prêt(s)` : ''} ${window._dailyMissionsOpen ? '▲' : '▼'}
                 </button>
-                <a href="/regles.html" class="ui blue button">📖 Guide</a>
+                <a href="/regles.html#guide" class="ui blue button">📘 Guide</a>
             </div>
         `;
 
@@ -971,10 +971,28 @@ function dessinerCarte() {
         const maxM = (parseFloat(CONFIG.profondeurMaxForageMoyen) || 40) + palierProfCard;
         const badgeForeuse = prof <= maxP ? 'Foreuse Petit' : prof <= maxM ? 'Foreuse Moyen' : 'Foreuse Géant';
 
+        if (p.enLocationPdg) {
+            const royPctAff = Math.round((parseFloat(p.locationRoyaltyPct) || 0.15) * 100);
+            const estLouee = p.locationStatut === 'EN_COURS';
+            div.innerHTML = `
+                <div class="ui purple label">${estLouee ? '🤝 LOUÉE À PDG' : '📜 EN OFFRE BAIL'} • ${prof}m</div>
+                <h4 style="margin:4px 0; color:#c084fc;">${p.nom}</h4>
+                <div style="font-size:0.84em; color:#d6d3d1;">${estLouee ? `Locataire : <strong>${p.locationRenterName || 'PDG'}</strong>` : 'En attente d’un preneur'}</div>
+                <div style="font-size:0.84em; color:#fbbf24; margin-top:3px;">👑 Royalties : <strong>${royPctAff}% de l’or récolté</strong></div>
+                <div style="font-size:0.78em; color:#a8a29e; margin-top:5px;">🔒 Exploitation verrouillée (gérée via le panneau Baux PDG ci-dessous)</div>
+            `;
+            grid.appendChild(div);
+            return;
+        }
+
+        const badgeBailLocataire = p.isLeased
+            ? `<div style="background:rgba(168,85,247,0.18); border:1px solid #9333ea; border-radius:4px; padding:2px 6px; margin-bottom:4px; font-size:0.76em; color:#e9d5ff; font-weight:700;">🤝 BAIL ${p.ownerName} • Royalties ${Math.round((parseFloat(p.royaltyPct) || 0.15) * 100)}%</div>`
+            : '';
+
         if (p.estSondee) {
             const estOuverte = p.estOuverte !== undefined ? p.estOuverte : (i === 0 || i === etat.parcelleActive);
             const coursOr = parseFloat(market.coursOr) || parseFloat(CONFIG.coursOrInitial) || 60;
-            const tauxOuv = parseFloat(CONFIG.tauxOuvertureFossePct) || 0.30;
+            const tauxOuv = parseFloat(CONFIG.tauxOuvertureFossePct) || 0.12;
             const multCarte = parseFloat(etat.multNiveau) || 1;
             const coutOuv = Math.round((parseFloat(p.reserveReelle) || 0) * (parseFloat(p.pureteReelle) || 0) * coursOr * tauxOuv * multCarte);
 
@@ -982,6 +1000,7 @@ function dessinerCarte() {
                 const estRes = p.estimationReserve || Math.round(parseFloat(p.reserveReelle) || 0);
                 const delaiH = parseInt(CONFIG.delaiNouveauFilonHeures) || 24;
                 div.innerHTML = `
+                    ${badgeBailLocataire}
                     <div class="ui blue label">SONDÉ • ${prof}m</div>
                     <h4 style="margin:4px 0; color:#f5f5f4;">${p.nom}</h4>
                     <div style="font-size:0.86em; color:#d6d3d1;">📦 Est. : <strong>~${Number(estRes).toLocaleString()} t</strong> à traiter</div>
@@ -1192,7 +1211,12 @@ function dessinerCarte() {
                     ? `<button class="ui mini orange button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🚜 Décaper</button>`
                     : `<button class="ui mini yellow button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le chantier</button>`;
 
+                const alerteBailEpuise = (p.isLeased && p.reserveReelle <= 0 && !p.enCoursRehab)
+                    ? `<div style="color:#f87171; font-size:0.78em; font-weight:700; margin-top:4px;">⚠️ Bail épuisé : réhabilitation obligatoire sous 3j (sinon amende +30%, -25 pts notoriété & -15 pts Prestige) !</div>`
+                    : '';
+
                 div.innerHTML = `
+                    ${badgeBailLocataire}
                     ${badgeTop}
                     <h4 style="margin:4px 0; color:${p.id === etat.parcelleActive ? '#fbbf24' : '#f5f5f4'};">${p.nom}</h4>
                     ${infoTeneurHtml}
@@ -1201,6 +1225,7 @@ function dessinerCarte() {
                         ${blocPermisEauTuile}
                         ${blocEtat}
                     </div>
+                    ${alerteBailEpuise}
                     ${btnChantier}
                 `;
             }
@@ -1278,6 +1303,7 @@ function dessinerCarte() {
             let dureeH = Math.max(1, +(((prof / vitForage) * multVipForage * (hasGeo ? 0.7 : 1)) / diviseurFor).toFixed(1));
 
             div.innerHTML = `
+                ${badgeBailLocataire}
                 <div class="ui label">VIERGE • ${prof} m</div>
                 <h4 style="margin:4px 0; color:#a8a29e;">${p.nom}</h4>
                 <div style="font-size:0.82em; color:#fbbf24; margin-bottom:2px;">🛢️ Requis : ${badgeForeuse}${foreusesSurTuile > 0 ? ` (${foreusesSurTuile} affectée${foreusesSurTuile > 1 ? 's' : ''})` : ''}</div>
@@ -1295,6 +1321,10 @@ function dessinerCarte() {
         };
         grid.appendChild(div);
     });
+
+    if (typeof chargerPanneauBauxParcelles === 'function') {
+        chargerPanneauBauxParcelles();
+    }
 }
 
 function majSliderMarge() {
@@ -3006,6 +3036,190 @@ async function actionLotOrPdg(listingId, action, montantEnchere = null) {
         await chargerMarcheOrPdg();
         await chargerHistoriqueVentes('PDG', 1);
     }
+}
+
+function libelleStadeBail(l) {
+    if (!l.est_sondee) return '<span class="ui grey mini label">⚪ Vierge (forage requis)</span>';
+    if (!l.est_ouverte) return `<span class="ui blue mini label">🔍 Sondée (${l.purete_reelle} g/t • ~${Math.round(parseFloat(l.reserve_restante) || 0).toLocaleString()} t)</span>`;
+    if (!l.est_decapee && (parseFloat(l.steriles_restants) || 0) > 0) {
+        return `<span class="ui orange mini label">🚧 Ouverte — Décapage requis (${Math.round(parseFloat(l.steriles_restants) || 0)} t)</span>`;
+    }
+    return `<span class="ui green mini label">⛏️ Prête à extraire (${l.purete_reelle} g/t • ${Math.round(parseFloat(l.reserve_restante) || 0).toLocaleString()} t)</span>`;
+}
+
+async function chargerPanneauBauxParcelles() {
+    const grid = document.getElementById('mapGrid');
+    if (!grid || !grid.parentElement) return;
+
+    let panel = document.getElementById('parcel-leases-panel');
+    if (!panel) {
+        panel = document.createElement('div');
+        panel.id = 'parcel-leases-panel';
+        panel.className = 'ui segment mine-card';
+        panel.style.marginTop = '18px';
+        panel.style.borderLeft = '4px solid #a855f7';
+        grid.parentElement.appendChild(panel);
+    }
+
+    const res = await fetch('/api/game/parcel-leases');
+    if (!res.ok) return;
+    const data = await res.json();
+
+    const minRoyPct = Math.round((parseFloat(CONFIG.royaltyParcelleMinPct) || 0.05) * 100);
+    const maxRoyPct = Math.round((parseFloat(CONFIG.royaltyParcelleMaxPct) || 0.50) * 100);
+
+    const parcsLouables = (parcelles || []).filter((p, idx) =>
+        idx > 0 &&
+        idx !== parseInt(etat.parcelleActive, 10) &&
+        !p.isLeased &&
+        !p.enLocationPdg &&
+        !p.enCoursForage &&
+        !p.enCoursRehab &&
+        !p.enAttenteNouveauFilon &&
+        (parseFloat(p.reserveReelle) || 0) > 0
+    );
+
+    const optionsLouables = parcsLouables.map(p => {
+        const stadeTxt = !p.estSondee
+            ? '⚪ Vierge'
+            : !p.estOuverte
+            ? `🔍 Sondée (${p.pureteReelle} g/t)`
+            : (!p.estDecapee && (parseFloat(p.sterilesRestants) || 0) > 0)
+            ? '🚧 Décapage requis'
+            : `⛏️ Prête (${p.pureteReelle} g/t)`;
+        return `<option value="${p.id}">${p.nom} (${p.profondeurMetres || 20} m • ${stadeTxt})</option>`;
+    }).join('');
+
+    const rowsDispo = (data.disponibles || []).length === 0
+        ? '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucune concession proposée à la location par les autres PDG actuellement.</td></tr>'
+        : data.disponibles.map(l => {
+            const royPct = Math.round((parseFloat(l.royalty_pct) || 0.15) * 100);
+            return `
+                <tr>
+                    <td><strong>${l.owner_name}</strong></td>
+                    <td><strong>${l.parcelle_nom}</strong> (${l.profondeur_metres} m)</td>
+                    <td>${libelleStadeBail(l)}</td>
+                    <td>${l.est_sondee ? `<strong class="gold-text">${Math.round(parseFloat(l.reserve_restante) || 0).toLocaleString()} t</strong>` : '<span style="color:#a8a29e;">À sonder</span>'}</td>
+                    <td><span class="ui purple label">👑 ${royPct}% or récolté</span></td>
+                    <td><button class="ui mini green button" onclick="signerBailParcelle(${l.id})">🤝 Prendre en bail</button></td>
+                </tr>
+            `;
+        }).join('');
+
+    const rowsMesBaux = [
+        ...(data.mesOffres || []).map(l => {
+            const royPct = Math.round((parseFloat(l.royalty_pct) || 0.15) * 100);
+            const isEnCours = l.statut === 'EN_COURS';
+            return `
+                <tr>
+                    <td><span class="ui purple mini label">Propriétaire</span> <strong>${l.parcelle_nom}</strong> (${l.profondeur_metres} m)</td>
+                    <td>${libelleStadeBail(l)}</td>
+                    <td>${isEnCours ? `Locataire : <strong>${l.renter_name || 'PDG'}</strong>` : 'En attente de preneur'}</td>
+                    <td><strong class="gold-text">${royPct}%</strong> (${+(parseFloat(l.total_royalties_or) || 0).toFixed(1)} g reçus)</td>
+                    <td>${isEnCours ? '<span style="color:#34d399; font-size:0.85em;">Bail actif</span>' : `<button class="ui mini red button" onclick="annulerOuResilierBail(${l.id})">↩️ Retirer</button>`}</td>
+                </tr>
+            `;
+        }),
+        ...(data.mesBaux || []).map(l => {
+            const royPct = Math.round((parseFloat(l.royalty_pct) || 0.15) * 100);
+            return `
+                <tr>
+                    <td><span class="ui blue mini label">Locataire</span> <strong>${l.parcelle_nom}</strong> (${l.profondeur_metres} m)</td>
+                    <td>${libelleStadeBail(l)}</td>
+                    <td>Propriétaire : <strong>${l.owner_name}</strong></td>
+                    <td><strong style="color:#fbbf24;">${royPct}%</strong> (${+(parseFloat(l.total_royalties_or) || 0).toFixed(1)} g reversés)</td>
+                    <td><button class="ui mini orange button" onclick="annulerOuResilierBail(${l.id})">🔚 Résilier (si intacte)</button></td>
+                </tr>
+            `;
+        })
+    ].join('');
+
+    panel.innerHTML = `
+        <h3 class="ui dividing header mine-header">🤝 Location de Concessions entre PDG & Royalties sur la Récolte</h3>
+        <p style="color:#d6d3d1; font-size:0.9em; margin-bottom:12px;">
+            Louez vos parcelles (vierges, sondées ou prêtes à extraire) en échange d’un pourcentage d’or versé automatiquement dans votre coffre à chaque récolte.
+            <br><small style="color:#fbbf24;">⚖️ Obligation environnementale : le locataire doit réhabiliter la fosse dans les 3 jours suivant son épuisement, sous peine d’une amende de +30% sur le coût de réhabilitation, -25 pts de notoriété et -15 pts de Prestige.</small>
+        </p>
+
+        <div style="background:#1c1917; border:1px solid #44403c; border-radius:8px; padding:12px; margin-bottom:14px; display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+            <strong style="color:#c084fc;">📜 Proposer une de mes parcelles :</strong>
+            <select id="lease-parcelle-select" style="padding:6px 10px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:5px;">
+                ${optionsLouables || '<option value="">Aucune parcelle disponible (retirez d’abord vos engins)</option>'}
+            </select>
+            <label style="color:#d6d3d1; font-size:0.9em;">Royalties demandées (${minRoyPct}–${maxRoyPct}%) :</label>
+            <input type="number" id="lease-royalty-input" min="${minRoyPct}" max="${maxRoyPct}" value="15" style="width:72px; padding:6px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:5px; font-weight:700;">
+            <span style="color:#fbbf24; font-weight:700;">%</span>
+            <button type="button" class="ui purple button" ${!optionsLouables ? 'disabled' : ''} onclick="publierBailParcelle()">📤 Mettre en location</button>
+        </div>
+
+        <h4 style="color:#fbbf24; margin:8px 0;">🌍 Concessions Disponibles à la Location</h4>
+        <table class="ui table" style="margin-bottom:16px;">
+            <thead>
+                <tr>
+                    <th>Propriétaire</th>
+                    <th>Concession</th>
+                    <th>Stade actuel</th>
+                    <th>Réserve</th>
+                    <th>Royalties</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>${rowsDispo}</tbody>
+        </table>
+
+        ${rowsMesBaux ? `
+            <h4 style="color:#38bdf8; margin:8px 0;">📋 Mes Baux en Cours & Annonces</h4>
+            <table class="ui table">
+                <thead>
+                    <tr>
+                        <th>Rôle & Concession</th>
+                        <th>Stade</th>
+                        <th>Partenaire</th>
+                        <th>Royalties</th>
+                        <th>Gestion</th>
+                    </tr>
+                </thead>
+                <tbody>${rowsMesBaux}</tbody>
+            </table>
+        ` : ''}
+    `;
+}
+
+async function publierBailParcelle() {
+    const parcelleIndex = parseInt(document.getElementById('lease-parcelle-select')?.value, 10);
+    const royaltyPct = parseFloat(document.getElementById('lease-royalty-input')?.value);
+    if (isNaN(parcelleIndex)) return afficherToast('Sélectionnez une parcelle valide.', true);
+
+    const res = await fetch('/api/game/parcel-leases/list', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parcelleIndex, royaltyPct })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerEtatJeu();
+}
+
+async function signerBailParcelle(leaseId) {
+    const res = await fetch('/api/game/parcel-leases/rent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leaseId })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerEtatJeu();
+}
+
+async function annulerOuResilierBail(leaseId) {
+    const res = await fetch('/api/game/parcel-leases/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leaseId })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) await chargerEtatJeu();
 }
 
 chargerEtatJeu();

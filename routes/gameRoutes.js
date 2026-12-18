@@ -577,7 +577,7 @@ router.post('/action', requireAuth, async (req, res) => {
 
                 const mktRes = await client.query('SELECT cours_or FROM market_state WHERE id = 1');
                 const coursOr = mktRes.rows.length > 0 ? parseFloat(mktRes.rows.at(0).cours_or) : parseFloat(cfg.coursOrInitial);
-                const tauxOuverture = parseFloat(cfg.tauxOuvertureFossePct) || 0.30;
+                const tauxOuverture = parseFloat(cfg.tauxOuvertureFossePct) || 0.12;
                 const valeurOrEstimee = (parseFloat(p.reserveReelle) || 0) * (parseFloat(p.pureteReelle) || 0) * coursOr;
                 const coutOuverture = Math.round(valeurOrEstimee * tauxOuverture);
 
@@ -1662,5 +1662,371 @@ router.post('/request-water-permit', requireAuth, async (req, res) => {
     }
 });
 
-module.exports = router;
+// 11. LOCATION DE PARCELLES / CONCESSIONS ENTRE PDG AVEC ROYALTIES SUR LA RÉCOLTE
+function determinerStadeParcelle(p, idx = 0, parcelleActive = 0) {
+    if (!p || !p.estSondee) {
+        return { code: 'VIERGE', label: '⚪ Vierge (non sondée — forage requis)' };
+    }
+    const estOuv = p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || idx === parcelleActive);
+    if (!estOuv) {
+        return { code: 'SONDEE', label: '🔍 Sondée (teneur & réserve connues — à ouvrir)' };
+    }
+    if (p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0) {
+        return { code: 'OUVERTE_DECAPAGE', label: `🚧 Ouverte — Décapage requis (${Math.round(parseFloat(p.sterilesRestants) || 0)} t stériles)` };
+    }
+    return { code: 'PRETE', label: '⛏️ Ouverte & Décapée — Prête à extraire' };
+}
 
+router.get('/parcel-leases', requireAuth, async (req, res) => {
+    try {
+        const userId = req.session.userId;
+        const [dispoRes, mesOffresRes, mesBauxRes] = await Promise.all([
+            pool.query(`
+                SELECT l.*, u.username AS owner_name
+                FROM parcel_leases l
+                JOIN users u ON u.id = l.owner_id
+                WHERE l.statut = 'DISPONIBLE' AND u.is_banned = FALSE
+                ORDER BY l.created_at DESC
+            `),
+            pool.query(`
+                SELECT l.*, ur.username AS renter_name
+                FROM parcel_leases l
+                LEFT JOIN users ur ON ur.id = l.renter_id
+                WHERE l.owner_id = $1 AND l.statut IN ('DISPONIBLE', 'EN_COURS')
+                ORDER BY l.created_at DESC
+            `, [userId]),
+            pool.query(`
+                SELECT l.*, uo.username AS owner_name
+                FROM parcel_leases l
+                JOIN users uo ON uo.id = l.owner_id
+                WHERE l.renter_id = $1 AND l.statut = 'EN_COURS'
+                ORDER BY l.rented_at DESC
+            `, [userId])
+        ]);
+
+        res.json({
+            disponibles: dispoRes.rows,
+            mesOffres: mesOffresRes.rows,
+            mesBaux: mesBauxRes.rows
+        });
+    } catch (err) {
+        console.error('Erreur GET /parcel-leases :', err);
+        res.status(500).json({ error: 'Erreur chargement des locations de parcelles' });
+    }
+});
+
+router.post('/parcel-leases/list', requireAuth, async (req, res) => {
+    const parcelleIndex = parseInt(req.body.parcelleIndex, 10);
+    const royaltyRaw = parseFloat(req.body.royaltyPct);
+    const cfg = getGameConfig();
+    const userId = req.session.userId;
+
+    const minRoy = parseFloat(cfg.royaltyParcelleMinPct) || 0.05;
+    const maxRoy = parseFloat(cfg.royaltyParcelleMaxPct) || 0.50;
+    const royaltyPct = +(royaltyRaw / 100).toFixed(3);
+
+    if (isNaN(royaltyPct) || royaltyPct < minRoy || royaltyPct > maxRoy) {
+        return res.status(400).json({
+            error: `Taux de royalties invalide (doit être compris entre ${Math.round(minRoy * 100)}% et ${Math.round(maxRoy * 100)}%).`
+        });
+    }
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const mineRes = await client.query('SELECT * FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const mine = mineRes.rows.at(0);
+        const username = userRes.rows.at(0).username;
+        const parcelles = Array.isArray(mine.parcelles) ? [...mine.parcelles] : [];
+        const p = parcelles.at(parcelleIndex);
+
+        if (!p || p.isLeased) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Parcelle invalide ou non propriétaire.' });
+        }
+        if (parcelleIndex === 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Le Secteur A (concession de départ) ne peut pas être mis en location.' });
+        }
+        if (parcelleIndex === parseInt(mine.parcelle_active, 10)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Déplacez d’abord vos orpailleurs manuels vers un autre secteur avant de louer celui-ci.' });
+        }
+        if (p.enLocationPdg) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Cette concession est déjà en location ou proposée sur le marché.' });
+        }
+        if (p.enCoursForage || p.enCoursRehab || p.enAttenteNouveauFilon) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Impossible de louer une parcelle en cours de forage, réhabilitation ou régénération.' });
+        }
+        if ((parseFloat(p.reserveReelle) || 0) <= 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Cette fosse est épuisée (0 t) : réhabilitez-la avant de la mettre en location.' });
+        }
+
+        const enginsRes = await client.query(
+            `SELECT COUNT(*) AS cnt FROM (
+                SELECT id FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2
+                UNION ALL
+                SELECT id FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND parcelle_index = $2
+            ) t`,
+            [userId, parcelleIndex]
+        );
+        if ((parseInt(enginsRes.rows.at(0)?.cnt, 10) || 0) > 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Rapatriez d’abord tous vos engins affectés sur cette parcelle avant de la proposer en location.' });
+        }
+
+        const stade = determinerStadeParcelle(p, parcelleIndex, mine.parcelle_active);
+        const prof = parseInt(p.profondeurMetres, 10) || calculerProfondeurSecteur(parcelleIndex);
+        const estOuv = p.estSondee && (p.estOuverte !== undefined ? p.estOuverte : false);
+        const estDec = Boolean(p.estDecapee);
+
+        await client.query(
+            `INSERT INTO parcel_leases (owner_id, owner_parcelle_index, parcelle_nom, profondeur_metres, stade_initial, est_sondee, est_ouverte, est_decapee, steriles_total, steriles_restants, permis_eau_statut, permis_eau_expire_at, reserve_initiale, reserve_restante, purete_reelle, royalty_pct, statut)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14, $15, 'DISPONIBLE')`,
+            [
+                userId,
+                parcelleIndex,
+                p.nom || `Secteur ${String.fromCharCode(65 + parcelleIndex)}`,
+                prof,
+                stade.code,
+                Boolean(p.estSondee),
+                estOuv,
+                estDec,
+                parseFloat(p.sterilesTotal) || 0,
+                parseFloat(p.sterilesRestants) || 0,
+                p.permisEauStatut || null,
+                p.permisEauExpireAt || null,
+                parseFloat(p.reserveReelle) || 1000,
+                parseFloat(p.pureteReelle) || 3.0,
+                royaltyPct
+            ]
+        );
+
+        parcelles[parcelleIndex] = { ...p, enLocationPdg: true, locationStatut: 'DISPONIBLE', locationRoyaltyPct: royaltyPct };
+        await client.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(parcelles), userId]);
+
+        const msg = `📜 Concession ${p.nom} (${stade.label}) mise en location contre ${Math.round(royaltyPct * 100)}% de royalties sur l’or récolté.`;
+        await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`, [userId, username, msg]);
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: msg });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /parcel-leases/list :', err);
+        res.status(500).json({ error: 'Erreur lors de la mise en location de la parcelle' });
+    } finally {
+        client.release();
+    }
+});
+
+router.post('/parcel-leases/rent', requireAuth, async (req, res) => {
+    const leaseId = parseInt(req.body.leaseId, 10);
+    const cfg = getGameConfig();
+    const userId = req.session.userId;
+    const maxBaux = parseInt(cfg.maxBauxParcellesLocataire, 10) || 3;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const leaseRes = await client.query(`
+            SELECT l.*, uo.username AS owner_name
+            FROM parcel_leases l
+            JOIN users uo ON uo.id = l.owner_id
+            WHERE l.id = $1 FOR UPDATE OF l
+        `, [leaseId]);
+
+        if (leaseRes.rows.length === 0 || leaseRes.rows.at(0).statut !== 'DISPONIBLE') {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Cette offre de bail n’est plus disponible.' });
+        }
+        const lease = leaseRes.rows.at(0);
+        if (Number(lease.owner_id) === Number(userId)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Vous ne pouvez pas louer votre propre concession.' });
+        }
+
+        const countBauxRes = await client.query(
+            `SELECT COUNT(*) AS cnt FROM parcel_leases WHERE renter_id = $1 AND statut = 'EN_COURS'`,
+            [userId]
+        );
+        if ((parseInt(countBauxRes.rows.at(0)?.cnt, 10) || 0) >= maxBaux) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Plafond atteint : maximum ${maxBaux} concessions louées simultanément.` });
+        }
+
+        const renterMineRes = await client.query('SELECT parcelles FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const ownerMineRes = await client.query('SELECT parcelles FROM mines WHERE user_id = $1 FOR UPDATE', [lease.owner_id]);
+        const renterUserRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const renterName = renterUserRes.rows.at(0).username;
+
+        const renterParcs = Array.isArray(renterMineRes.rows.at(0).parcelles) ? [...renterMineRes.rows.at(0).parcelles] : [];
+        const newIdx = renterParcs.length;
+
+        const estSondee = Boolean(lease.est_sondee);
+        const estOuverte = Boolean(lease.est_ouverte);
+        const estDecapee = Boolean(lease.est_decapee);
+
+        renterParcs.push({
+            id: newIdx,
+            nom: `${lease.parcelle_nom} [Bail ${lease.owner_name}]`,
+            profondeurMetres: parseInt(lease.profondeur_metres, 10) || 20,
+            reserveReelle: parseFloat(lease.reserve_restante) || 1000,
+            pureteReelle: parseFloat(lease.purete_reelle) || 3.0,
+            estSondee,
+            enCoursForage: false,
+            forageFinAt: null,
+            forageTotalMs: null,
+            enCoursRehab: false,
+            estOuverte,
+            estDecapee,
+            sterilesTotal: parseFloat(lease.steriles_total) || 0,
+            sterilesRestants: parseFloat(lease.steriles_restants) || 0,
+            permisEauStatut: lease.permis_eau_statut || null,
+            permisEauExpireAt: lease.permis_eau_expire_at || null,
+            estimationPurete: estSondee ? parseFloat(lease.purete_reelle) : null,
+            estimationReserve: estSondee ? Math.round(parseFloat(lease.reserve_restante)) : null,
+            isLeased: true,
+            leaseId: lease.id,
+            ownerId: lease.owner_id,
+            ownerName: lease.owner_name,
+            royaltyPct: parseFloat(lease.royalty_pct) || 0.15,
+            stadeInitial: lease.stade_initial || 'VIERGE'
+        });
+
+        await client.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(renterParcs), userId]);
+        await client.query(
+            `UPDATE parcel_leases SET renter_id = $1, statut = 'EN_COURS', rented_at = NOW() WHERE id = $2`,
+            [userId, lease.id]
+        );
+
+        const ownerParcs = Array.isArray(ownerMineRes.rows.at(0)?.parcelles) ? [...ownerMineRes.rows.at(0).parcelles] : [];
+        const oIdx = parseInt(lease.owner_parcelle_index, 10);
+        if (ownerParcs.at(oIdx)) {
+            ownerParcs[oIdx] = { ...ownerParcs.at(oIdx), enLocationPdg: true, locationStatut: 'EN_COURS', locationRenterName: renterName };
+            await client.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(ownerParcs), lease.owner_id]);
+        }
+
+        const royPct = Math.round((parseFloat(lease.royalty_pct) || 0) * 100);
+        const msgRenter = `🤝 Bail signé pour ${lease.parcelle_nom} (${lease.owner_name}) — Royalties : ${royPct}% de l’or récolté reversé au propriétaire.`;
+        const msgOwner = `🤝 Votre concession ${lease.parcelle_nom} a été louée par ${renterName} (${royPct}% de royalties sur sa récolte) !`;
+        await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`, [userId, renterName, msgRenter]);
+        await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`, [lease.owner_id, lease.owner_name, msgOwner]);
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: msgRenter });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /parcel-leases/rent :', err);
+        res.status(500).json({ error: 'Erreur lors de la signature du bail' });
+    } finally {
+        client.release();
+    }
+});
+
+router.post('/parcel-leases/cancel', requireAuth, async (req, res) => {
+    const leaseId = parseInt(req.body.leaseId, 10);
+    const userId = req.session.userId;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const leaseRes = await client.query('SELECT * FROM parcel_leases WHERE id = $1 FOR UPDATE', [leaseId]);
+        if (leaseRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Bail introuvable.' });
+        }
+        const lease = leaseRes.rows.at(0);
+
+        if (lease.statut === 'DISPONIBLE' && Number(lease.owner_id) === Number(userId)) {
+            const ownerMineRes = await client.query('SELECT parcelles FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+            const ownerParcs = Array.isArray(ownerMineRes.rows.at(0)?.parcelles) ? [...ownerMineRes.rows.at(0).parcelles] : [];
+            const oIdx = parseInt(lease.owner_parcelle_index, 10);
+            if (ownerParcs.at(oIdx)) {
+                const copy = { ...ownerParcs.at(oIdx) };
+                delete copy.enLocationPdg;
+                delete copy.locationStatut;
+                delete copy.locationRoyaltyPct;
+                ownerParcs[oIdx] = copy;
+                await client.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(ownerParcs), userId]);
+            }
+            await client.query(`UPDATE parcel_leases SET statut = 'ANNULE' WHERE id = $1`, [leaseId]);
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `↩️ Offre de location retirée pour ${lease.parcelle_nom}.` });
+        }
+
+        if (lease.statut === 'EN_COURS' && Number(lease.renter_id) === Number(userId)) {
+            const renterMineRes = await client.query('SELECT parcelles, parcelle_active FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+            const rMine = renterMineRes.rows.at(0);
+            const rParcs = Array.isArray(rMine?.parcelles) ? [...rMine.parcelles] : [];
+            const slotIdx = rParcs.findIndex(p => p && Number(p.leaseId) === leaseId);
+
+            if (slotIdx >= 0) {
+                const enginsRes = await client.query(
+                    `SELECT COUNT(*) AS cnt FROM (
+                        SELECT id FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2
+                        UNION ALL
+                        SELECT id FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND parcelle_index = $2
+                    ) t`,
+                    [userId, slotIdx]
+                );
+                if ((parseInt(enginsRes.rows.at(0)?.cnt, 10) || 0) > 0) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: 'Rapatriez d’abord tous vos engins affectés sur cette parcelle louée avant de résilier le bail.' });
+                }
+                const pBail = rParcs.at(slotIdx);
+                const aEteEntamee = (parseFloat(pBail.reserveReelle) || 0) < (parseFloat(lease.reserve_initiale) || 0)
+                    || (!lease.est_sondee && pBail.estSondee)
+                    || (!lease.est_ouverte && pBail.estOuverte)
+                    || Boolean(pBail.enCoursRehab);
+                if (aEteEntamee) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: 'Obligation environnementale : vous devez épuiser et terminer la réhabilitation écologique de cette parcelle avant qu’elle ne soit restituée au propriétaire.' });
+                }
+                rParcs.splice(slotIdx, 1);
+                rParcs.forEach((sec, k) => { sec.id = k; });
+                const newActive = Number(rMine.parcelle_active) === slotIdx ? 0 : (Number(rMine.parcelle_active) > slotIdx ? Number(rMine.parcelle_active) - 1 : Number(rMine.parcelle_active));
+                await client.query('UPDATE mines SET parcelles = $1, parcelle_active = $2 WHERE user_id = $3', [JSON.stringify(rParcs), newActive, userId]);
+
+                const ownerMineRes = await client.query('SELECT parcelles FROM mines WHERE user_id = $1 FOR UPDATE', [lease.owner_id]);
+                const ownerParcs = Array.isArray(ownerMineRes.rows.at(0)?.parcelles) ? [...ownerMineRes.rows.at(0).parcelles] : [];
+                const oIdx = parseInt(lease.owner_parcelle_index, 10);
+                if (ownerParcs.at(oIdx)) {
+                    const copy = {
+                        ...ownerParcs.at(oIdx),
+                        reserveReelle: parseFloat(pBail.reserveReelle) || 0,
+                        estSondee: Boolean(pBail.estSondee),
+                        estOuverte: Boolean(pBail.estOuverte),
+                        estDecapee: Boolean(pBail.estDecapee),
+                        sterilesTotal: parseFloat(pBail.sterilesTotal) || 0,
+                        sterilesRestants: parseFloat(pBail.sterilesRestants) || 0
+                    };
+                    delete copy.enLocationPdg;
+                    delete copy.locationStatut;
+                    delete copy.locationRoyaltyPct;
+                    delete copy.locationRenterName;
+                    ownerParcs[oIdx] = copy;
+                    await client.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(ownerParcs), lease.owner_id]);
+                }
+            }
+
+            await client.query(`UPDATE parcel_leases SET statut = 'TERMINE' WHERE id = $1`, [leaseId]);
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `🔚 Bail résilié : ${lease.parcelle_nom} a été restituée à son propriétaire.` });
+        }
+
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'Action non autorisée sur ce bail.' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /parcel-leases/cancel :', err);
+        res.status(500).json({ error: 'Erreur lors de la résiliation du bail' });
+    } finally {
+        client.release();
+    }
+});
+
+module.exports = router;

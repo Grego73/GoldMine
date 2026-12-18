@@ -518,7 +518,7 @@ async function executerSynchronisationHorloge() {
                         secteursTermines.push(p.nom || `Secteur ${i + 1}`);
                         modifie = true;
 
-                        parcs[i] = {
+                        const nouvelleParcelleVierge = {
                             id: i,
                             nom: p.nom,
                             profondeurMetres: prof,
@@ -540,6 +540,26 @@ async function executerSynchronisationHorloge() {
                             estimationPurete: null,
                             estimationReserve: null
                         };
+                        parcs[i] = nouvelleParcelleVierge;
+
+                        if (p.isLeased && p.leaseId && p.ownerId) {
+                            const leaseRes = await client.query('SELECT owner_parcelle_index, parcelle_nom FROM parcel_leases WHERE id = $1 FOR UPDATE', [p.leaseId]);
+                            if (leaseRes.rows.length > 0) {
+                                const oIdx = parseInt(leaseRes.rows.at(0).owner_parcelle_index, 10);
+                                const oMineRes = await client.query('SELECT parcelles FROM mines WHERE user_id = $1 FOR UPDATE', [p.ownerId]);
+                                const oParcs = Array.isArray(oMineRes.rows.at(0)?.parcelles) ? [...oMineRes.rows.at(0).parcelles] : [];
+                                if (oParcs.at(oIdx)) {
+                                    oParcs[oIdx] = { ...nouvelleParcelleVierge, id: oIdx, nom: oParcs.at(oIdx).nom || leaseRes.rows.at(0).parcelle_nom };
+                                    await client.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(oParcs), p.ownerId]);
+                                }
+                                await client.query(`UPDATE parcel_leases SET statut = 'TERMINE', reserve_restante = 0 WHERE id = $1`, [p.leaseId]);
+                                await client.query(
+                                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`,
+                                    [p.ownerId, p.ownerName || 'Propriétaire', `🌱 Bail terminé : ${leaseRes.rows.at(0).parcelle_nom} a été intégralement réhabilitée par ${mr.username} et vous est restituée vierge !`]
+                                );
+                            }
+                            parcs[i]._retirerBailTermine = true;
+                        }
                     }
                 } else if (p.estSondee && p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0) {
                     const sterilesRest = parseFloat(p.sterilesRestants) || 0;
@@ -994,7 +1014,34 @@ async function executerSynchronisationHorloge() {
                         rocheLaveeIndustrielle += roche * partIndustrielle;
                         p.reserveReelle = Math.max(0, +(p.reserveReelle - roche).toFixed(1));
                         rocheExtraiteTotale += roche;
-                        orProduitTotal += roche * p.pureteReelle * multOr;
+                        const orSecteur = roche * p.pureteReelle * multOr;
+
+                        if (p.isLeased && p.leaseId && p.ownerId) {
+                            const royPct = Math.max(0, Math.min(0.9, parseFloat(p.royaltyPct) || 0.15));
+                            const orProprio = +(orSecteur * royPct).toFixed(2);
+                            const orLocataire = +(orSecteur - orProprio).toFixed(2);
+                            orProduitTotal += orLocataire;
+
+                            if (orProprio > 0) {
+                                await client.query('UPDATE mines SET stock_or = stock_or + $1 WHERE user_id = $2', [orProprio, p.ownerId]);
+                            }
+                            if (p.reserveReelle <= 0 && !p.epuiseeDepuisAt) {
+                                p.epuiseeDepuisAt = new Date().toISOString();
+                            }
+                            await client.query(
+                                `UPDATE parcel_leases
+                                 SET reserve_restante = $1,
+                                     est_sondee = $2,
+                                     est_ouverte = $3,
+                                     est_decapee = $4,
+                                     steriles_restants = $5,
+                                     total_royalties_or = COALESCE(total_royalties_or, 0) + $6
+                                 WHERE id = $7`,
+                                [p.reserveReelle, Boolean(p.estSondee), Boolean(p.estOuverte), Boolean(p.estDecapee), parseFloat(p.sterilesRestants) || 0, orProprio, p.leaseId]
+                            );
+                        } else {
+                            orProduitTotal += orSecteur;
+                        }
                     }
                 }
 
@@ -1042,6 +1089,96 @@ async function executerSynchronisationHorloge() {
 
             const nouveauTickHeure = new Date(ancreMinuteActuelleMs);
             await client.query(`UPDATE market_state SET last_hourly_tick = $1 WHERE id = 1`, [nouveauTickHeure]);
+        }
+
+        // B2. CONTRÔLE DÉLAI DE RÉHABILITATION DES PARCELLES LOUÉES (3 JOURS -> RETOUR PROPRIO + AMENDE +30% + MALUS POINTS)
+        const delaiRehabBailMs = (Math.max(1, parseInt(cfg.delaiRehabBailJours, 10) || 3)) * 24 * 3600 * 1000;
+        const bauxActifsRes = await client.query(`
+            SELECT l.*, ur.username AS renter_name, uo.username AS owner_name
+            FROM parcel_leases l
+            JOIN users ur ON ur.id = l.renter_id
+            JOIN users uo ON uo.id = l.owner_id
+            WHERE l.statut = 'EN_COURS' AND l.reserve_restante <= 0
+            FOR UPDATE OF l
+        `);
+        for (const bl of bauxActifsRes.rows) {
+            const rMineRes = await client.query('SELECT parcelles, parcelle_active, marketing_points, moral FROM mines WHERE user_id = $1 FOR UPDATE', [bl.renter_id]);
+            if (rMineRes.rows.length === 0) continue;
+            const rMine = rMineRes.rows.at(0);
+            const rParcs = Array.isArray(rMine.parcelles) ? [...rMine.parcelles] : [];
+            const slotIdx = rParcs.findIndex(sec => sec && Number(sec.leaseId) === Number(bl.id));
+            if (slotIdx < 0) continue;
+
+            const pBail = rParcs.at(slotIdx);
+            if (pBail.enCoursRehab) continue;
+
+            const epuiseMs = pBail.epuiseeDepuisAt ? new Date(pBail.epuiseeDepuisAt).getTime() : 0;
+            if (!epuiseMs) {
+                rParcs[slotIdx] = { ...pBail, epuiseeDepuisAt: new Date().toISOString() };
+                await client.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(rParcs), bl.renter_id]);
+                continue;
+            }
+
+            if (Date.now() - epuiseMs >= delaiRehabBailMs) {
+                const prof = parseInt(bl.profondeur_metres, 10) || 20;
+                const coutRehabNormal = Math.round((parseFloat(cfg.coutRehabilitationBase) || 3500) + prof * (parseFloat(cfg.coutRehabilitationParMetre) || 150));
+                const amendeTotale = Math.round(coutRehabNormal * 1.30);
+                const malusMkt = parseFloat(cfg.malusNotorieteAbandonBail) || 25;
+                const malusPrestige = parseInt(cfg.malusPrestigeAbandonBail, 10) || 15;
+                const malusMoral = 10;
+
+                // Rapatrier les engins du locataire restés sur cette parcelle
+                await client.query(`UPDATE player_fleet SET parcelle_index = -1 WHERE owner_id = $1 AND parcelle_index = $2`, [bl.renter_id, slotIdx]);
+                await client.query(`UPDATE active_rentals SET parcelle_index = -1 WHERE renter_id = $1 AND parcelle_index = $2`, [bl.renter_id, slotIdx]);
+
+                rParcs.splice(slotIdx, 1);
+                rParcs.forEach((sec, k) => { if (sec) sec.id = k; });
+                const newAct = Number(rMine.parcelle_active) === slotIdx ? 0 : (Number(rMine.parcelle_active) > slotIdx ? Number(rMine.parcelle_active) - 1 : Number(rMine.parcelle_active));
+                const newMkt = Math.max(1, +((parseFloat(rMine.marketing_points) || 10) - malusMkt).toFixed(1));
+                const newMoral = Math.max(0, (parseFloat(rMine.moral) || 80) - malusMoral);
+
+                await client.query(
+                    `UPDATE mines
+                     SET argent = argent - $1,
+                         parcelles = $2,
+                         parcelle_active = $3,
+                         marketing_points = $4,
+                         moral = $5,
+                         prestige_points = GREATEST(0, COALESCE(prestige_points, 0) - $6)
+                     WHERE user_id = $7`,
+                    [amendeTotale, JSON.stringify(rParcs), newAct, newMkt, newMoral, malusPrestige, bl.renter_id]
+                );
+
+                // Restituer la parcelle épuisée au propriétaire avec indemnisation de réhabilitation
+                const oMineRes = await client.query('SELECT parcelles FROM mines WHERE user_id = $1 FOR UPDATE', [bl.owner_id]);
+                const oParcs = Array.isArray(oMineRes.rows.at(0)?.parcelles) ? [...oMineRes.rows.at(0).parcelles] : [];
+                const oIdx = parseInt(bl.owner_parcelle_index, 10);
+                if (oParcs.at(oIdx)) {
+                    const copy = {
+                        ...oParcs.at(oIdx),
+                        reserveReelle: 0,
+                        estSondee: true,
+                        estOuverte: true,
+                        estDecapee: true
+                    };
+                    delete copy.enLocationPdg;
+                    delete copy.locationStatut;
+                    delete copy.locationRoyaltyPct;
+                    delete copy.locationRenterName;
+                    oParcs[oIdx] = copy;
+                    await client.query('UPDATE mines SET argent = argent + $1, parcelles = $2 WHERE user_id = $3', [coutRehabNormal, JSON.stringify(oParcs), bl.owner_id]);
+                }
+
+                await client.query(`UPDATE parcel_leases SET statut = 'PENALISE' WHERE id = $1`, [bl.id]);
+                await client.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                    [bl.renter_id, bl.renter_name, `🚨 AMENDE ÉCOLOGIQUE BAIL (${bl.parcelle_nom}) : réhabilitation non lancée sous 3 jours — parcelle restituée au propriétaire, amende de ${amendeTotale.toLocaleString()} € (+30% coût réhab.), -${malusMkt} pts notoriété, -${malusPrestige} pts Prestige & -${malusMoral}% moral !`]
+                );
+                await client.query(
+                    `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`,
+                    [bl.owner_id, bl.owner_name, `⚖️ Bail expiré sans réhabilitation (${bl.parcelle_nom}) : parcelle restituée + indemnité de réhabilitation de ${coutRehabNormal.toLocaleString()} € versée par ${bl.renter_name}.`]
+                );
+            }
         }
 
         // C0. SAISIE FISCALE AUTOMATIQUE SI DÉLAI DE PAIEMENT DE 3 JOURS DÉPASSÉ (+20 % MAJORATION)
