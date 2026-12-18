@@ -1424,22 +1424,54 @@ function dessinerOffresEnAttente() {
     if (!tbody) return;
     const orders = Array.isArray(etat.pendingOrders) ? etat.pendingOrders : [];
     if (orders.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#a8a29e;">Aucune offre de vente en attente pour le prochain cycle de 4h.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucune offre de vente en attente pour le prochain cycle de 4h.</td></tr>';
         return;
     }
-    tbody.innerHTML = orders.map(o => {
-        const mPct = Math.round((parseFloat(o.marge_demandee) || 0) * 100);
+
+    let totalQte = 0;
+    let totalMontant = 0;
+    let sommeMargePonderee = 0;
+
+    const rowsHtml = orders.map(o => {
+        const qte = parseFloat(o.quantite_grammes) || 0;
+        const prixU = parseFloat(o.prix_unitaire) || 0;
+        const marge = parseFloat(o.marge_demandee) || 0;
+        const mPct = Math.round(marge * 100);
+        const totalLigne = qte * prixU;
+
+        totalQte += qte;
+        totalMontant += totalLigne;
+        sommeMargePonderee += qte * marge;
+
         return `
             <tr>
                 <td><strong>${o.client_nom}</strong></td>
-                <td class="gold-text"><strong>${parseFloat(o.quantite_grammes).toLocaleString()} g</strong></td>
-                <td>${parseFloat(o.prix_unitaire).toFixed(2)} €/g</td>
+                <td class="gold-text"><strong>${qte.toLocaleString()} g</strong></td>
+                <td>${prixU.toFixed(2)} €/g</td>
                 <td>${mPct >= 0 ? '+' : ''}${mPct}%</td>
+                <td class="money-text"><strong>${Math.round(totalLigne).toLocaleString()} €</strong></td>
                 <td><button class="ui mini red button" onclick="annulerOffreVente(${o.id})">↩️ Annuler</button></td>
             </tr>
         `;
     }).join('');
+
+    const prixMoyen = totalQte > 0 ? (totalMontant / totalQte) : 0;
+    const margeMoyPct = totalQte > 0 ? Math.round((sommeMargePonderee / totalQte) * 100) : 0;
+
+    const totalRowHtml = `
+        <tr style="background:rgba(251, 191, 36, 0.14); border-top:2px solid #d97706;">
+            <td><strong style="color:#fbbf24;">📊 TOTAL (${orders.length} offre${orders.length > 1 ? 's' : ''})</strong></td>
+            <td class="gold-text"><strong>${Math.round(totalQte).toLocaleString()} g</strong></td>
+            <td><strong style="color:#38bdf8;">${prixMoyen.toFixed(2)} €/g</strong> <small style="color:#a8a29e;">(moy.)</small></td>
+            <td><strong>${margeMoyPct >= 0 ? '+' : ''}${margeMoyPct}%</strong></td>
+            <td class="money-text"><strong style="font-size:1.05em;">${Math.round(totalMontant).toLocaleString()} €</strong></td>
+            <td></td>
+        </tr>
+    `;
+
+    tbody.innerHTML = rowsHtml + totalRowHtml;
 }
+
 
 async function annulerOffreVente(orderId) {
     const res = await fetch('/api/game/cancel-order', {
