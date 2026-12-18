@@ -1206,7 +1206,7 @@ function dessinerCarte() {
                 <div style="background:#292524; height:6px; border-radius:3px; margin:5px 0; overflow:hidden;">
                     <div class="forage-live-bar" style="background:#38bdf8; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                 </div>
-                <div id="forage-timer-${i}" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#38bdf8; font-weight:700;">⏳ Dispo dans ${hR}h ${mR}m ${sR}s</div>
+                <div id="forage-timer-${i}" data-prefix="Dispo dans" data-fin="${finMs}" data-tot="${totMs}" style="font-size:0.82em; color:#38bdf8; font-weight:700;">⏳ Dispo dans ${hR}h ${mR}m ${sR}s</div>
                 <div style="font-size:0.78em; color:#a8a29e; margin-top:2px;">${formaterDateFinPrecise(finMs)}</div>
                 <div style="font-size:0.76em; color:#78716c; margin-top:6px;">🔒 Secteur gelé jusqu'à apparition du nouveau filon</div>
             `;
@@ -2049,7 +2049,8 @@ setInterval(() => {
         const hR = String(Math.floor(secRest / 3600)).padStart(2, '0');
         const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
         const sR = String(secRest % 60).padStart(2, '0');
-        el.innerText = `⏳ Fin dans ${hR}h ${mR}m ${sR}s`;
+        const prefixeTimer = el.dataset.prefix || 'Fin dans';
+        el.innerText = `⏳ ${prefixeTimer} ${hR}h ${mR}m ${sR}s`;
 
         const bar = el.parentElement ? el.parentElement.querySelector('.forage-live-bar') : null;
         if (bar) {
