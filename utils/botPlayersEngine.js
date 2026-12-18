@@ -439,10 +439,12 @@ async function executerSuperRobotOmnipotent(clientDb, userId, username, cfg, opt
         actions.push(`+${ajout} chef(s)`);
     }
 
-    // 7. Flotte industrielle 7/7 + montée en gamme (Petit -> Moyen -> Géant) + Auto-Synchro VIP des débits t/h
+    // 7. Parcours réaliste joueur : (1) Acheter la chaîne 7/7 complète sur le secteur actif, (2) Louer une carotteuse/foreuse, (3) Acheter un Bulldozer pour décaper la 2e concession
     const MAILLONS_CHAINE = ['Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
     const normCat = (cat) => {
         const c = (cat || '').toLowerCase();
+        if (c.includes('forag')) return 'Forage';
+        if (c.includes('décap') || c.includes('decap')) return 'Décapage';
         if (c.includes('transport')) return 'Transport';
         if (c.includes('charg')) return 'Chargement';
         if (c.includes('trém') || c.includes('trem')) return 'Trémie';
@@ -455,20 +457,77 @@ async function executerSuperRobotOmnipotent(clientDb, userId, username, cfg, opt
 
     const maillonsPresents = new Set(flotte.map(e => normCat(e.categorie)));
     const maillonsManquants = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
-    if (catalogue.length > 0 && flotte.length < 21) {
-        let candidat = null;
+
+    // Étape 7A : Acheter en priorité tous les maillons manquants de la chaîne 7/7 (du moins cher au plus gros selon budget)
+    if (catalogue.length > 0 && maillonsManquants.length > 0) {
         for (const mManquant of maillonsManquants) {
-            const offres = catalogue.filter(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf) * 1.15);
+            const offres = catalogue.filter(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf));
             if (offres.length > 0) {
-                candidat = offres.at(-1);
-                break;
+                const candidat = offres.at(0);
+                const prixAchat = parseFloat(candidat.prix_neuf);
+                argent -= prixAchat;
+                const vitMax = parseFloat(candidat.vitesse_max_th) || 5;
+                await clientDb.query(
+                    `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
+                    [userId, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Petit', candidat.prod_tonnes, candidat.vitesse_min_th, vitMax, vitMax, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
+                );
+                flotte.push({ categorie: candidat.categorie, nom: candidat.nom, parcelle_index: parcelleActive });
+                maillonsPresents.add(mManquant);
+                actions.push(`Achat ${candidat.nom} [${mManquant}] (-${Math.round(prixAchat).toLocaleString()} €)`);
             }
         }
-        if (!candidat && maillonsManquants.length === 0) {
-            const upgrades = catalogue.filter(c => MAILLONS_CHAINE.includes(normCat(c.categorie)) && argent > parseFloat(c.prix_neuf) * 2.5);
-            if (upgrades.length > 0) candidat = upgrades.at(-1);
+    }
+
+    // Étape 7B : Une fois la chaîne 7/7 complète, louer une carotteuse/foreuse au parc officiel pour prospecter d'autres secteurs
+    const locationsRes = await clientDb.query(
+        `SELECT * FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND jours_restants > 0`,
+        [userId]
+    );
+    const aUneForeuse = [...flotte, ...locationsRes.rows].some(e => normCat(e.categorie) === 'Forage');
+    if (maillonsPresents.size >= 7 && !aUneForeuse && catalogue.length > 0) {
+        const catForage = catalogue.find(c => normCat(c.categorie) === 'Forage');
+        if (catForage) {
+            const tauxLoyer = parseFloat(cfg.tauxLoyerOfficielJourPct) || 0.08;
+            const loyerFor = Math.max(250, Math.round((parseFloat(catForage.prix_neuf) || 5000) * tauxLoyer));
+            if (argent >= loyerFor * 1.2) {
+                argent -= loyerFor;
+                const secViergeIdx = parcelles.findIndex((p, idx) => idx > 0 && !p.estSondee && !p.enCoursForage);
+                const targetForIdx = secViergeIdx >= 0 ? secViergeIdx : -1;
+                const vitFor = parseFloat(catForage.vitesse_max_th) || 5;
+                await clientDb.query(
+                    `INSERT INTO active_rentals (renter_id, source_type, catalog_id, nom, categorie, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, loyer_jour, jours_restants, parcelle_index, statut)
+                     VALUES ($1, 'OFFICIEL', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, $12, 'EN_COURS')`,
+                    [userId, catForage.id, catForage.nom, catForage.categorie, catForage.prod_tonnes, catForage.vitesse_min_th, vitFor, vitFor, catForage.carburant_jour, catForage.usure_jour, loyerFor, targetForIdx]
+                );
+                actions.push(`Location carotteuse ${catForage.nom} (-${loyerFor.toLocaleString()} €/j)`);
+            }
         }
-        if (candidat) {
+    }
+
+    // Étape 7C : Acheter son Bulldozer (Décapage) pour décaper sa 2e concession (et les suivantes)
+    const aUnBulldozer = maillonsPresents.has('Décapage');
+    if (maillonsPresents.size >= 7 && !aUnBulldozer && catalogue.length > 0) {
+        const catBulldozer = catalogue.find(c => normCat(c.categorie) === 'Décapage' && argent >= parseFloat(c.prix_neuf) * 1.15);
+        if (catBulldozer) {
+            const prixBull = parseFloat(catBulldozer.prix_neuf);
+            argent -= prixBull;
+            const vitBull = parseFloat(catBulldozer.vitesse_max_th) || 5;
+            await clientDb.query(
+                `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
+                [userId, catBulldozer.id, catBulldozer.nom, catBulldozer.categorie, catBulldozer.gabarit || 'Petit', catBulldozer.prod_tonnes, catBulldozer.vitesse_min_th, vitBull, vitBull, catBulldozer.carburant_jour, catBulldozer.usure_jour, catBulldozer.pieces_panne || 1, parcelleActive]
+            );
+            maillonsPresents.add('Décapage');
+            actions.push(`Achat Bulldozer ${catBulldozer.nom} [Décapage] (-${Math.round(prixBull).toLocaleString()} €)`);
+        }
+    }
+
+    // Étape 7D : Montée en gamme (Moyen / Géant) une fois la chaîne 7/7 + Bulldozer acquis et la trésorerie confortable
+    if (maillonsPresents.size >= 7 && aUnBulldozer && catalogue.length > 0 && flotte.length < 21) {
+        const upgrades = catalogue.filter(c => MAILLONS_CHAINE.includes(normCat(c.categorie)) && argent > parseFloat(c.prix_neuf) * 2.5);
+        if (upgrades.length > 0) {
+            const candidat = upgrades.at(-1);
             const prixAchat = parseFloat(candidat.prix_neuf);
             argent -= prixAchat;
             const vitMax = parseFloat(candidat.vitesse_max_th) || 50;
@@ -477,7 +536,7 @@ async function executerSuperRobotOmnipotent(clientDb, userId, username, cfg, opt
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
                 [userId, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Moyen', candidat.prod_tonnes, candidat.vitesse_min_th, vitMax, vitMax, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
             );
-            actions.push(`Achat ${candidat.nom} [${normCat(candidat.categorie)}]`);
+            actions.push(`Renfort flotte ${candidat.nom} [${normCat(candidat.categorie)}]`);
         }
     }
 
@@ -1072,27 +1131,41 @@ async function executerTourBots(clientDbExterne = null) {
             const maillonsManquants = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
 
             if (catalogue.length > 0 && flotte.length < 18) {
-                let candidat = null;
-                for (const mManquant of maillonsManquants) {
-                    candidat = catalogue.find(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf) * 1.15);
-                    if (candidat) break;
-                }
-                if (!candidat && maillonsManquants.length === 0) {
-                    candidat = catalogue.find(c => MAILLONS_CHAINE.includes(normCat(c.categorie)) && argent > parseFloat(c.prix_neuf) * 2.2);
-                }
+                if (maillonsManquants.length > 0) {
+                    for (const mManquant of maillonsManquants) {
+                        const candidat = catalogue.find(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf));
+                        if (candidat) {
+                            const prixAchat = parseFloat(candidat.prix_neuf);
+                            argent -= prixAchat;
+                            maillonsPresents.add(mManquant);
+                            const vitesseInit = Math.round(((parseFloat(candidat.vitesse_min_th) || 3) + (parseFloat(candidat.vitesse_max_th) || 5)) / 2);
+                            await clientDb.query(
+                                `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
+                                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
+                                [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Petit', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
+                            );
+                            flotte.push({ categorie: candidat.categorie, nom: candidat.nom });
+                            actionsBot.push(`Achat ${candidat.nom} [${mManquant}] (-${Math.round(prixAchat).toLocaleString()} €)`);
+                        }
+                    }
+                } else {
+                    const aBullStd = flotte.some(e => (e.categorie || '').toLowerCase().includes('décap') || (e.categorie || '').toLowerCase().includes('decap'));
+                    const candidat = !aBullStd
+                        ? catalogue.find(c => ((c.categorie || '').toLowerCase().includes('décap') || (c.categorie || '').toLowerCase().includes('decap')) && argent >= parseFloat(c.prix_neuf) * 1.15)
+                        : catalogue.find(c => MAILLONS_CHAINE.includes(normCat(c.categorie)) && argent > parseFloat(c.prix_neuf) * 2.2);
 
-                if (candidat) {
-                    const prixAchat = parseFloat(candidat.prix_neuf);
-                    argent -= prixAchat;
-                    maillonsPresents.add(normCat(candidat.categorie));
-                    const vitesseInit = Math.round(((parseFloat(candidat.vitesse_min_th) || 30) + (parseFloat(candidat.vitesse_max_th) || 60)) / 2);
-                    await clientDb.query(
-                        `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
-                         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
-                        [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Moyen', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
-                    );
-                    flotte.push({ categorie: candidat.categorie, nom: candidat.nom });
-                    actionsBot.push(`Achat ${candidat.nom} [${normCat(candidat.categorie)}] (-${Math.round(prixAchat).toLocaleString()} €)`);
+                    if (candidat) {
+                        const prixAchat = parseFloat(candidat.prix_neuf);
+                        argent -= prixAchat;
+                        const vitesseInit = Math.round(((parseFloat(candidat.vitesse_min_th) || 3) + (parseFloat(candidat.vitesse_max_th) || 5)) / 2);
+                        await clientDb.query(
+                            `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
+                             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
+                            [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Petit', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
+                        );
+                        flotte.push({ categorie: candidat.categorie, nom: candidat.nom });
+                        actionsBot.push(`Achat ${candidat.nom} [${normCat(candidat.categorie)}] (-${Math.round(prixAchat).toLocaleString()} €)`);
+                    }
                 }
             }
 
