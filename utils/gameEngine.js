@@ -1047,6 +1047,10 @@ async function executerSynchronisationHorloge() {
             const semainesPassees = Math.max(1, Math.floor(tempsEcouleSemaine / msSemaine));
             const nouveauTickSemaine = new Date(baseTickSemaine + semainesPassees * msSemaine);
             await client.query(`UPDATE market_state SET last_weekly_tick = $1 WHERE id = 1`, [nouveauTickSemaine]);
+            await client.query(
+                `INSERT INTO admin_logs (admin_username, action) VALUES ('CRON-JOB', $1)`,
+                [`CRON_OK [WEEKLY] (auto) — Facturation hebdomadaire générée pour ${resMinesWeek.rows.length} PDG.`]
+            );
         }
 
         // D. BANQUES : ÉCHÉANCES QUOTIDIENNES & ÉPARGNES À TERME (1 FOIS PAR JOUR PARIS)
@@ -1129,6 +1133,10 @@ async function executerSynchronisationHorloge() {
             }
 
             await client.query(`UPDATE market_state SET last_daily_tick = (NOW() AT TIME ZONE 'Europe/Paris')::DATE WHERE id = 1`);
+            await client.query(
+                `INSERT INTO admin_logs (admin_username, action) VALUES ('CRON-JOB', $1)`,
+                [`CRON_OK [DAILY] (auto) — Nouveau jour (+${joursBanquePasses}j), rapports quotidiens & échéances bancaires traités pour ${rapportRes.rows.length} PDG.`]
+            );
         }
 
         // E. VÉRIFICATION SATURATION MONDIALE & BASCULEMENT COLLECTIF NOUVEAU MONDE
