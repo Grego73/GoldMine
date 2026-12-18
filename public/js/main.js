@@ -597,6 +597,7 @@ const POLE_PAR_ONGLET = {
     mine: 'mine',
     rh: 'mine',
     prospection: 'exploitation',
+    baux: 'exploitation',
     materiel: 'exploitation',
     research: 'exploitation',
     marche: 'finance',
@@ -1322,7 +1323,8 @@ function dessinerCarte() {
         grid.appendChild(div);
     });
 
-    if (typeof chargerPanneauBauxParcelles === 'function') {
+    const tabBaux = document.getElementById('tab-baux');
+    if (tabBaux && tabBaux.style.display !== 'none' && typeof chargerPanneauBauxParcelles === 'function') {
         chargerPanneauBauxParcelles();
     }
 }
@@ -1701,6 +1703,9 @@ function changerOnglet(nomOnglet, elMenu) {
         selectionnerPole(poleAssocie, false);
     } else if (nomOnglet === 'vip' || nomOnglet === 'tchat') {
         selectionnerPole(null, false);
+    }
+    if (nomOnglet === 'baux' && typeof chargerPanneauBauxParcelles === 'function') {
+        chargerPanneauBauxParcelles();
     }
     if (nomOnglet === 'marche') {
         dessinerGraphiqueCours(market.historique, 'chartCoursOr', '#fbbf24');
@@ -3048,17 +3053,16 @@ function libelleStadeBail(l) {
 }
 
 async function chargerPanneauBauxParcelles() {
-    const grid = document.getElementById('mapGrid');
-    if (!grid || !grid.parentElement) return;
+    const container = document.getElementById('parcel-leases-container');
+    if (!container) return;
 
     let panel = document.getElementById('parcel-leases-panel');
     if (!panel) {
         panel = document.createElement('div');
         panel.id = 'parcel-leases-panel';
         panel.className = 'ui segment mine-card';
-        panel.style.marginTop = '18px';
         panel.style.borderLeft = '4px solid #a855f7';
-        grid.parentElement.appendChild(panel);
+        container.appendChild(panel);
     }
 
     const res = await fetch('/api/game/parcel-leases');

@@ -71,6 +71,7 @@
                 <div class="gm-drop-menu">
                     <div id="subnav-exploitation" class="gm-drop-card pole-subnav">
                         <a class="item" data-tab="prospection" onclick="changerOnglet('prospection', this)">🗺️ Prospection & Chantiers</a>
+                        <a class="item" data-tab="baux" onclick="changerOnglet('baux', this)">🤝 Baux & Location Parcelles</a>
                         <a class="item" id="nav-materiel" data-tab="materiel" onclick="changerOnglet('materiel', this); chargerModuleMateriel();">🚜 Matériel & Flotte</a>
                         <a class="item" id="nav-research" data-tab="research" onclick="changerOnglet('research', this); chargerModuleResearch();">🔬 Laboratoire R&D</a>
                     </div>
@@ -388,6 +389,11 @@
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- ONGLET 3B : BAUX & LOCATION DE PARCELLES (ROYALTIES) -->
+    <div id="tab-baux" class="tab-section" style="display:none;">
+        <div id="parcel-leases-container"></div>
     </div>
 
     <div id="tab-marche" class="tab-section" style="display:none;">
