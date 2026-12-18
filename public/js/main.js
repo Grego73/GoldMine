@@ -2503,7 +2503,7 @@ function rendreChantierSecteur(idx) {
         alertEl.innerHTML += `<div style="width:100%; margin-top:4px;"><button class="ui mini yellow button" onclick="filtrerEtapeChantier('TOUTES')">🌐 Voir toutes les étapes (${etapeChantierFiltre})</button></div>`;
     }
 
-    if (st.affectes.length > 0) {
+    if (p.estSondee && st.affectes.length > 0) {
         if (etat.vipActif) {
             const sommeReglee = st.affectes.reduce((acc, e) => acc + (parseFloat(e.vitesse_reglee_th) || 0), 0);
             const sommeMax = st.affectes.reduce((acc, e) => acc + (parseFloat(e.vitesse_max_th) || 60), 0) || 1;
