@@ -2621,10 +2621,17 @@ function rendreChantierSecteur(idx) {
     } else {
         const barreVipDepot = estVipChantier ? `
             <div style="width:100%; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; margin-bottom:8px; background:rgba(245,158,11,0.12); border:1px solid #b45309; border-radius:6px;">
-                <label style="display:flex; align-items:center; gap:6px; color:#fbbf24; font-weight:700; cursor:pointer; margin:0;">
-                    <input type="checkbox" id="vip-check-all-depot" onchange="toggleToutesCasesVipDepot(this.checked)">
-                    <span>👑 Tout sélectionner au dépôt (<span id="vip-depot-selected-count">0</span> / ${autres.length})</span>
-                </label>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+                    <label style="display:flex; align-items:center; gap:6px; color:#fbbf24; font-weight:700; cursor:pointer; margin:0;">
+                        <input type="checkbox" id="vip-check-all-depot" onchange="toggleToutesCasesVipDepot(this.checked)">
+                        <span>👑 Tout sélectionner au dépôt (<span id="vip-depot-selected-count">0</span> / ${autres.length})</span>
+                    </label>
+                    <div style="display:inline-flex; align-items:center; gap:4px; background:#141210; padding:3px 6px; border-radius:4px; border:1px solid #78350f;">
+                        <span style="color:#d6d3d1; font-size:0.84em;">Quantité :</span>
+                        <input type="number" id="vip-depot-qty-input" min="0" max="${autres.length}" placeholder="Nb" onkeydown="if(event.key==='Enter') selectionnerNombreVipDepot(this.value)" style="width:56px; padding:3px 5px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:3px; font-weight:700; text-align:center;">
+                        <button type="button" class="ui mini yellow button" style="margin:0; padding:4px 8px;" onclick="selectionnerNombreVipDepot(document.getElementById('vip-depot-qty-input').value)">Cocher</button>
+                    </div>
+                </div>
                 <button class="ui mini green button" style="margin:0;" onclick="affecterSelectionVipDepot(${idx})">➕ Affecter la sélection à ${p.nom}</button>
             </div>
         ` : '';
@@ -2759,6 +2766,13 @@ function majCompteurSelectionVipSecteur() {
 
 function toggleToutesCasesVipDepot(checked) {
     document.querySelectorAll('.vip-depot-chk').forEach(chk => { chk.checked = checked; });
+    majCompteurSelectionVipDepot();
+}
+
+function selectionnerNombreVipDepot(nb) {
+    const checks = Array.from(document.querySelectorAll('.vip-depot-chk'));
+    const cible = Math.max(0, Math.min(checks.length, parseInt(nb, 10) || 0));
+    checks.forEach((chk, i) => { chk.checked = i < cible; });
     majCompteurSelectionVipDepot();
 }
 
