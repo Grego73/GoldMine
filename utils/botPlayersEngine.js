@@ -246,8 +246,429 @@ async function verifierEtEncaisserMissionsBot(clientDb, userId, username, cfg) {
     return actionsMissions;
 }
 
-async function executerContremaitresVip(clientDb) {
+async function assurerSuperRobotTest(clientDb, cfg) {
+    const existRes = await clientDb.query(
+        `SELECT id, username FROM users WHERE username = 'Magnat_Omega_IA' LIMIT 1`
+    );
+    if (existRes.rows.length > 0) {
+        const u = existRes.rows.at(0);
+        await clientDb.query(`UPDATE users SET is_bot = TRUE, is_verified = TRUE, last_active_at = NOW() WHERE id = $1`, [u.id]);
+        return u;
+    }
 
+    const argentDepart = Math.max(50000, parseFloat(cfg.argentDepart) || 15000);
+    const parcellesInit = JSON.stringify(genererParcellesInitiales());
+    const hashDummy = await bcrypt.hash('SuperBotLocked#2026!', 8);
+
+    const uRes = await clientDb.query(
+        `INSERT INTO users (username, email, password_hash, role, is_verified, is_bot, profile_region, profile_motto, last_active_at)
+         VALUES ('Magnat_Omega_IA', 'magnat.omega@bot.goldmine.local', $1, 'player', TRUE, TRUE, 'Complexe Industriel Oméga', 'Super-IA Omnipotente — Tous boosts actifs 24h/24', NOW())
+         RETURNING id, username`,
+        [hashDummy]
+    );
+    const uRow = uRes.rows.at(0);
+    await clientDb.query(
+        `INSERT INTO mines (user_id, argent, parcelles, vip_tokens)
+         VALUES ($1, $2, $3::jsonb, 500)
+         ON CONFLICT (user_id) DO NOTHING`,
+        [uRow.id, argentDepart, parcellesInit]
+    );
+    return uRow;
+}
+
+async function executerSuperRobotOmnipotent(clientDb, userId, username, cfg, options = {}) {
+    const mineRes = await clientDb.query('SELECT * FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+    if (mineRes.rows.length === 0) return [];
+    const mine = mineRes.rows.at(0);
+
+    const isTestServerBot = Boolean(options.isTestServerBot);
+    const minPurete = parseFloat(options.minPurete) || parseFloat(mine.vip_bot_min_purete) || 3.5;
+
+    const mktRes = await clientDb.query('SELECT cours_or, taux_promoteur_actuel FROM market_state WHERE id = 1');
+    const coursOr = parseFloat(mktRes.rows.at(0)?.cours_or) || parseFloat(cfg.coursOrInitial) || 60;
+    const tauxPromo = parseFloat(mktRes.rows.at(0)?.taux_promoteur_actuel) || 0.82;
+    const catRes = await clientDb.query('SELECT * FROM equipment_catalog WHERE actif = TRUE ORDER BY prix_neuf ASC');
+    const catalogue = catRes.rows;
+    const clientsRes = await clientDb.query('SELECT * FROM market_clients WHERE demande_grammes > 5 AND expires_at > NOW() ORDER BY prix_base_gramme DESC');
+    const clientsDispos = clientsRes.rows;
+
+    let argent = parseFloat(mine.argent) || 0;
+    let stockOr = parseFloat(mine.stock_or) || 0;
+    let mineurs = parseInt(mine.mineurs, 10) || 0;
+    let conducteurs = parseInt(mine.conducteurs, 10) || 0;
+    let mecaniciens = parseInt(mine.mecaniciens, 10) || 0;
+    let chefsEquipe = parseInt(mine.chefs_equipe, 10) || 0;
+    let detecteur = parseInt(mine.detecteur_niveau, 10) || 0;
+    let niveau = Math.max(1, parseInt(mine.niveau, 10) || 1);
+    let prestige = parseInt(mine.prestige_points, 10) || 0;
+    let moral = 100;
+    let cadence = 1.4;
+    let marketingPoints = parseFloat(mine.marketing_points) || 10;
+    let parcelleActive = parseInt(mine.parcelle_active, 10) || 0;
+    let factureAttente = parseFloat(mine.facture_en_attente) || 0;
+    const cadres = Array.isArray(mine.cadres) ? [...mine.cadres] : [];
+    const rdLevels = (mine.research_levels && typeof mine.research_levels === 'object') ? { ...mine.research_levels } : {};
+    const parcelles = Array.isArray(mine.parcelles) ? [...mine.parcelles] : genererParcellesInitiales();
+    const actions = [];
+
+    // 1. TOUS LES BOOSTS VIP ACTIFS EN PERMANENCE (Pass VIP + Turbo +20% + Moral 100%)
+    await clientDb.query(
+        `UPDATE mines
+         SET vip_until = GREATEST(COALESCE(vip_until, NOW()), NOW()) + INTERVAL '7 days',
+             vip_turbo_until = GREATEST(COALESCE(vip_turbo_until, NOW()), NOW()) + INTERVAL '24 hours'
+         WHERE user_id = $1`,
+        [userId]
+    );
+    if (isTestServerBot) {
+        await clientDb.query('UPDATE users SET last_active_at = NOW() WHERE id = $1', [userId]);
+    }
+
+    // 2. Facture hebdomadaire réglée instantanément
+    if (factureAttente > 0 && argent >= factureAttente) {
+        actions.push(`Facture réglée (-${Math.round(factureAttente).toLocaleString()} €)`);
+        argent -= factureAttente;
+        factureAttente = 0;
+    }
+
+    // 3. Équipe d'orpaillage max (10/10) + Détecteur Niv. 3 + Recrutement des 6 Cadres de Direction (Synergie +15%)
+    const coutMineur = parseFloat(cfg.coutMineur) || 350;
+    if (mineurs < 10 && argent > coutMineur * 12) {
+        const ajout = 10 - mineurs;
+        mineurs = 10;
+        argent -= ajout * coutMineur;
+        actions.push(`+${ajout} mineurs (10/10)`);
+    }
+    while (detecteur < 3) {
+        const coutDet = parseFloat(cfg[`coutDetecteur${detecteur + 1}`]) || (1500 * (detecteur + 1));
+        if (argent < coutDet * 1.5) break;
+        detecteur += 1;
+        argent -= coutDet;
+        actions.push(`Détecteur Niv.${detecteur}`);
+    }
+
+    const TOUS_CADRES = ['DAF', 'GEOLOGUE', 'METALLURGISTE', 'MAINTENANCE', 'HSE', 'RSE'];
+    const coutCadre = parseFloat(cfg.coutRecrutementCadre) || 15000;
+    for (const codeCadre of TOUS_CADRES) {
+        if (!cadres.includes(codeCadre) && argent > coutCadre * 1.6) {
+            cadres.push(codeCadre);
+            argent -= coutCadre;
+            actions.push(`Recrutement Directeur ${codeCadre}`);
+            if (cadres.length === 6) actions.push('🌟 Synergie Direction 6/6 (+15% Or)');
+            break;
+        }
+    }
+
+    // 4. Laboratoire R&D : montée progressive des 5 technologies jusqu'au Niv. 5
+    const TECHS_RD = ['hydrometallurgie', 'motorisation', 'recyclage_eau', 'alliages', 'geophysique'];
+    const coutRdBase = parseFloat(cfg.coutBaseRecherche) || 20000;
+    const multRd = parseFloat(cfg.multiplicateurCoutRecherche) || 2.2;
+    for (const tech of TECHS_RD) {
+        const nivTech = parseInt(rdLevels[tech], 10) || 0;
+        if (nivTech < 5) {
+            const coutTech = Math.round(coutRdBase * Math.pow(multRd, nivTech));
+            if (argent > coutTech * 2.0) {
+                rdLevels[tech] = nivTech + 1;
+                argent -= coutTech;
+                actions.push(`🔬 R&D ${tech} Niv.${nivTech + 1}/5 (-${coutTech.toLocaleString()} €)`);
+                break;
+            }
+        }
+    }
+
+    // 5. Maintenance préventive dès 50% d'usure & réparation immédiate des pannes
+    const fleetRes = await clientDb.query('SELECT * FROM player_fleet WHERE owner_id = $1 ORDER BY id ASC', [userId]);
+    const flotte = fleetRes.rows;
+    const tauxRev = parseFloat(cfg.tauxRevisionUsurePct) || 0.35;
+
+    for (const engin of flotte) {
+        const usureAct = parseFloat(engin.usure_actuelle) || 0;
+        const catItem = catalogue.find(c => Number(c.id) === Number(engin.catalog_id));
+        const prixRef = catItem ? parseFloat(catItem.prix_neuf) : 5000;
+
+        if (engin.statut === 'EN_PANNE') {
+            const coutRep = Math.round(prixRef * 0.15);
+            if (argent > coutRep * 1.2) {
+                argent -= coutRep;
+                await clientDb.query(
+                    `UPDATE player_fleet SET statut = 'ACTIF', usure_actuelle = 0, reparation_fin_at = NULL WHERE id = $1`,
+                    [engin.id]
+                );
+                actions.push(`Réparation ${engin.nom}`);
+            }
+        } else if (engin.statut === 'ACTIF' && usureAct >= 50) {
+            const coutRev = Math.round(prixRef * tauxRev * (usureAct / 100));
+            if (argent > coutRev * 1.5) {
+                argent -= coutRev;
+                await clientDb.query('UPDATE player_fleet SET usure_actuelle = 0 WHERE id = $1', [engin.id]);
+                actions.push(`Révision ${engin.nom}`);
+            }
+        }
+    }
+
+    // 6. Personnel technique complet (conducteurs + mécaniciens fixes/atelier + chefs d'équipe)
+    const estFixe = (cat) => {
+        const c = (cat || '').toLowerCase();
+        return c.includes('trém') || c.includes('trem') || c.includes('convoy') || c.includes('traitement') || c.includes('lavage');
+    };
+    const nbFixes = flotte.filter(e => estFixe(e.categorie)).length;
+    const nbRoulants = flotte.length - nbFixes;
+    const condRequis = nbRoulants * (parseInt(cfg.conducteursRequisParEngin, 10) || 2);
+    const mecRequis = nbFixes + Math.ceil(nbRoulants / (parseInt(cfg.enginsParMecano, 10) || 3)) + 1;
+
+    const coutConducteur = parseFloat(cfg.coutConducteur) || 600;
+    const coutMecano = parseFloat(cfg.coutMecano) || 850;
+    const coutChef = parseFloat(cfg.coutChef) || 1000;
+
+    if (conducteurs < condRequis && argent > coutConducteur * 2) {
+        const ajout = condRequis - conducteurs;
+        conducteurs = condRequis;
+        argent -= ajout * coutConducteur;
+        actions.push(`+${ajout} conducteur(s)`);
+    }
+    if (mecaniciens < mecRequis && argent > coutMecano * 2) {
+        const ajout = mecRequis - mecaniciens;
+        mecaniciens = mecRequis;
+        argent -= ajout * coutMecano;
+        actions.push(`+${ajout} mécanicien(s)`);
+    }
+    const chefsRequis = Math.ceil((conducteurs + mecaniciens) / (parseInt(cfg.ouvriersParChef, 10) || 8)) + 1;
+    if (chefsEquipe < chefsRequis && argent > coutChef * 2) {
+        const ajout = chefsRequis - chefsEquipe;
+        chefsEquipe = chefsRequis;
+        argent -= ajout * coutChef;
+        actions.push(`+${ajout} chef(s)`);
+    }
+
+    // 7. Flotte industrielle 7/7 + montée en gamme (Petit -> Moyen -> Géant) + Auto-Synchro VIP des débits t/h
+    const MAILLONS_CHAINE = ['Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
+    const normCat = (cat) => {
+        const c = (cat || '').toLowerCase();
+        if (c.includes('transport')) return 'Transport';
+        if (c.includes('charg')) return 'Chargement';
+        if (c.includes('trém') || c.includes('trem')) return 'Trémie';
+        if (c.includes('convoy')) return 'Convoyeur';
+        if (c.includes('traitement')) return 'Traitement';
+        if (c.includes('lavage')) return 'Lavage';
+        if (c.includes('excav') || c.includes('pelle')) return 'Excavation';
+        return cat || 'Autre';
+    };
+
+    const maillonsPresents = new Set(flotte.map(e => normCat(e.categorie)));
+    const maillonsManquants = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
+    if (catalogue.length > 0 && flotte.length < 21) {
+        let candidat = null;
+        for (const mManquant of maillonsManquants) {
+            const offres = catalogue.filter(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf) * 1.15);
+            if (offres.length > 0) {
+                candidat = offres.at(-1);
+                break;
+            }
+        }
+        if (!candidat && maillonsManquants.length === 0) {
+            const upgrades = catalogue.filter(c => MAILLONS_CHAINE.includes(normCat(c.categorie)) && argent > parseFloat(c.prix_neuf) * 2.5);
+            if (upgrades.length > 0) candidat = upgrades.at(-1);
+        }
+        if (candidat) {
+            const prixAchat = parseFloat(candidat.prix_neuf);
+            argent -= prixAchat;
+            const vitMax = parseFloat(candidat.vitesse_max_th) || 50;
+            await clientDb.query(
+                `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
+                [userId, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Moyen', candidat.prod_tonnes, candidat.vitesse_min_th, vitMax, vitMax, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
+            );
+            actions.push(`Achat ${candidat.nom} [${normCat(candidat.categorie)}]`);
+        }
+    }
+
+    // Auto-synchronisation VIP des débits t/h de la chaîne sur le maillon limitant
+    const flotteActSecRes = await clientDb.query(
+        `SELECT id, categorie, vitesse_min_th, vitesse_max_th FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index = $2`,
+        [userId, parcelleActive]
+    );
+    const debitsMaxParEtape = {};
+    for (const e of flotteActSecRes.rows) {
+        const m = normCat(e.categorie);
+        if (!MAILLONS_CHAINE.includes(m)) continue;
+        debitsMaxParEtape[m] = (debitsMaxParEtape[m] || 0) + (parseFloat(e.vitesse_max_th) || 0);
+    }
+    const valsEtapes = MAILLONS_CHAINE.map(m => debitsMaxParEtape[m] || 0);
+    const cibleSyncTh = valsEtapes.length === 7 && Math.min(...valsEtapes) > 0 ? Math.min(...valsEtapes) : 0;
+    if (cibleSyncTh > 0) {
+        for (const m of MAILLONS_CHAINE) {
+            const enginsEtape = flotteActSecRes.rows.filter(e => normCat(e.categorie) === m);
+            const totMax = debitsMaxParEtape[m] || 1;
+            const ratio = Math.min(1, cibleSyncTh / totMax);
+            for (const eng of enginsEtape) {
+                const vMin = parseFloat(eng.vitesse_min_th) || 2;
+                const vMax = parseFloat(eng.vitesse_max_th) || 5;
+                const vCible = Math.max(vMin, Math.min(vMax, +(vMax * ratio).toFixed(1)));
+                await clientDb.query('UPDATE player_fleet SET vitesse_reglee_th = $1 WHERE id = $2', [vCible, eng.id]);
+            }
+        }
+    }
+
+    // 8. Permis d'eau automatique + Ouverture des filons riches (>= minPurete g/t) + Réhabilitation des fosses épuisées
+    const delaiRefusH = parseFloat(cfg.delaiNouveauFilonHeures) || 24;
+    const tauxOuv = parseFloat(cfg.tauxOuvertureFossePct) || 0.12;
+    const dureeEauMs = (parseFloat(cfg.dureeValiditePermisEauHeures) || 72) * 3600 * 1000;
+
+    for (let i = 0; i < parcelles.length; i++) {
+        const sec = parcelles.at(i);
+        if (!sec) continue;
+        if (sec.estOuverte && (parseFloat(sec.reserveReelle) || 0) > 0) {
+            const expMs = sec.permisEauExpireAt ? new Date(sec.permisEauExpireAt).getTime() : 0;
+            if (i > 0 && expMs < Date.now() + 6 * 3600000 && argent > 3000) {
+                argent -= 1500;
+                sec.permisEauStatut = 'ACCORDE';
+                sec.permisEauExpireAt = new Date(Date.now() + dureeEauMs).toISOString();
+            }
+        }
+        if (sec.estSondee && !sec.enCoursRehab && (parseFloat(sec.reserveReelle) || 0) <= 0) {
+            const prof = parseInt(sec.profondeurMetres, 10) || 20;
+            const coutRehab = Math.round(((parseFloat(cfg.coutRehabilitationBase) || 3500) + prof * (parseFloat(cfg.coutRehabilitationParMetre) || 150)) * 0.75);
+            if (argent > coutRehab * 1.5) {
+                argent -= coutRehab;
+                sec.estSondee = false;
+                sec.estOuverte = false;
+                sec.estDecapee = false;
+                sec.reserveReelle = Math.round((Math.floor(Math.random() * 2500) + 1200) * (1 + (niveau - 1) * 0.6));
+                sec.pureteReelle = +(Math.random() * 7.5 + 3.5).toFixed(1);
+                marketingPoints += (parseFloat(cfg.bonusMarketingRehabilitation) || 8) * 2;
+                actions.push(`🌱 Réhabilitation Secteur ${String.fromCharCode(65 + i)}`);
+            }
+        }
+    }
+
+    const fosseAct = parcelles.at(parcelleActive);
+    if (!fosseAct || !fosseAct.estOuverte || (parseFloat(fosseAct.reserveReelle) || 0) < 200) {
+        const maintenant = Date.now();
+        for (let pIdx = 0; pIdx < parcelles.length; pIdx++) {
+            const sec = parcelles.at(pIdx);
+            if (!sec || sec.estOuverte) continue;
+            const regenFin = sec.nouveauFilonAt ? Number(sec.nouveauFilonAt) : 0;
+            if (regenFin > maintenant) continue;
+
+            const pureteFosse = parseFloat(sec.pureteReelle) || 0;
+            if (pureteFosse < minPurete) {
+                sec.estSondee = false;
+                sec.estOuverte = false;
+                sec.enAttenteNouveauFilon = true;
+                sec.nouveauFilonAt = maintenant + delaiRefusH * 3600 * 1000;
+                actions.push(`Secteur ${String.fromCharCode(65 + pIdx)} refusé (${pureteFosse.toFixed(1)} < ${minPurete} g/t)`);
+                continue;
+            }
+
+            const resEst = parseFloat(sec.reserveReelle) || 1000;
+            const coutOuv = Math.max(2000, Math.round(resEst * pureteFosse * coursOr * tauxOuv));
+            if (argent > coutOuv * 1.3) {
+                sec.estSondee = true;
+                sec.estOuverte = true;
+                sec.estDecapee = true;
+                sec.sterilesRestants = 0;
+                sec.permisEauStatut = 'ACCORDE';
+                sec.permisEauExpireAt = new Date(maintenant + dureeEauMs).toISOString();
+                argent -= coutOuv;
+                parcelleActive = pIdx;
+                await clientDb.query('UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2', [parcelleActive, userId]);
+                actions.push(`Ouverture Secteur ${String.fromCharCode(65 + pIdx)} (${pureteFosse.toFixed(1)} g/t)`);
+                break;
+            }
+        }
+    }
+
+    // 9. Notoriété commerciale (Marketing) + Vente d'or optimisée + Épargne bancaire 14j
+    const coutMkt = parseFloat(cfg.coutUniteMarketing) || 1500;
+    if (marketingPoints < 150 && argent > coutMkt * 8) {
+        argent -= coutMkt * 2;
+        marketingPoints += 20;
+        actions.push('+20 pts Marketing');
+    }
+
+    if (stockOr >= 25) {
+        const qteAVendre = Math.floor(stockOr * 0.80);
+        const clientCible = clientsDispos.find(c => parseFloat(c.demande_grammes) >= qteAVendre);
+        if (clientCible) {
+            const prixBase = parseFloat(clientCible.prix_base_gramme) || coursOr;
+            const prixU = +(prixBase * 1.03).toFixed(2);
+            stockOr -= qteAVendre;
+            await clientDb.query(
+                `INSERT INTO market_sell_orders (user_id, client_id, client_nom, quantite_grammes, prix_unitaire, marge_demandee, statut)
+                 VALUES ($1, $2, $3, $4, $5, 0.03, 'EN_ATTENTE')`,
+                [userId, clientCible.id, clientCible.nom, qteAVendre, prixU]
+            );
+            actions.push(`Offre ${qteAVendre}g à ${clientCible.nom} (${prixU} €/g)`);
+        } else {
+            const prixPromo = +(coursOr * tauxPromo).toFixed(2);
+            const taxeBase = parseFloat(cfg.taxeMiniere) || 0.05;
+            const net = +(qteAVendre * prixPromo * (1 - Math.max(0, taxeBase - 0.02))).toFixed(2);
+            stockOr -= qteAVendre;
+            argent += net;
+            actions.push(`Vente Promoteur ${qteAVendre}g (+${Math.round(net).toLocaleString()} €)`);
+        }
+    }
+
+    const savActifsRes = await clientDb.query(`SELECT COUNT(*) AS cnt FROM player_savings WHERE user_id = $1 AND statut = 'BLOQUE'`, [userId]);
+    if ((parseInt(savActifsRes.rows.at(0)?.cnt, 10) || 0) < 2 && argent > 350000) {
+        const miseEpargne = 100000;
+        const gainFinal = Math.round(miseEpargne * (1 + (parseFloat(cfg.tauxEpargne14jPct) || 0.07)));
+        argent -= miseEpargne;
+        await clientDb.query(
+            `INSERT INTO player_savings (user_id, montant_place, gain_final, jours_restants, statut)
+             VALUES ($1, $2, $3, 14, 'BLOQUE')`,
+            [userId, miseEpargne, gainFinal]
+        );
+        actions.push(`Épargne 14j placée (${miseEpargne.toLocaleString()} € -> ${gainFinal.toLocaleString()} €)`);
+    }
+
+    // 10. Passage automatique des Niveaux Géologiques (jusqu'au Niv. 10 / 1 000 m)
+    const seuilBase = parseFloat(cfg.seuilPrestigePatrimoine) || 10000000;
+    const multNiv = parseFloat(cfg.multiplicateurSeuilNiveau) || 2.5;
+    const seuilRequis = Math.round(seuilBase * Math.pow(multNiv, Math.max(0, niveau - 1)));
+    if (argent >= seuilRequis && niveau < 15) {
+        niveau += 1;
+        prestige += 100;
+        actions.push(`🏆 Niveau ${niveau} atteint (+100 pts Prestige)`);
+    }
+
+    await clientDb.query(
+        `UPDATE mines SET argent = $1, stock_or = $2, mineurs = $3, conducteurs = $4, mecaniciens = $5, chefs_equipe = $6, detecteur_niveau = $7, cadres = $8::jsonb, research_levels = $9::jsonb, niveau = $10, prestige_points = $11, moral = $12, cadence = $13, marketing_points = $14, parcelles = $15::jsonb, parcelle_active = $16, facture_en_attente = $17, updated_at = NOW() WHERE user_id = $18`,
+        [
+            +argent.toFixed(2),
+            +stockOr.toFixed(2),
+            mineurs,
+            conducteurs,
+            mecaniciens,
+            chefsEquipe,
+            detecteur,
+            JSON.stringify(cadres),
+            JSON.stringify(rdLevels),
+            niveau,
+            prestige,
+            moral,
+            cadence,
+            +marketingPoints.toFixed(1),
+            JSON.stringify(parcelles),
+            parcelleActive,
+            +factureAttente.toFixed(2),
+            userId
+        ]
+    );
+
+    const gainsMissions = await verifierEtEncaisserMissionsBot(clientDb, userId, username, cfg);
+    actions.push(...gainsMissions);
+
+    const catLog = isTestServerBot ? 'BOT' : 'VIP';
+    const resume = actions.length > 0 ? actions.join(' • ') : `Maintenance & boosts actifs (Trésorerie ${Math.round(argent).toLocaleString()} €, Or ${Math.round(stockOr).toLocaleString()} g)`;
+    await clientDb.query(
+        `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, $3, $4)`,
+        [userId, username, catLog, `⚡ Super-Robot Oméga (Tous Boosts Actifs) : ${resume}`]
+    );
+
+    return actions;
+}
+
+async function executerContremaitresVip(clientDb) {
     const cfg = getGameConfig();
     const vipRes = await clientDb.query(`
         SELECT u.id, u.username, m.*
@@ -295,6 +716,11 @@ async function executerContremaitresVip(clientDb) {
         const mine = vipRes.rows.at(idx);
         const mode = parseInt(mine.vip_bot_mode, 10) || 0;
         const minPurete = parseFloat(mine.vip_bot_min_purete) || parseFloat(cfg.vipBotDefautMinPurete) || 3.0;
+
+        if (mode >= 4) {
+            await executerSuperRobotOmnipotent(clientDb, mine.id, mine.username, cfg, { isTestServerBot: false, minPurete });
+            continue;
+        }
 
         let argent = parseFloat(mine.argent) || 0;
         let stockOr = parseFloat(mine.stock_or) || 0;
@@ -491,9 +917,16 @@ async function executerTourBots(clientDbExterne = null) {
 
         const vipBotsProcessed = await executerContremaitresVip(clientDb);
 
+        let superBotProcessed = 0;
+        if (Number(cfg.botSuperTestActif) === 1) {
+            const superBot = await assurerSuperRobotTest(clientDb, cfg);
+            await executerSuperRobotOmnipotent(clientDb, superBot.id, superBot.username, cfg, { isTestServerBot: true });
+            superBotProcessed = 1;
+        }
+
         if (Number(cfg.botsActifs) !== 1) {
             if (ownsClient) await clientDb.query('COMMIT');
-            return { active: false, botsProcessed: 0, vipBotsProcessed };
+            return { active: superBotProcessed > 0, botsProcessed: superBotProcessed, vipBotsProcessed, superBotProcessed };
         }
 
         const nbBots = Math.max(0, Math.min(20, parseInt(cfg.nbBotsServeur, 10) || 0));
@@ -531,6 +964,7 @@ async function executerTourBots(clientDbExterne = null) {
 
         for (let bIdx = 0; bIdx < bots.length; bIdx++) {
             const bot = bots.at(bIdx);
+            if (bot.username === 'Magnat_Omega_IA') continue;
             const mineRes = await clientDb.query('SELECT * FROM mines WHERE user_id = $1 FOR UPDATE', [bot.id]);
             if (mineRes.rows.length === 0) continue;
 
@@ -778,6 +1212,6 @@ async function executerTourBots(clientDbExterne = null) {
     }
 }
 
-module.exports = { assurerRobotsServeur, executerTourBots, executerContremaitresVip };
+module.exports = { assurerRobotsServeur, executerTourBots, executerContremaitresVip, executerSuperRobotOmnipotent };
 
 
