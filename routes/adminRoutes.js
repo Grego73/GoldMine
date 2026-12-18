@@ -573,10 +573,30 @@ router.post('/texts', requireAdmin, async (req, res) => {
 
 // 6. LOGS JOUEURS & LOGS ADMIN
 router.get('/player-logs', requireAdmin, async (req, res) => {
-    const username = req.query.username || '';
-    const result = username
-        ? await pool.query('SELECT * FROM player_logs WHERE username ILIKE $1 ORDER BY created_at DESC LIMIT 100', [`%${username}%`])
-        : await pool.query('SELECT * FROM player_logs ORDER BY created_at DESC LIMIT 100');
+    const username = (req.query.username || '').trim();
+    const category = (req.query.category || 'ALL').trim().toUpperCase();
+    const excludeBots = req.query.excludeBots === '1';
+
+    const conditions = [];
+    const params = [];
+
+    if (username) {
+        params.push(`%${username}%`);
+        conditions.push(`username ILIKE $${params.length}`);
+    }
+    if (category && category !== 'ALL') {
+        params.push(category);
+        conditions.push(`UPPER(category) = $${params.length}`);
+    }
+    if (excludeBots) {
+        conditions.push(`UPPER(category) <> 'BOT'`);
+    }
+
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const result = await pool.query(
+        `SELECT * FROM player_logs ${whereSql} ORDER BY created_at DESC LIMIT 100`,
+        params
+    );
     res.json(result.rows);
 });
 
