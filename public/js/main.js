@@ -1480,9 +1480,15 @@ function ouvrirDetailVenteClient(index) {
     const mPct = Math.round((parseFloat(r.marge_demandee) || 0) * 100);
     const net = parseFloat(r.montant_net) || 0;
     const dateRes = r.resolved_at ? new Date(r.resolved_at).toLocaleString('fr-FR') : '---';
-    const explication = r.motif_resolution
-        ? r.motif_resolution
+    const brutEstime = +(qteVendue * prixU).toFixed(2);
+    const taxeEstimee = Math.max(0, +(brutEstime - net).toFixed(2));
+    const lignesMotif = (r.motif_resolution || '').split('\n');
+    const explication = lignesMotif[0]
+        ? lignesMotif[0]
         : 'Vente archivée avant la mise en place du détail automatique de résolution (partage au prorata selon tarif et notoriété mondiale).';
+    const blocConcurrenceHtml = lignesMotif[1]
+        ? `<div style="background:rgba(251,191,36,0.10); border-left:4px solid #fbbf24; padding:10px 12px; border-radius:6px; color:#fef3c7; font-size:0.88em; line-height:1.45; margin-bottom:14px;">${lignesMotif[1]}</div>`
+        : '';
 
     let overlay = document.getElementById('modal-detail-vente');
     if (!overlay) {
@@ -1521,9 +1527,10 @@ function ouvrirDetailVenteClient(index) {
                 </div>
                 <div style="background:#1c1917; padding:8px 10px; border-radius:6px;">
                     <div style="color:#a8a29e; font-size:0.82em;">Montant net encaissé</div>
-                    <strong style="color:#34d399;">+${Math.round(net).toLocaleString()} €</strong>
+                    <strong style="color:#34d399;">+${Math.round(net).toLocaleString()} €</strong>${qteVendue > 0 ? `<div style="color:#a8a29e; font-size:0.78em;">Brut : ${Math.round(brutEstime).toLocaleString()} € • Taxe : -${Math.round(taxeEstimee).toLocaleString()} €</div>` : ''}
                 </div>
             </div>
+            ${blocConcurrenceHtml}
             <div style="background:rgba(56,189,248,0.1); border-left:4px solid #38bdf8; padding:10px 12px; border-radius:6px; color:#e0f2fe; font-size:0.9em; line-height:1.45; margin-bottom:14px;">
                 <strong>💡 Analyse du marché (Prix & Notoriété) :</strong><br>${explication}
             </div>

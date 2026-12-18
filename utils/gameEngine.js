@@ -101,6 +101,10 @@ async function resoudreCarnetOrdres4h(clientDb, cfg) {
         if (valides.length === 0) continue;
 
         const totalAcceptePrix = valides.reduce((acc, v) => acc + v.qteMaxAccepteePrix, 0);
+        const totalProposeBrut = +(valides.reduce((acc, v) => acc + v.qte, 0)).toFixed(1);
+        const nbOffresClient = valides.length;
+        const margeMoyPct = Math.round((valides.reduce((acc, v) => acc + v.marge, 0) / Math.max(1, nbOffresClient)) * 100);
+        const mktMoyClient = Math.round(valides.reduce((acc, v) => acc + v.myMkt, 0) / Math.max(1, nbOffresClient));
         const totalScore = valides.reduce((acc, v) => acc + v.score, 0) || 1;
         let resteClient = demandeClient;
 
@@ -125,21 +129,24 @@ async function resoudreCarnetOrdres4h(clientDb, cfg) {
             }
 
             const pctVendu = v.qte > 0 ? Math.round((qteVendue / v.qte) * 100) : 0;
+            const partDemandePct = demandeClient > 0 ? Math.round((qteVendue / demandeClient) * 100) : 0;
             const margeStr = `${v.marge >= 0 ? '+' : ''}${Math.round(v.marge * 100)}%`;
+            const margeMoyStr = `${margeMoyPct >= 0 ? '+' : ''}${margeMoyPct}%`;
             const maxClientStr = `${v.margeClientBase >= 0 ? '+' : ''}${Math.round(v.margeClientBase * 100)}%`;
-            const mktStr = `${Math.round(v.myMkt)} pts (moy. ${Math.round(moyMkt)})`;
+            const mktStr = `${Math.round(v.myMkt)} pts (moy. concurrents ${mktMoyClient} pts, serveur ${Math.round(moyMkt)} pts)`;
+            const statsConcurrence = `📊 Concurrence sur ce client : ${nbOffresClient} offre(s) déposée(s) pour ${totalProposeBrut.toLocaleString()} g proposés (demande client : ${Math.round(demandeClient).toLocaleString()} g • marge moy. : ${margeMoyStr} • votre part : ${partDemandePct}% de la demande).`;
 
             let motifResolution = '';
             if (qteVendue <= 0) {
-                motifResolution = `Demande client épuisée face à des concurrents ayant plus de notoriété (${mktStr}). ${v.qte}g restitués.`;
+                motifResolution = `Demande client épuisée face à des concurrents ayant plus de notoriété (${mktStr}). ${v.qte}g restitués.\n${statsConcurrence}`;
             } else if (qteNonVendue <= 0) {
-                motifResolution = `100% accepté : prix compétitif (${margeStr} vs budget ${maxClientStr}) & notoriété ${mktStr}.`;
+                motifResolution = `100% accepté : prix compétitif (${margeStr} vs budget ${maxClientStr}) & notoriété ${mktStr}.\n${statsConcurrence}`;
             } else if (v.excesPrix > 0 && partageConcurrence) {
-                motifResolution = `Vendu à ${pctVendu}% : prix supérieur au budget client (${margeStr} vs ${maxClientStr}) + concurrence partagée selon votre notoriété (${mktStr}). ${qteNonVendue}g restitués.`;
+                motifResolution = `Vendu à ${pctVendu}% : prix supérieur au budget client (${margeStr} vs ${maxClientStr}) + concurrence partagée selon votre notoriété (${mktStr}). ${qteNonVendue}g restitués.\n${statsConcurrence}`;
             } else if (v.excesPrix > 0) {
-                motifResolution = `Vendu à ${pctVendu}% : tarif plus élevé que le budget client (${margeStr} vs ${maxClientStr}), volume maintenu à ${Math.round(v.facteurAcceptationPrix * 100)}% grâce à votre notoriété (${mktStr}). ${qteNonVendue}g restitués.`;
+                motifResolution = `Vendu à ${pctVendu}% : tarif plus élevé que le budget client (${margeStr} vs ${maxClientStr}), volume maintenu à ${Math.round(v.facteurAcceptationPrix * 100)}% grâce à votre notoriété (${mktStr}). ${qteNonVendue}g restitués.\n${statsConcurrence}`;
             } else {
-                motifResolution = `Vendu à ${pctVendu}% : forte demande sur ce client, partagé au prorata de votre notoriété (${mktStr}) et de votre tarif (${margeStr}). ${qteNonVendue}g restitués.`;
+                motifResolution = `Vendu à ${pctVendu}% : forte demande sur ce client, partagé au prorata de votre notoriété (${mktStr}) et de votre tarif (${margeStr}). ${qteNonVendue}g restitués.\n${statsConcurrence}`;
             }
 
             let net = 0;
