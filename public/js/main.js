@@ -1236,11 +1236,11 @@ function dessinerCarte() {
             const mR = String(Math.floor((secRest % 3600) / 60)).padStart(2, '0');
             const sR = String(secRest % 60).padStart(2, '0');
             const estVipForage = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
-            const badgeVipForage = estVipForage ? ` • 👑 +${Math.round((parseFloat(CONFIG.vipBonusVitesseForagePct) || 0.20) * 100)}%` : '';
+            const badgeVipForage = estVipForage ? `<div style="margin-top:2px;">👑 +${Math.round((parseFloat(CONFIG.vipBonusVitesseForagePct) || 0.20) * 100)}%</div>` : '';
 
             const nbForSec = Math.max(1, parseInt(p.forageNbForeuses, 10) || 1);
             div.innerHTML = `
-                <div class="ui orange label">🛢️ FORAGE (${nbForSec} foreuse${nbForSec > 1 ? 's' : ''}) • ${prof} m${badgeVipForage}</div>
+                <div class="ui orange label" style="line-height:1.3;">🛢️ FORAGE (${nbForSec} foreuse${nbForSec > 1 ? 's' : ''}) • ${prof} m${badgeVipForage}</div>
                 <h4 style="margin:4px 0; color:#fbbf24;">${p.nom}</h4>
                 <div style="font-size:0.82em; color:#fb923c; font-weight:700;">Carottage restant (${pctRest}%)</div>
                 <div style="background:#292524; height:6px; border-radius:3px; margin:5px 0; overflow:hidden;">
