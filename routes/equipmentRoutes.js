@@ -602,6 +602,59 @@ router.post('/rent', requireAuth, async (req, res) => {
 });
 
 // =========================================================================
+// 6B. LOCATION : RÉSILIER UN CONTRAT DE LOCATION EN COURS
+// =========================================================================
+router.post('/cancel-rental', requireAuth, async (req, res) => {
+    const { rentalId } = req.body;
+    const userId = req.session.userId;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const rentRes = await client.query(
+            `SELECT * FROM active_rentals WHERE id = $1 AND renter_id = $2 AND statut = 'EN_COURS' FOR UPDATE`,
+            [rentalId, userId]
+        );
+        if (rentRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Contrat de location introuvable ou déjà terminé.' });
+        }
+
+        const contrat = rentRes.rows.at(0);
+        const prevIdx = parseInt(contrat.parcelle_index, 10);
+        const estForeuse = (contrat.categorie || '').toLowerCase().includes('forag');
+
+        await client.query(
+            `UPDATE active_rentals SET statut = 'TERMINE', parcelle_index = -1 WHERE id = $1`,
+            [rentalId]
+        );
+
+        if (contrat.source_type === 'PDG' && contrat.fleet_id) {
+            await client.query(
+                `UPDATE player_fleet SET statut = 'ACTIF', parcelle_index = -1 WHERE id = $1`,
+                [contrat.fleet_id]
+            );
+            await logEquipement(client, contrat.owner_id, `↩️ Contrat résilié par le locataire : ${contrat.nom} restitué dans votre dépôt.`);
+        }
+
+        const msg = `↩️ Contrat de location résilié : ${contrat.nom} (${Math.round(contrat.loyer_jour).toLocaleString()} €/j stoppés).`;
+        await logEquipement(client, userId, msg);
+
+        await client.query('COMMIT');
+        if (estForeuse && !isNaN(prevIdx) && prevIdx >= 0) {
+            await recalculerCarottageSecteur(userId, prevIdx);
+        }
+        res.json({ success: true, message: msg });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur cancel-rental :', err);
+        res.status(500).json({ error: 'Erreur lors de la résiliation du contrat' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
 // 7. ATELIER : RÉVISER UN ENGIN PRÉCIS DE SA FLOTTE (PRIX PROPORTIONNEL À L'USURE)
 // =========================================================================
 router.post('/repair', requireAuth, async (req, res) => {

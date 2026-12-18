@@ -459,6 +459,7 @@ function rendreMaFlotte() {
                         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                             <select style="padding:4px 6px; border-radius:4px; background:#1c1917; color:#34d399; border:1px solid #44403c; font-weight:700;" onchange="changerAffectationFlotte('RENTAL', ${r.id}, this.value)">${optsLoc}</select>
                             <span class="ui blue label">${r.jours_restants}j restants</span>
+                            <button class="ui mini red button" style="margin:0;" onclick="resilierLocation(${r.id}, '${String(r.nom || '').replace(/'/g, "\\'")}')">↩️ Résilier</button>
                             ${badgeEqLoc}
                         </div>
                     </td>
@@ -893,6 +894,19 @@ async function annulerOffreLocation(fleetId) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fleetId })
+    });
+    const data = await res.json();
+    notifierEq(data);
+    chargerModuleMateriel();
+    if (typeof chargerEtatJeu === 'function') chargerEtatJeu();
+}
+
+async function resilierLocation(rentalId, nom) {
+    if (!confirm(`↩️ Voulez-vous résilier immédiatement le contrat de location de "${nom}" ?\n\nL'engin sera restitué et les loyers futurs seront stoppés.`)) return;
+    const res = await fetch('/api/equipment/cancel-rental', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rentalId })
     });
     const data = await res.json();
     notifierEq(data);
