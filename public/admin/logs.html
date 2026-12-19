@@ -35,7 +35,11 @@
         <div id="render-quota-box" class="ui segment mine-card" style="margin-bottom:16px; border-left:4px solid #38bdf8;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                 <strong style="color:#38bdf8; font-size:1.05em;">☁️ Quota Render Gratuit (750 h/mois UTC) vs Temps Restant du Mois</strong>
-                <span id="render-quota-verdict" class="ui blue label">Calcul en cours...</span>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <input type="number" step="0.01" id="input-render-heures" placeholder="Ex: 447.82" style="width:105px; padding:4px 8px; background:#141210; color:#fbbf24; border:1px solid #44403c; border-radius:4px; font-weight:700;">
+                    <button class="ui mini yellow button" onclick="calibrerQuotaRender()">📌 Recaler</button>
+                    <span id="render-quota-verdict" class="ui blue label">Calcul en cours...</span>
+                </div>
             </div>
             <div id="render-quota-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px;"></div>
         </div>
@@ -288,6 +292,17 @@ function filtrerVentesAdmin() {
             </tr>
         `;
     }).join('');
+}
+
+async function calibrerQuotaRender() {
+    const val = parseFloat(document.getElementById('input-render-heures')?.value);
+    if (isNaN(val) || val < 0 || val > 750) return alert('Entrez les heures affichées sur Render (ex: 447.82)');
+    const res = await fetch('/api/admin/render-quota/calibrate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ heures: val })
+    });
+    if (res.ok) chargerQuotaRender();
 }
 
 async function chargerQuotaRender() {

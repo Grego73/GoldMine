@@ -652,9 +652,34 @@ router.get('/render-quota', requireAdmin, async (req, res) => {
             uptimeMs += (Math.min(now.getTime(), fenetreFin) - fenetreDebut);
         }
 
+        const calRes = await pool.query(
+            `SELECT key, value FROM game_settings WHERE key IN ('renderQuotaBaseHeures', 'renderQuotaBaseTs')`
+        );
+        const calMap = {};
+        for (const r of calRes.rows) calMap[r.key] = parseFloat(r.value) || 0;
+
+        let heuresConsommees = +(uptimeMs / 3600000).toFixed(2);
+        if (calMap.renderQuotaBaseTs > 0 && calMap.renderQuotaBaseTs >= debutMoisUtc.getTime()) {
+            const eventsDepuisCal = await pool.query(
+                `SELECT created_at FROM admin_logs WHERE admin_username = 'CRON-JOB' AND created_at >= $1
+                 UNION ALL
+                 SELECT created_at FROM player_logs WHERE UPPER(category) <> 'BOT' AND created_at >= $1
+                 ORDER BY created_at ASC`,
+                [new Date(calMap.renderQuotaBaseTs)]
+            );
+            let upCalMs = 0, dCal = null, fCal = null;
+            for (const row of eventsDepuisCal.rows) {
+                const t = new Date(row.created_at).getTime();
+                if (dCal === null) { dCal = t; fCal = t + SPIN_DOWN_MS; }
+                else if (t <= fCal) { fCal = Math.max(fCal, t + SPIN_DOWN_MS); }
+                else { upCalMs += (fCal - dCal); dCal = t; fCal = t + SPIN_DOWN_MS; }
+            }
+            if (dCal !== null) upCalMs += (Math.min(now.getTime(), fCal) - dCal);
+            heuresConsommees = +(calMap.renderQuotaBaseHeures + (upCalMs / 3600000)).toFixed(2);
+        }
+
         const quotaMaxRender = 750;
-        const heuresConsommees = +(uptimeMs / 3600000).toFixed(1);
-        const heuresRestantesRender = +Math.max(0, quotaMaxRender - heuresConsommees).toFixed(1);
+        const heuresRestantesRender = +Math.max(0, quotaMaxRender - heuresConsommees).toFixed(2);
         const rythmeHorairePct = heuresEcouleesMois > 0 ? (heuresConsommees / heuresEcouleesMois) : 0;
         const projectionFinMois = +(rythmeHorairePct * totalHeuresMois).toFixed(1);
         const margeSecurite = +(heuresRestantesRender - heuresRestantesMois).toFixed(1);
@@ -675,6 +700,22 @@ router.get('/render-quota', requireAdmin, async (req, res) => {
         console.error('Erreur admin /render-quota :', err);
         res.status(500).json({ error: 'Erreur calcul quota Render' });
     }
+});
+
+router.post('/render-quota/calibrate', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const heures = parseFloat(req.body.heures);
+    if (isNaN(heures) || heures < 0 || heures > 750) {
+        return res.status(400).json({ error: 'Saisissez un nombre d’heures valide entre 0 et 750.' });
+    }
+    await pool.query(
+        `INSERT INTO game_settings (key, value, label) VALUES
+            ('renderQuotaBaseHeures', $1, 'Relevé manuel heures Render consommées (étalonnage)'),
+            ('renderQuotaBaseTs', $2, 'Horodatage du dernier relevé manuel Render (ms)')
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+        [heures, Date.now()]
+    );
+    await logAdmin(req.adminUsername, `Étalonnage quota Render : ${heures} h / 750 h`);
+    res.json({ success: true });
 });
 
 // 6B. RÉCAPITULATIF COMPLET DES VENTES D'OR (EN ATTENTE, VENDUES, PARTIELLES, REFUSÉES)
