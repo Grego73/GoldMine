@@ -1008,7 +1008,8 @@ function dessinerCarte() {
 
     parcelles.forEach((p, i) => {
         const div = document.createElement('div');
-        div.className = 'pit-tile' + (p.id === etat.parcelleActive ? ' active' : '');
+        const estSecteurOrpailleurs = Number(p.id ?? i) === Number(etat.parcelleActive);
+        div.className = 'pit-tile' + (estSecteurOrpailleurs ? ' active' : '');
 
         const prof = parseInt(p.profondeurMetres) || Math.min(60, 10 + Math.round((i * 50) / 11));
         const palierProfCard = (Math.min(10, Math.max(1, parseInt(etat.niveau) || 1)) - 1) * (parseFloat(CONFIG.profondeurParNiveauMetres) || 100);
@@ -1057,8 +1058,10 @@ function dessinerCarte() {
                 `;
             } else {
                 const st = calculerStatsSecteur(i);
-                const nbOrp = (!p.enCoursRehab && p.id === etat.parcelleActive) ? (parseInt(etat.mineurs) || 0) : 0;
-                const badgeOrp = nbOrp > 0 ? `<div style="color:#34d399; font-size:0.82em; margin-top:2px;">👷 Orpailleurs : ${nbOrp}/10 (${st.debitMineurs} t/h)</div>` : '';
+                const nbOrp = estSecteurOrpailleurs ? (parseInt(etat.mineurs) || 0) : 0;
+                const badgeOrp = (estSecteurOrpailleurs && !p.enCoursRehab)
+                    ? `<div style="color:${nbOrp > 0 ? '#34d399' : '#fbbf24'}; font-size:0.82em; margin-top:2px; font-weight:700;">👷 Orpailleurs affectés : ${nbOrp}/10 (${st.debitMineurs} t/h)</div>`
+                    : '';
 
                 let badgeTop = `<div class="ui green label">ACTIF • ${prof}m</div>`;
                 if (p.enCoursRehab) badgeTop = `<div class="ui teal label">🌱 RÉHAB • ${prof}m</div>`;
