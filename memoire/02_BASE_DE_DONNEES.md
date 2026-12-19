@@ -16,8 +16,8 @@
 3. **`mines`** :
    - `user_id` (PK), `jour`, `argent`, `stock_or`, `mineurs`, `foreuses`, `conducteurs`, `mecaniciens`, `chefs_equipe`, `cadres` (JSONB des 6 directeurs).
    - `moral`, `usure`, `cadence`, `marketing_points`, `detecteur_niveau` (`0` à `3`).
-   - `niveau` (`1` à `10` géologique), `rang_entreprise` (au-delà du Niv. 10), `prestige_points`.
-   - `parcelle_active`, `parcelles` (JSONB des 12 secteurs A à L : `profondeurMetres`, `estSondee`, `enCoursForage`, `forageFinAt`, `forageTotalMs`, `enAttenteNouveauFilon`, `nouveauFilonAt`, `estOuverte`, `estDecapee`, `sterilesTotal`, `sterilesRestants`, `enCoursRehab`, `remblaiTotal`, `remblaiRestant`, `reserveReelle`, `pureteReelle`, `estimationPurete`, `estimationReserve`).
+   - `niveau` (`1` à `10` géologique), `rang_entreprise` (au-delà du Niv. 10, migré automatiquement dans `initDB()`), `prestige_points`.
+   - `parcelle_active`, `parcelles` (JSONB des 12 secteurs A à L + slots locatifs index `>= 12` : `profondeurMetres`, `estSondee`, `enCoursForage`, `forageFinAt`, `forageTotalMs`, `enAttenteNouveauFilon`, `nouveauFilonAt`, `estOuverte`, `estDecapee`, `sterilesTotal`, `sterilesRestants`, `enCoursRehab`, `remblaiTotal`, `remblaiRestant`, `reserveReelle`, `pureteReelle`, `estimationPurete`, `estimationReserve`, `permisEauStatut`, `permisEauExpireAt`).
    - `pieces_detachees`, `pieces_stock` (JSONB par `Famille:Gabarit`).
    - `frais_semaine_accumules`, `facture_en_attente`.
    - `tutorial_step` (`1` à `10`), `daily_missions_claimed` (JSONB des contrats quotidiens validés), `pending_event`.
@@ -29,7 +29,8 @@
 4. **`equipment_catalog`** : `id` (PK), `nom` (UNIQUE), `categorie` (10 familles), `gabarit` (`Petit`, `Moyen`, `Géant`), `prix_neuf`, `prod_tonnes`, `vitesse_min_th`, `vitesse_max_th`, `carburant_jour`, `usure_jour`, `pieces_panne`, `actif` (30 engins calibrés).
 5. **`player_fleet`** : `id` (PK), `owner_id`, `catalog_id`, `nom`, `categorie`, `gabarit`, `prod_tonnes`, `vitesse_min_th`, `vitesse_max_th`, `vitesse_reglee_th`, `carburant_jour`, `usure_jour`, `pieces_panne`, `usure_actuelle`, `parcelle_index`, `statut` (`'ACTIF'`, `'EN_PANNE'`, `'EN_REPARATION'`, `'EN_VENTE'`, `'OFFRE_LOC'`, `'LOUE'`), `reparation_fin_at`, `reparation_grue_id`, `created_at`.
 6. **`market_auctions`** : `id` (PK), `fleet_id`, `seller_id`, `mode_vente`, `prix_depart`, `prix_actuel`, `highest_bidder_id`, `expires_at`, `created_at`.
-7. **`active_rentals`** : `id` (PK), `source_type`, `fleet_id`, `catalog_id`, `owner_id`, `renter_id`, `nom`, `categorie`, `gabarit`, `prod_tonnes`, `vitesse_min_th`, `vitesse_max_th`, `vitesse_reglee_th`, `carburant_jour`, `usure_jour`, `loyer_jour`, `jours_restants` (clôturé automatiquement dès `<= 0`), `parcelle_index`, `statut`, `created_at`.
+7. **`active_rentals`** : `id` (PK), `source_type`, `fleet_id`, `catalog_id`, `owner_id`, `renter_id`, `nom`, `categorie`, `gabarit` (migré dans `initDB()`), `prod_tonnes`, `vitesse_min_th`, `vitesse_max_th`, `vitesse_reglee_th`, `carburant_jour`, `usure_jour`, `loyer_jour`, `jours_restants` (clôturé automatiquement dès `<= 0`), `parcelle_index`, `statut`, `created_at`.
+7 bis. **`parcel_leases`** : Baux de concessions entre PDG (`owner_id`, `renter_id`, `parcelle_index`, `royalty_pct`, `total_royalties_or`, `statut`), purgés automatiquement lors d'un Nouveau Monde (`worldSeasonEngine.js`).
 
 ### Bourse, Ventes d'Or & Banques
 8. **`market_state`** : `id` (`1`), `cours_or`, `historique_cours` (JSONB), `cours_carburant`, `historique_carburant` (JSONB), `cours_eau`, `historique_eau` (JSONB), `taux_promoteur`, `historique_promoteur` (JSONB), `last_market_tick` (4h), `last_daily_tick` (`DATE` Paris), `last_hourly_tick`, `last_weekly_tick`.

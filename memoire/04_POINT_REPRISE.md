@@ -30,7 +30,20 @@
   - `routes/forumRoutes.js` & `public/js/forum.js` : Nouvelle rubrique **🚀 Mises à jour (GitHub)** synchronisant automatiquement chaque commit GitHub (`LINKS.githubCommitApiUrl`) en sujet officiel épinglé, + correction des droits `isStaff`.
   - `public/game.html` : Déplacement du bandeau **Carrière (10 missions) & Contrats Quotidiens** à l'intérieur de l'onglet **⛏️ Ma Mine (`#tab-mine`)** pour alléger tous les autres onglets.
 
-## 3. Prochain Chantier Prioritaire : Blocage de Piste en Cas de Panne (`EN_PANNE`)
+## 3. Audit Complet & Correctifs Déployés (19 Décembre 2026)
+- **Sécurité, SQL & Moteur Temps Réel (`index.js`, `config/*`, `utils/*`, `routes/*`) :**
+  - `index.js` : Allègement de `/api/health` (`SELECT 1`), purge automatique de `_lastPresencePing` au-delà de 5 000 entrées, nettoyage des imports inutilisés.
+  - `config/links.js` & `config/db.js` : Correction de `githubCommitApiUrl` (`https://github.com`), ajout des migrations `mines.rang_entreprise` et `active_rentals.gabarit`.
+  - `utils/gameEngine.js`, `utils/botPlayersEngine.js`, `utils/worldSeasonEngine.js` : Correction de `const cfg = getGameConfig();` dans `forcerFactureHebdomadaire()`, retrait effectif des slots de baux terminés chez le locataire, alignement des 5 clés R&D des Robots IA (`rendement_lavage`, `economie_carburant`, `economie_eau`, `longevite_engins`, `forage_profond`) et purge de `parcel_leases` + `research_levels` au lancement d'un Nouveau Monde.
+  - `routes/equipmentRoutes.js` & `routes/gameRoutes.js` : Déblocage des parcelles louées (`index >= 12`) sur `/assign-sector` et `/set-sector-speed`, blocage d'affectation des engins non `ACTIF`, garde de trésorerie sur `/event-choice`.
+  - `routes/consortiumRoutes.js` & `routes/adminRoutes.js` : Invalidation immédiate des sessions PostgreSQL (`user_sessions`) lors d'un bannissement et restitution au dépôt des engins déployés en mégaprojet lors de la dissolution/suppression d'un Consortium.
+- **Interface 100 % BDD, Frontend & SEO (`routes/authRoutes.js`, `public/*`) :**
+  - `routes/authRoutes.js` & `public/regles.html` : Ajout de `GET /api/auth/public-config` et injection dynamique des variables `game_settings` (`data-cfg`) sur toute la page Règles & Guide (quota VIP 10 fosses, délais, taxes, seuils).
+  - `public/js/version.js`, `public/js/main.js`, `public/js/consortium.js`, `public/index.html`, `public/robots.txt` : Affichage de la version sur toutes les pages (`#app-version` + `.app-version`), vérification temps réel `vipUntil` sur le variateur VIP, échappement XSS sur les descriptions de Consortiums, harmonisation des libellés d'en-tête (`📖 Règles & Guide`, `💬 Tchat Joueurs`) et alignement de `public/robots.txt` sur `/sitemap.xml`.
+
+---
+
+## 4. Prochain Chantier Prioritaire : Blocage de Piste en Cas de Panne (`EN_PANNE`)
 - **Objectif Gameplay (Réalisme Logistique progressif) :**
   - À partir du palier défini par **`niveauMinBlocagePistePanne`** dans `game_settings` (ex. **Niveau 3, 4 ou 5** — les niveaux inférieurs restent protégés pour l'apprentissage), lorsqu'un engin roulant (`Excavation`, `Transport`, `Chargement`, `Décapage`) tombe en panne (`statut = 'EN_PANNE'`) sur un secteur (`parcelle_index >= 0`), il obstrue la piste du chantier et **bloque la production/décapage/remblai de ce secteur** tant qu'il n'est pas évacué vers l'atelier.
 - **Dégagement au choix lors de la mise en réparation (`routes/equipmentRoutes.js`, `public/js/equipment.js`, `public/js/main.js`) :**
@@ -44,7 +57,6 @@
 
 ---
 
-## 3. Autres Points de Suivi & Améliorations Continues
-- **Audit complet du code :** Vérifier la sécurité des routes, transactions SQL (`BEGIN` / `COMMIT` / `ROLLBACK`), cohérence temps réel et UX mobile/desktop.
-- **Google Search Console :** Ajouter la balise `<meta name="google-site-verification" ...>` dans `public/index.html` dès validation de propriété et soumettre `/sitemap.xml`.
+## 5. Autres Points de Suivi & Améliorations Continues
+- **Google Search Console :** Fichier `google57a78104a9cd284b.html` en place à la racine de `public/`; soumettre `/sitemap.xml` dans Search Console.
 - **Passage Stripe en production :** Remplacer `sk_test_...` par `sk_live_...` et `whsec_...` sur Render dès réception du numéro SIRET.

@@ -19,7 +19,7 @@
 - **Décapage, Chaîne 7 Maillons & Réhabilitation :**
   - Décapage obligatoire des terres stériles (`ratioSterilesDecapage + (profondeur / 100) * coeffSterilesPar100m`) par le trio **Bulldozer + Excavatrice + Camion benne**.
   - Extraction synchronisée en **7 étapes** : `1. Excavation → 2. Transport → 3. Chargement → 4. Trémie → 5. Convoyeur → 6. Traitement → 7. Lavage`.
-  - **Réhabilitation écologique :** Hors quota des 5 fosses. Les engins d'extraction/lavage doivent être rapatriés avant lancement (les foreuses et grues ne bloquent pas) ; remblai de `15 t/m` de profondeur nivelé par le trio Décapage/Excavation/Transport.
+  - **Réhabilitation écologique & Baux PDG :** Hors quota des 5 fosses. Les engins d'extraction/lavage doivent être rapatriés avant lancement (les foreuses et grues ne bloquent pas) ; remblai de `15 t/m` de profondeur nivelé par le trio Décapage/Excavation/Transport. Les parcelles louées entre PDG (`index >= 12`) supportent pleinement l'affectation d'engins, le variateur VIP et le retrait automatique du slot après réhabilitation.
 - **Atelier, Pièces Détachées & Économie Circulaire :**
   - Révision préventive proportionnelle à l'usure (`35 %` du prix neuf à 100 %).
   - Réparation des pannes (`1h / 2h / 4h`) mobilisant **1 mécanicien**, **1 grue adaptée avec ses 2 conducteurs** et les **pièces détachées** correspondantes.
@@ -44,7 +44,7 @@
 ## 4. Consortiums, R&D, Social, VIP & Administration
 - **Consortiums & Alliances (`Niv. 1 à 5`) :**
   - Bonus passifs collectifs (`+2 %` or et `-2 %` carburant par niveau d'alliance), grades (`FONDATEUR`, `OFFICIER`, `MEMBRE`), recrutement ouvert ou sur candidature, trésorerie commune (dons € et or) et **5 Mégaprojets Coopératifs en 4 étapes séquentielles**.
-- **Laboratoire R&D :** 5 technologies améliorables jusqu'au Niv. 5 (Hydrométallurgie, Motorisation, Recyclage Eau, Alliages Haute Résistance, Géophysique Profonde).
+- **Laboratoire R&D & Robots IA :** 5 technologies améliorables jusqu'au Niv. 5 (`rendement_lavage`, `economie_carburant`, `economie_eau`, `longevite_engins`, `forage_profond`), parfaitement synchronisées avec le moteur des Robots IA (`botPlayersEngine.js`).
 - **Tchat Natif, Profils PDG & Forum :**
   - Salons **Général**, **Alliance `[TAG]`** et **Messages Privés** (menu déroulant + saisie libre de pseudo), avec alertes temps réel (badge rouge sur `💬 Tchat Joueurs` + toast).
   - Compteur cliquable en pied de page `🟢 X connecté(s)` basé sur `users.last_active_at < 3 min`, fiche profil PDG éditable (`✏️ Mon profil PDG`) et MP en un clic.

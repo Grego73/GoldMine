@@ -61,8 +61,9 @@ Gold Mine/
 │   └── logger.js                 # Enregistrement activité joueurs (player_logs)
 │
 ├── routes/
-│   ├── authRoutes.js             # Inscription, vérification code, login, reset MDP, capture IP, présence
+│   ├── authRoutes.js             # Inscription, vérification code, login, reset MDP, capture IP, présence & GET /public-config (100% BDD)
 │   ├── gameRoutes.js             # État mine (/state), actions parcelles, orpaillage, carrière 10 étapes, contrats quotidiens, ventes or & historiques
+
 │   ├── equipmentRoutes.js        # Flotte, boutique neuf, concessionnaires pièces, brocante/enchères, location, variateur VIP
 │   ├── hrRoutes.js               # Effectifs terrain (conducteurs, mécanos, chefs) & 6 directeurs
 │   ├── bankRoutes.js             # Emprunts (plafond 33% patrimoine net) & épargne bloquée
@@ -77,7 +78,8 @@ Gold Mine/
 └── public/
     ├── index.html                # Accueil vitrine, SEO Google, bandeau Bêta, connexion/inscription
     ├── game.html                 # Interface principale (header 2 lignes Noir & Or, cadastre, onglets, footer connectés)
-    ├── regles.html               # Guide complet du jeu à jour
+    ├── regles.html               # Règles & Guide du PDG pilotés en direct depuis game_settings (attributs data-cfg)
+    ├── robots.txt                # Directives crawlers alignées sur /sitemap.xml
     ├── css/style.css             # Thème sombre & or responsive mobile/desktop
     ├── js/
     │   ├── main.js               # Navigation, cadastre 12 secteurs, chantier, graphiques bourse, carrière & contrats
