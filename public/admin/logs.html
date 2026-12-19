@@ -32,6 +32,14 @@
 
     <!-- SOUS-MENU 1 : LOGS CRON-JOBS -->
     <div id="sub-logs-cron" class="logs-subtab">
+        <div id="render-quota-box" class="ui segment mine-card" style="margin-bottom:16px; border-left:4px solid #38bdf8;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <strong style="color:#38bdf8; font-size:1.05em;">☁️ Quota Render Gratuit (750 h/mois UTC) vs Temps Restant du Mois</strong>
+                <span id="render-quota-verdict" class="ui blue label">Calcul en cours...</span>
+            </div>
+            <div id="render-quota-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px;"></div>
+        </div>
+
         <div class="ui segment mine-card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
                 <h3 class="ui dividing header mine-header" style="margin:0;">⏱️ Historique d'Exécution des Cron-Jobs</h3>
@@ -282,6 +290,53 @@ function filtrerVentesAdmin() {
     }).join('');
 }
 
+async function chargerQuotaRender() {
+    const grid = document.getElementById('render-quota-grid');
+    const verdict = document.getElementById('render-quota-verdict');
+    if (!grid || !verdict) return;
+
+    try {
+        const res = await fetch('/api/admin/render-quota');
+        if (!res.ok) return;
+        const q = await res.json();
+
+        const estLarge = q.margeSecurite >= 0;
+        const estRisque = q.projectionFinMois > q.quotaMaxRender;
+        verdict.className = estLarge ? 'ui green label' : (estRisque ? 'ui red label' : 'ui yellow label');
+        verdict.innerText = estLarge
+            ? `✅ +${q.margeSecurite} h de marge (impossible d'atteindre 750 h même 24h/24 !)`
+            : (estRisque
+                ? `⚠️ Projection : ${q.projectionFinMois} h / 750 h (espacer les réveils)`
+                : `🟡 Rythme OK : projection ${q.projectionFinMois} h / 750 h`);
+
+        const pctMoisEcoule = Math.min(100, Math.round((q.heuresEcouleesMois / Math.max(1, q.totalHeuresMois)) * 100));
+        const pctQuotaUtilise = Math.min(100, Math.round((q.heuresConsommees / q.quotaMaxRender) * 100));
+
+        grid.innerHTML = `
+            <div style="background:#141210; border:1px solid #292524; border-radius:6px; padding:10px;">
+                <div style="color:#a8a29e; font-size:0.82em;">📅 Temps écoulé / restant du mois</div>
+                <div style="color:#f5f5f4; font-weight:800; font-size:1.05em; margin:4px 0;">${q.heuresEcouleesMois} h / ${q.totalHeuresMois} h (${pctMoisEcoule}%)</div>
+                <div style="color:#38bdf8; font-size:0.85em; font-weight:700;">⏳ Reste : ${q.heuresRestantesMois} h (${q.joursRestantsMois} j)</div>
+            </div>
+            <div style="background:#141210; border:1px solid #292524; border-radius:6px; padding:10px;">
+                <div style="color:#a8a29e; font-size:0.82em;">☁️ Render consommé / restant (750 h)</div>
+                <div style="color:#fbbf24; font-weight:800; font-size:1.05em; margin:4px 0;">~${q.heuresConsommees} h / ${q.quotaMaxRender} h (${pctQuotaUtilise}%)</div>
+                <div style="color:#34d399; font-size:0.85em; font-weight:700;">🔋 Dispo : ~${q.heuresRestantesRender} h (éveil ${q.tauxEveilPct}%)</div>
+            </div>
+            <div style="background:#141210; border:1px solid #292524; border-radius:6px; padding:10px;">
+                <div style="color:#a8a29e; font-size:0.82em;">📊 Comparaison & Projection fin de mois</div>
+                <div style="color:${estLarge ? '#34d399' : (estRisque ? '#f87171' : '#fbbf24')}; font-weight:800; font-size:1.05em; margin:4px 0;">
+                    ${estLarge ? `+${q.margeSecurite} h d'avance` : `${q.margeSecurite} h vs mois`}
+                </div>
+                <div style="color:#d6d3d1; font-size:0.85em;">Projection fin mois : <strong>~${q.projectionFinMois} h</strong></div>
+            </div>
+        `;
+    } catch (e) {
+        verdict.innerText = 'Erreur lecture quota';
+    }
+}
+
+chargerQuotaRender();
 chargerVentesAdmin();
 chargerLogsJoueurs();
 chargerLogsAdmin();

@@ -610,6 +610,73 @@ router.get('/logs', requireAdmin, async (req, res) => {
     res.json(result.rows);
 });
 
+// 6A. COMPARATEUR QUOTA RENDER (750 H/MOIS UTC) VS TEMPS RESTANT DU MOIS
+router.get('/render-quota', requireAdmin, async (req, res) => {
+    try {
+        const now = new Date();
+        const debutMoisUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0));
+        const finMoisUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0));
+
+        const totalHeuresMois = (finMoisUtc.getTime() - debutMoisUtc.getTime()) / 3600000;
+        const heuresEcouleesMois = Math.max(0.1, (now.getTime() - debutMoisUtc.getTime()) / 3600000);
+        const heuresRestantesMois = Math.max(0, (finMoisUtc.getTime() - now.getTime()) / 3600000);
+
+        // Fusion des timestamps d'activité serveur ce mois-ci (crons + logs joueurs non-bots)
+        const eventsRes = await pool.query(
+            `SELECT created_at FROM admin_logs WHERE admin_username = 'CRON-JOB' AND created_at >= $1
+             UNION ALL
+             SELECT created_at FROM player_logs WHERE UPPER(category) <> 'BOT' AND created_at >= $1
+             ORDER BY created_at ASC`,
+            [debutMoisUtc]
+        );
+
+        const SPIN_DOWN_MS = 18 * 60 * 1000; // Render endort le conteneur ~15-18 min après la dernière requête
+        let uptimeMs = 0;
+        let fenetreDebut = null;
+        let fenetreFin = null;
+
+        for (const row of eventsRes.rows) {
+            const t = new Date(row.created_at).getTime();
+            if (fenetreDebut === null) {
+                fenetreDebut = t;
+                fenetreFin = t + SPIN_DOWN_MS;
+            } else if (t <= fenetreFin) {
+                fenetreFin = Math.max(fenetreFin, t + SPIN_DOWN_MS);
+            } else {
+                uptimeMs += (fenetreFin - fenetreDebut);
+                fenetreDebut = t;
+                fenetreFin = t + SPIN_DOWN_MS;
+            }
+        }
+        if (fenetreDebut !== null) {
+            uptimeMs += (Math.min(now.getTime(), fenetreFin) - fenetreDebut);
+        }
+
+        const quotaMaxRender = 750;
+        const heuresConsommees = +(uptimeMs / 3600000).toFixed(1);
+        const heuresRestantesRender = +Math.max(0, quotaMaxRender - heuresConsommees).toFixed(1);
+        const rythmeHorairePct = heuresEcouleesMois > 0 ? (heuresConsommees / heuresEcouleesMois) : 0;
+        const projectionFinMois = +(rythmeHorairePct * totalHeuresMois).toFixed(1);
+        const margeSecurite = +(heuresRestantesRender - heuresRestantesMois).toFixed(1);
+
+        res.json({
+            quotaMaxRender,
+            totalHeuresMois: +totalHeuresMois.toFixed(1),
+            heuresEcouleesMois: +heuresEcouleesMois.toFixed(1),
+            heuresRestantesMois: +heuresRestantesMois.toFixed(1),
+            joursRestantsMois: +(heuresRestantesMois / 24).toFixed(1),
+            heuresConsommees,
+            heuresRestantesRender,
+            projectionFinMois,
+            margeSecurite,
+            tauxEveilPct: Math.min(100, Math.round(rythmeHorairePct * 100))
+        });
+    } catch (err) {
+        console.error('Erreur admin /render-quota :', err);
+        res.status(500).json({ error: 'Erreur calcul quota Render' });
+    }
+});
+
 // 6B. RÉCAPITULATIF COMPLET DES VENTES D'OR (EN ATTENTE, VENDUES, PARTIELLES, REFUSÉES)
 router.get('/sales-recap', requireAdmin, async (req, res) => {
     try {
