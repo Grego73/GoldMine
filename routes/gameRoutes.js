@@ -112,11 +112,14 @@ router.get('/state', requireAuth, async (req, res) => {
             const prof = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(idx);
             if (p.enAttenteNouveauFilon && p.nouveauFilonAt && Date.now() >= Number(p.nouveauFilonAt)) {
                 forageTermineMaj = true;
+                const nivRegen = Math.max(1, parseInt(mine.niveau, 10) || 1);
+                const multResCfg = Math.max(1, parseFloat(cfg.multReserveParNiveau) || 1.50);
+                const coeffResRegen = 1 + (nivRegen - 1) * (multResCfg - 1);
                 return {
                     id: idx,
                     nom: p.nom,
                     profondeurMetres: prof,
-                    reserveReelle: Math.floor(Math.random() * 2500) + 900,
+                    reserveReelle: Math.round((Math.floor(Math.random() * 2500) + 900) * coeffResRegen),
                     pureteReelle: +(Math.random() * 7.5 + 2.5).toFixed(1),
                     estSondee: false,
                     enCoursForage: false,
@@ -750,12 +753,19 @@ router.post('/action', requireAuth, async (req, res) => {
             const nivGeo = Math.min(10, nouveauNiv);
             const rangEntreprise = nouveauNiv > 10 ? (nouveauNiv - 10) : 0;
 
-            // Approfondissement géologique réaliste jusqu'à 1 000 m (Niv. 1 à 10), sans effacer la flotte ni l'équipe
+            const multResCfg = Math.max(1, parseFloat(cfg.multReserveParNiveau) || 1.50);
+            const multRes = 1 + (nouveauNiv - 1) * (multResCfg - 1);
+
+            const multEngCfg = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25);
+            const coeffEngAvant = 1 + (nivJoueur - 1) * (multEngCfg - 1);
+            const coeffEngApres = 1 + (nouveauNiv - 1) * (multEngCfg - 1);
+            const ratioUpgradeFlotte = coeffEngApres / Math.max(0.1, coeffEngAvant);
+
+            // Approfondissement géologique réaliste jusqu'à 1 000 m (Niv. 1 à 10) + grossissement des réserves et de la flotte
             const parcellesApprofondies = (parcelles || []).map((p, idx) => {
                 const profActuelle = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(idx);
                 const profCible = Math.min(1000, profActuelle + (nivGeo <= 10 ? 100 : 0));
-                if (!p.estSondee && !p.enCoursForage) {
-                    const multRes = 1 + (nouveauNiv - 1) * 0.6;
+                if (!p.estSondee && !p.enCoursForage && !p.isLeased) {
                     return {
                         ...p,
                         profondeurMetres: profCible,
@@ -764,6 +774,18 @@ router.post('/action', requireAuth, async (req, res) => {
                 }
                 return { ...p, profondeurMetres: profCible };
             });
+
+            if (ratioUpgradeFlotte > 1.0001) {
+                await client.query(
+                    `UPDATE player_fleet
+                     SET prod_tonnes = ROUND((prod_tonnes * $1)::numeric, 1),
+                         vitesse_min_th = GREATEST(1, ROUND((vitesse_min_th * $1)::numeric)),
+                         vitesse_max_th = GREATEST(2, ROUND((vitesse_max_th * $1)::numeric)),
+                         vitesse_reglee_th = GREATEST(1, ROUND((vitesse_reglee_th * $1)::numeric))
+                     WHERE owner_id = $2`,
+                    [ratioUpgradeFlotte, userId]
+                );
+            }
 
             await client.query(
                 `UPDATE mines SET niveau = $1, prestige_points = $2, parcelles = $3, updated_at = NOW()

@@ -129,8 +129,11 @@ router.get('/', requireAuth, async (req, res) => {
             ORDER BY r.id ASC
         `, [userId]);
 
-        const mineInfoRes = await pool.query('SELECT pieces_stock FROM mines WHERE user_id = $1', [userId]);
+        const mineInfoRes = await pool.query('SELECT pieces_stock, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
         const piecesStock = mineInfoRes.rows.at(0)?.pieces_stock || {};
+        const nivActuel = Math.max(1, parseInt(mineInfoRes.rows.at(0)?.niveau, 10) || 1);
+        const multEngCfg = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25);
+        const coeffTonnageNiv = 1 + (nivActuel - 1) * (multEngCfg - 1);
 
         const tarifsPieces = {};
         for (const fam of FAMILLES_MATERIEL) {
@@ -150,7 +153,10 @@ router.get('/', requireAuth, async (req, res) => {
         const catalogMult = catalogRes.rows.map(c => ({
             ...c,
             prix_neuf: Math.round((parseFloat(c.prix_neuf) || 0) * multNiv),
-            carburant_jour: Math.round((parseFloat(c.carburant_jour) || 0) * multNiv)
+            carburant_jour: Math.round((parseFloat(c.carburant_jour) || 0) * multNiv),
+            prod_tonnes: +(parseFloat(c.prod_tonnes || 0) * coeffTonnageNiv).toFixed(1),
+            vitesse_min_th: Math.max(1, Math.round((parseFloat(c.vitesse_min_th) || 30) * coeffTonnageNiv)),
+            vitesse_max_th: Math.max(2, Math.round((parseFloat(c.vitesse_max_th) || 60) * coeffTonnageNiv))
         }));
 
         res.json({
@@ -191,10 +197,14 @@ router.post('/buy-new', requireAuth, async (req, res) => {
         const item = catRes.rows.at(0);
         const prixUnitaire = Math.round(parseFloat(item.prix_neuf) * multNiv);
 
-        const mineRes = await client.query('SELECT argent, vip_until FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const mineRes = await client.query('SELECT argent, vip_until, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
         const estVip = Boolean(mineRes.rows.at(0).vip_until && new Date(mineRes.rows.at(0).vip_until).getTime() > Date.now());
         const qte = estVip ? Math.max(1, Math.min(50, parseInt(req.body.quantite, 10) || 1)) : 1;
         const prix = prixUnitaire * qte;
+
+        const nivAchat = Math.max(1, parseInt(mineRes.rows.at(0).niveau, 10) || 1);
+        const multEngCfg = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25);
+        const coeffTonnageAchat = 1 + (nivAchat - 1) * (multEngCfg - 1);
 
         const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         const argent = parseFloat(mineRes.rows.at(0).argent);
@@ -205,15 +215,16 @@ router.post('/buy-new', requireAuth, async (req, res) => {
         }
 
         await client.query('UPDATE mines SET argent = argent - $1, foreuses = foreuses + $2 WHERE user_id = $3', [prix, qte, userId]);
-        const vMin = parseFloat(item.vitesse_min_th) || 30;
-        const vMax = parseFloat(item.vitesse_max_th) || 60;
+        const prodTonnesNiv = +(parseFloat(item.prod_tonnes || 0) * coeffTonnageAchat).toFixed(1);
+        const vMin = Math.max(1, Math.round((parseFloat(item.vitesse_min_th) || 30) * coeffTonnageAchat));
+        const vMax = Math.max(2, Math.round((parseFloat(item.vitesse_max_th) || 60) * coeffTonnageAchat));
         const vDefaut = Math.round((vMin + vMax) / 2);
 
         for (let i = 0; i < qte; i++) {
             await client.query(
                 `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, usure_actuelle, parcelle_index, statut)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, -1, 'ACTIF')`,
-                [userId, item.id, item.nom, item.categorie, item.gabarit || 'Moyen', item.prod_tonnes, vMin, vMax, vDefaut, item.carburant_jour, item.usure_jour, item.pieces_panne || 1]
+                [userId, item.id, item.nom, item.categorie, item.gabarit || 'Moyen', prodTonnesNiv, vMin, vMax, vDefaut, item.carburant_jour, item.usure_jour, item.pieces_panne || 1]
             );
         }
 
@@ -545,16 +556,23 @@ router.post('/rent', requireAuth, async (req, res) => {
                 return res.status(400).json({ error: `Trésorerie insuffisante pour couvrir vos loyers quotidiens (${(loyersEngages + loyerJour).toLocaleString()} €/j requis).` });
             }
 
-            const vMin = parseFloat(item.vitesse_min_th) || 30;
-            const vMax = parseFloat(item.vitesse_max_th) || 60;
+            const nivLocOffRes = await client.query('SELECT COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
+            const nivLocOff = Math.max(1, parseInt(nivLocOffRes.rows.at(0)?.niveau, 10) || 1);
+            const multEngCfgLoc = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25);
+            const coeffTonnageLoc = 1 + (nivLocOff - 1) * (multEngCfgLoc - 1);
+
+            const prodTonnesLoc = +(parseFloat(item.prod_tonnes || 0) * coeffTonnageLoc).toFixed(1);
+            const vMin = Math.max(1, Math.round((parseFloat(item.vitesse_min_th) || 30) * coeffTonnageLoc));
+            const vMax = Math.max(2, Math.round((parseFloat(item.vitesse_max_th) || 60) * coeffTonnageLoc));
             const vDefaut = Math.round((vMin + vMax) / 2);
 
             const msgLocOff = `🤝 Location officielle validée : ${item.nom} (${loyerJour.toLocaleString()} €/j pendant ${jours}j).`;
             await client.query(
                 `INSERT INTO active_rentals (source_type, catalog_id, renter_id, nom, categorie, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, loyer_jour, jours_restants, parcelle_index, statut)
                  VALUES ('OFFICIEL', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, -1, 'EN_COURS')`,
-                [item.id, userId, item.nom, item.categorie, item.prod_tonnes, vMin, vMax, vDefaut, item.carburant_jour, item.usure_jour, loyerJour, jours]
+                [item.id, userId, item.nom, item.categorie, prodTonnesLoc, vMin, vMax, vDefaut, item.carburant_jour, item.usure_jour, loyerJour, jours]
             );
+
             await logEquipement(client, userId, msgLocOff);
 
             await client.query('COMMIT');

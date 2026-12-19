@@ -51,14 +51,21 @@ const TECHS_CATALOG = [
     }
 ];
 
-function calculerBonusRecherche(researchLevels, cfg) {
-    const lvls = (researchLevels && typeof researchLevels === 'object') ? researchLevels : {};
+function getMaxNiveauRecherche(niveauJoueur, cfg) {
+    const niv = Math.max(1, parseInt(niveauJoueur, 10) || 1);
+    const parNiv = Math.max(1, parseInt(cfg?.niveauxRdParNiveauJoueur, 10) || 5);
+    return niv * parNiv;
+}
 
-    const nLavage = Math.min(5, Math.max(0, parseInt(lvls.rendement_lavage, 10) || 0));
-    const nCarb = Math.min(5, Math.max(0, parseInt(lvls.economie_carburant, 10) || 0));
-    const nEau = Math.min(5, Math.max(0, parseInt(lvls.economie_eau, 10) || 0));
-    const nUsure = Math.min(5, Math.max(0, parseInt(lvls.longevite_engins, 10) || 0));
-    const nForage = Math.min(5, Math.max(0, parseInt(lvls.forage_profond, 10) || 0));
+function calculerBonusRecherche(researchLevels, cfg, niveauJoueur = 100) {
+    const lvls = (researchLevels && typeof researchLevels === 'object') ? researchLevels : {};
+    const maxPlafond = getMaxNiveauRecherche(niveauJoueur, cfg);
+
+    const nLavage = Math.min(maxPlafond, Math.max(0, parseInt(lvls.rendement_lavage, 10) || 0));
+    const nCarb = Math.min(maxPlafond, Math.max(0, parseInt(lvls.economie_carburant, 10) || 0));
+    const nEau = Math.min(maxPlafond, Math.max(0, parseInt(lvls.economie_eau, 10) || 0));
+    const nUsure = Math.min(maxPlafond, Math.max(0, parseInt(lvls.longevite_engins, 10) || 0));
+    const nForage = Math.min(maxPlafond, Math.max(0, parseInt(lvls.forage_profond, 10) || 0));
 
     const pctLavage = parseFloat(cfg.bonusRdLavagePct) || 0.04;
     const pctCarb = parseFloat(cfg.bonusRdCarburantPct) || 0.05;
@@ -68,10 +75,10 @@ function calculerBonusRecherche(researchLevels, cfg) {
 
     return {
         multOr: 1 + nLavage * pctLavage,
-        multCarburant: Math.max(0.25, 1 - nCarb * pctCarb),
+        multCarburant: Math.max(0.20, 1 - nCarb * pctCarb),
         multEau: Math.max(0.20, 1 - nEau * pctEau),
-        multUsure: Math.max(0.25, 1 - nUsure * pctUsure),
-        multForage: Math.max(0.30, 1 - nForage * pctForage)
+        multUsure: Math.max(0.20, 1 - nUsure * pctUsure),
+        multForage: Math.max(0.25, 1 - nForage * pctForage)
     };
 }
 
@@ -83,6 +90,8 @@ function calculerCoutProchainNiveau(niveauActuel, cfg) {
 
 module.exports = {
     TECHS_CATALOG,
+    getMaxNiveauRecherche,
     calculerBonusRecherche,
     calculerCoutProchainNiveau
 };
+

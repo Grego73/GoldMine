@@ -664,10 +664,17 @@ async function initDB() {
             );
             CREATE INDEX IF NOT EXISTS idx_parcel_leases_statut ON parcel_leases (statut, owner_id, renter_id);
 
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS cadre_levels JSONB DEFAULT '{}'::jsonb;
+
             INSERT INTO game_settings (key, value, label) VALUES
                 ('royaltyParcelleMinPct', 0.05, 'Royalties minimum exigibles lors de la location d’une parcelle (0.05 = 5%)'),
                 ('royaltyParcelleMaxPct', 0.50, 'Royalties maximum exigibles lors de la location d’une parcelle (0.50 = 50%)'),
-                ('maxBauxParcellesLocataire', 3, 'Nombre maximum de parcelles louées simultanément par un PDG locataire')
+                ('maxBauxParcellesLocataire', 3, 'Nombre maximum de parcelles louées simultanément par un PDG locataire'),
+                ('multTonnageEnginParNiveau', 1.25, 'Multiplicateur de tonnage (t/h) des engins et du matériel par niveau (1.25 = +25%/niv)'),
+                ('multReserveParNiveau', 1.50, 'Multiplicateur de réserve de minerai des parcelles par niveau (1.50 = +50%/niv)'),
+                ('niveauxRdParNiveauJoueur', 5, 'Nombre de rangs R&D débloqués par niveau du PDG (5 = Rang 5 au Niv. 1, Rang 10 au Niv. 2)'),
+                ('rangCadreParNiveauJoueur', 1, 'Rang maximal des cadres du Trombinoscope RH par niveau du PDG (1 = Rang 1 au Niv. 1, Rang 2 au Niv. 2)'),
+                ('multCoutPromotionCadre', 2.0, 'Multiplicateur de coût pour promouvoir un cadre RH au rang supérieur (2.0 = x2 par rang)')
             ON CONFLICT (key) DO NOTHING;
 
             UPDATE game_settings SET value = 0.12 WHERE key = 'tauxOuvertureFossePct' AND value = 0.30;

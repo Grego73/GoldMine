@@ -58,5 +58,5 @@
 ---
 
 ## 5. Autres Points de Suivi & Améliorations Continues
-- **Google Search Console :** Fichier `google57a78104a9cd284b.html` en place à la racine de `public/`; soumettre `/sitemap.xml` dans Search Console.
+- **Google Search Console :** Fichier `google57a78104a9cd284b.html` en place à la racine de `public/` ; soumettre `/sitemap.xml` dans Search Console.
 - **Passage Stripe en production :** Remplacer `sk_test_...` par `sk_live_...` et `whsec_...` sur Render dès réception du numéro SIRET.

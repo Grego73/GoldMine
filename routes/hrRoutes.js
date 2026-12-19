@@ -61,7 +61,7 @@ router.get('/', requireAuth, async (req, res) => {
     try {
         const cfg = getGameConfig();
         const mineRes = await pool.query(
-            'SELECT mineurs, conducteurs, mecaniciens, chefs_equipe, cadres FROM mines WHERE user_id = $1',
+            'SELECT mineurs, conducteurs, mecaniciens, chefs_equipe, cadres, COALESCE(niveau, 1) AS niveau, COALESCE(cadre_levels, \'{}\'::jsonb) AS cadre_levels FROM mines WHERE user_id = $1',
             [userId]
         );
         const m = mineRes.rows.at(0);
@@ -112,8 +112,16 @@ router.get('/', requireAuth, async (req, res) => {
         const chefsInactifs = Math.max(0, chefsActuels - chefsAffectes);
 
         const cadresRecrutes = Array.isArray(m.cadres) ? m.cadres : [];
+        const cadreLevels = (m.cadre_levels && typeof m.cadre_levels === 'object') ? m.cadre_levels : {};
+        const nivJoueurRh = Math.max(1, parseInt(m.niveau, 10) || 1);
+        const rangParNiv = Math.max(1, parseInt(cfg.rangCadreParNiveauJoueur, 10) || 1);
+        const maxRangCadre = nivJoueurRh * rangParNiv;
+        const coutBaseCadre = parseFloat(cfg.coutRecrutementCadre) || 15000;
+        const multPromoCadre = Math.max(1.1, parseFloat(cfg.multCoutPromotionCadre) || 2.0);
 
         res.json({
+            niveauJoueur: nivJoueurRh,
+            maxRangCadre,
             effectifs: {
                 mineurs: parseInt(m.mineurs) || 0,
                 conducteurs: condActuels,
@@ -144,14 +152,24 @@ router.get('/', requireAuth, async (req, res) => {
                 salaireMecanoJour: parseFloat(cfg.salaireMecanoJour),
                 coutChef: parseFloat(cfg.coutChef),
                 salaireChefJour: parseFloat(cfg.salaireChefJour),
-                coutCadre: parseFloat(cfg.coutRecrutementCadre),
+                coutCadre: coutBaseCadre,
                 salaireCadreJour: parseFloat(cfg.salaireCadreJour),
                 bonusCompletPct: parseFloat(cfg.bonusTrombinoscopeCompletPct)
             },
-            trombinoscope: TROMBINOSCOPE_POSTES.map(p => ({
-                ...p,
-                recrute: cadresRecrutes.includes(p.code)
-            })),
+            trombinoscope: TROMBINOSCOPE_POSTES.map(p => {
+                const estRecrute = cadresRecrutes.includes(p.code);
+                const rangActuel = estRecrute ? Math.min(maxRangCadre, Math.max(1, parseInt(cadreLevels[p.code], 10) || 1)) : 0;
+                const coutPromotion = (estRecrute && rangActuel < maxRangCadre)
+                    ? Math.round(coutBaseCadre * Math.pow(multPromoCadre, rangActuel))
+                    : 0;
+                return {
+                    ...p,
+                    recrute: estRecrute,
+                    rang: rangActuel,
+                    maxRang: maxRangCadre,
+                    coutPromotion
+                };
+            }),
             trombinoscopeComplet: cadresRecrutes.length >= TROMBINOSCOPE_POSTES.length
         });
     } catch (err) {
@@ -230,15 +248,56 @@ router.post('/cadre', requireAuth, async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const mineRes = await client.query('SELECT argent, cadres FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const mineRes = await client.query(
+            'SELECT argent, cadres, COALESCE(niveau, 1) AS niveau, COALESCE(cadre_levels, \'{}\'::jsonb) AS cadre_levels FROM mines WHERE user_id = $1 FOR UPDATE',
+            [userId]
+        );
         const argent = parseFloat(mineRes.rows.at(0).argent);
         let cadres = Array.isArray(mineRes.rows.at(0).cadres) ? mineRes.rows.at(0).cadres : [];
+        const cadreLevels = (mineRes.rows.at(0).cadre_levels && typeof mineRes.rows.at(0).cadre_levels === 'object')
+            ? { ...mineRes.rows.at(0).cadre_levels }
+            : {};
 
         if (action === 'fire') {
             cadres = cadres.filter(c => c !== code);
-            await client.query('UPDATE mines SET cadres = $1 WHERE user_id = $2', [JSON.stringify(cadres), userId]);
+            delete cadreLevels[code];
+            await client.query('UPDATE mines SET cadres = $1, cadre_levels = $2 WHERE user_id = $3', [JSON.stringify(cadres), JSON.stringify(cadreLevels), userId]);
             await client.query('COMMIT');
             return res.json({ success: true, message: `${posteObj.poste} remercié.` });
+        }
+
+        const nivJoueurRh = Math.max(1, parseInt(mineRes.rows.at(0).niveau, 10) || 1);
+        const rangParNiv = Math.max(1, parseInt(cfg.rangCadreParNiveauJoueur, 10) || 1);
+        const maxRangCadre = nivJoueurRh * rangParNiv;
+        const coutBaseCadre = parseFloat(cfg.coutRecrutementCadre) || 15000;
+        const multPromoCadre = Math.max(1.1, parseFloat(cfg.multCoutPromotionCadre) || 2.0);
+
+        if (action === 'promote') {
+            if (!cadres.includes(code)) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Recrutez d’abord ce directeur avant de le promouvoir.' });
+            }
+            const rangActuel = Math.max(1, parseInt(cadreLevels[code], 10) || 1);
+            if (rangActuel >= maxRangCadre) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `${posteObj.poste} est déjà au Rang maximum (${maxRangCadre}/${maxRangCadre}) pour votre Niveau ${nivJoueurRh}.` });
+            }
+            const coutPromo = Math.round(coutBaseCadre * Math.pow(multPromoCadre, rangActuel));
+            if (argent < coutPromo) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Trésorerie insuffisante pour promouvoir ce directeur (${coutPromo.toLocaleString()} € requis).` });
+            }
+            const nouveauRang = rangActuel + 1;
+            cadreLevels[code] = nouveauRang;
+            const msgPromo = `🎖️ ${posteObj.poste} promu au Rang ${nouveauRang}/${maxRangCadre} (-${coutPromo.toLocaleString()} €) !`;
+            const uPromoRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+            await client.query('UPDATE mines SET argent = argent - $1, cadre_levels = $2 WHERE user_id = $3', [coutPromo, JSON.stringify(cadreLevels), userId]);
+            await client.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'RH', $3)`,
+                [userId, uPromoRes.rows.at(0)?.username || `PDG #${userId}`, msgPromo]
+            );
+            await client.query('COMMIT');
+            return res.json({ success: true, message: msgPromo });
         }
 
         if (cadres.includes(code)) {
@@ -246,16 +305,16 @@ router.post('/cadre', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Ce poste est déjà pourvu.' });
         }
 
-        const cout = parseFloat(cfg.coutRecrutementCadre);
-        if (argent < cout) {
+        if (argent < coutBaseCadre) {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Trésorerie insuffisante pour recruter ce directeur.' });
         }
 
         cadres.push(code);
-        const msgCadre = `👔 ${posteObj.poste} recruté (-${cout.toLocaleString()} €) !`;
+        cadreLevels[code] = 1;
+        const msgCadre = `👔 ${posteObj.poste} recruté au Rang 1/${maxRangCadre} (-${coutBaseCadre.toLocaleString()} €) !`;
         const uCadreRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
-        await client.query('UPDATE mines SET argent = argent - $1, cadres = $2 WHERE user_id = $3', [cout, JSON.stringify(cadres), userId]);
+        await client.query('UPDATE mines SET argent = argent - $1, cadres = $2, cadre_levels = $3 WHERE user_id = $4', [coutBaseCadre, JSON.stringify(cadres), JSON.stringify(cadreLevels), userId]);
         await client.query(
             `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'RH', $3)`,
             [userId, uCadreRes.rows.at(0)?.username || `PDG #${userId}`, msgCadre]

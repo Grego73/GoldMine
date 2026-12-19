@@ -722,13 +722,17 @@ async function executerSynchronisationHorloge() {
                 const chefsEquipe = parseInt(mine.chefs_equipe) || 0;
                 const cadres = Array.isArray(mine.cadres) ? mine.cadres : [];
 
-                const hasMaintenance = cadres.includes('MAINTENANCE');
-                const hasMetallurgiste = cadres.includes('METALLURGISTE');
-                const hasHSE = cadres.includes('HSE');
-                const hasRSE = cadres.includes('RSE');
+                const cadreLvls = (mine.cadre_levels && typeof mine.cadre_levels === 'object') ? mine.cadre_levels : {};
+                const rangCadre = (code) => cadres.includes(code) ? Math.max(1, parseInt(cadreLvls[code], 10) || 1) : 0;
+
+                const rangMaintenance = rangCadre('MAINTENANCE');
+                const rangMetallurgiste = rangCadre('METALLURGISTE');
+                const rangHSE = rangCadre('HSE');
+                const rangRSE = rangCadre('RSE');
+                const hasRSE = rangRSE > 0;
                 const trombinoscopeComplet = cadres.length >= 6;
 
-                let moral = Math.max(0, Math.min(100, parseFloat(mine.moral) - (((cadence - 1) * 20) / 24 * heuresEcoulees) + ((hasRSE ? 4 : 2) / 24 * heuresEcoulees)));
+                let moral = Math.max(0, Math.min(100, parseFloat(mine.moral) - (((cadence - 1) * 20) / 24 * heuresEcoulees) + (((2 + rangRSE * 2) / 24) * heuresEcoulees)));
                 const greve = moral < 25;
 
                 const totalFleetRes = await client.query(`SELECT COUNT(*) FROM player_fleet WHERE owner_id = $1`, [mine.user_id]);
@@ -762,9 +766,11 @@ async function executerSynchronisationHorloge() {
                 const multUsureVip = estVipActif ? Math.max(0.2, 1 - (parseFloat(cfg.vipReductionUsurePct) || 0.15)) : 1.0;
                 const multConsoVip = estVipActif ? Math.max(0.2, 1 - (parseFloat(cfg.vipReductionConsoPct) || 0.05)) : 1.0;
 
-                const bonusRd = calculerBonusRecherche(mine.research_levels, cfg);
+                const nivJoueur = Math.max(1, parseInt(mine.niveau) || 1);
+                const bonusRd = calculerBonusRecherche(mine.research_levels, cfg, nivJoueur);
                 const multUsureMecano = mecaniciens < mecaRequis ? (cfg.usureSansMecanoMult || 1.5) : 1.0;
-                const multUsureCadre = (hasMaintenance ? 0.75 : 1.0) * bonusRd.multUsure * multUsureVip;
+                const multCadreMaint = rangMaintenance > 0 ? Math.max(0.25, 1 - rangMaintenance * 0.15) : 1.0;
+                const multUsureCadre = multCadreMaint * bonusRd.multUsure * multUsureVip;
 
                 const totalOuvriers = conducteurs + mecaniciens;
                 const chefsRequis = totalOuvriers > 0 ? Math.ceil(totalOuvriers / (cfg.ouvriersParChef || 8)) : 0;
@@ -907,7 +913,6 @@ async function executerSynchronisationHorloge() {
                 const bonusAllianceOr = nivAlliance * (parseFloat(cfg.bonusAllianceOrParNiveauPct) || 0.02);
                 const multAllianceCarb = Math.max(0.5, 1 - (nivAlliance * (parseFloat(cfg.bonusAllianceCarburantParNiveauPct) || 0.02)));
 
-                const nivJoueur = Math.max(1, parseInt(mine.niveau) || 1);
                 const multNiv = 1;
                 const multResNiv = 1 + (nivJoueur - 1) * 0.6;
                 const prestigePts = parseInt(mine.prestige_points) || 0;
@@ -915,7 +920,7 @@ async function executerSynchronisationHorloge() {
 
                 let multOr = (1.0 + bonusPrestigeOr) * bonusRd.multOr;
                 if (bonusAllianceOr > 0) multOr += bonusAllianceOr;
-                if (hasMetallurgiste) multOr += 0.10;
+                if (rangMetallurgiste > 0) multOr += rangMetallurgiste * 0.10;
                 if (trombinoscopeComplet) multOr += (cfg.bonusTrombinoscopeCompletPct || 0.15);
                 if (estVipActif) multOr += (parseFloat(cfg.vipBonusOrPct) || 0.10);
                 if (estTurboActif) multOr += (parseFloat(cfg.vipBonusTurboPct) || 0.20);
@@ -1062,10 +1067,11 @@ async function executerSynchronisationHorloge() {
                 const fraisSemaine = +(parseFloat(mine.frais_semaine_accumules || 0) + fraisHeure).toFixed(2);
 
                 const usureMoyenne = fleetRes.rows.length > 0 ? +(sommeUsure / fleetRes.rows.length).toFixed(1) : 0;
-                const bonusMarketingRSE = hasRSE ? (2 / 24) * heuresEcoulees : 0;
+                const bonusMarketingRSE = rangRSE > 0 ? ((rangRSE * 2) / 24) * heuresEcoulees : 0;
                 const marketingPoints = Math.max(1, +((parseFloat(mine.marketing_points) * Math.pow(1 - cfg.usureMarketingJour, heuresEcoulees / 24)) + bonusMarketingRSE + bonusMarketingRehabTotal).toFixed(1));
 
-                const probaIncident = (hasHSE ? (cfg.chanceEvenement * 0.5) : cfg.chanceEvenement) / 24 * heuresEcoulees;
+                const multHse = rangHSE > 0 ? Math.pow(0.6, rangHSE) : 1.0;
+                const probaIncident = (cfg.chanceEvenement * multHse) / 24 * heuresEcoulees;
                 let pendingEvent = mine.pending_event;
                 if (!pendingEvent && Math.random() < probaIncident && EVENTS_CATALOG.length > 0) {
                     pendingEvent = EVENTS_CATALOG.at(Math.floor(Math.random() * EVENTS_CATALOG.length));

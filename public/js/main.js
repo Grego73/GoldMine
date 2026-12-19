@@ -3,7 +3,49 @@ let etat = {};
 let market = {};
 let parcelles = [];
 
+// ÉCHELLE UNIVERSELLE DES GRANDS NOMBRES (k, M, Md, Bn, Bd, Tr, Qa, Qi)
+function formaterNombreCompact(valeur, unite = '', decimales = 2) {
+    const num = Number(valeur);
+    if (!isFinite(num)) return `0${unite ? ' ' + unite : ''}`;
+    const abs = Math.abs(num);
+    const suffixeUnite = unite ? ` ${unite}` : '';
+
+    if (abs < 100000) {
+        const arrondi = decimales === 0 ? Math.round(num) : +num.toFixed(decimales);
+        return `${arrondi.toLocaleString('fr-FR')}${suffixeUnite}`;
+    }
+
+    const paliers = [
+        { seuil: 1e18, suffixe: 'Qi' },
+        { seuil: 1e15, suffixe: 'Qa' },
+        { seuil: 1e12, suffixe: 'Bn' },
+        { seuil: 1e9, suffixe: 'Md' },
+        { seuil: 1e6, suffixe: 'M' },
+        { seuil: 1e3, suffixe: 'k' }
+    ];
+
+    for (const p of paliers) {
+        if (abs >= p.seuil) {
+            const valReduite = (num / p.seuil).toLocaleString('fr-FR', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+            return `${valReduite} ${p.suffixe}${unite || ''}`;
+        }
+    }
+    return `${Math.round(num).toLocaleString('fr-FR')}${suffixeUnite}`;
+}
+
+function htmlNombreCompact(valeur, unite = '', decimales = 0) {
+    const num = Number(valeur) || 0;
+    const exact = `${(decimales === 0 ? Math.round(num) : +num.toFixed(decimales)).toLocaleString('fr-FR')}${unite ? ' ' + unite : ''}`;
+    const compact = formaterNombreCompact(num, unite, decimales);
+    if (compact === exact) return exact;
+    return `<span title="Valeur exacte : ${exact}" style="cursor:help; border-bottom:1px dotted rgba(251,191,36,0.45);">${compact}</span>`;
+}
+
 // 1. GRAPHIQUE MAISON 100 % NATIF (OR, CARBURANT & EAU)
+
 function dessinerGraphiqueCours(historique, canvasId = 'chartCoursOr', couleur = '#fbbf24') {
     const canvas = document.getElementById(canvasId);
     if (!canvas || !historique || historique.length === 0) return;
@@ -214,11 +256,13 @@ function majAffichage(logs = null) {
             : `Niv. ${nivActuel}/10 • ${prestigePts} pts`;
     }
     const elNavTokens = document.getElementById('nav-vip-tokens');
-    if (elNavTokens) elNavTokens.innerText = (parseInt(etat.vipTokens, 10) || 0).toLocaleString();
+    if (elNavTokens) elNavTokens.innerText = formaterNombreCompact(parseInt(etat.vipTokens, 10) || 0, '', 0);
     majBadgeVipHeader();
-    document.getElementById('stat-argent').innerText = Math.round(etat.argent).toLocaleString() + ' €';
+    const elStatArg = document.getElementById('stat-argent');
+    if (elStatArg) elStatArg.innerHTML = htmlNombreCompact(etat.argent, '€', 0);
 
-    document.getElementById('stat-stock').innerText = Math.round(etat.stockOr).toLocaleString() + ' g';
+    const elStatStock = document.getElementById('stat-stock');
+    if (elStatStock) elStatStock.innerHTML = htmlNombreCompact(etat.stockOr, 'g', 0);
     document.getElementById('stat-cours').innerText = market.coursOr.toFixed(2) + ' €/g';
     const coursCarb = parseFloat(market.coursCarburant) || parseFloat(CONFIG.coursCarburantInitial) || 1.85;
     const carbRef = parseFloat(CONFIG.coursCarburantInitial) || 1.85;
@@ -1976,10 +2020,10 @@ function rendreTableauxClassement() {
                     <tr style="${estMoi ? 'background:rgba(251,191,36,0.12);' : ''}">
                         <td><strong>${medaille}</strong></td>
                         <td>${dot}${tagHtml}<strong onclick="if(typeof ouvrirProfilJoueur==='function') ouvrirProfilJoueur('${pseudoEsc}')" style="cursor:pointer; text-decoration:underline dotted; ${j.vip_actif ? 'color:#fbbf24;' : ''}">${j.username}</strong>${badgeVip}</td>
-                        <td><span class="ui purple mini label">${(j.niveau || 1) > 10 ? `Niv. 10 • Ent. ${(j.niveau || 1) - 10}` : `Niv. ${j.niveau || 1}/10`}</span> <strong>${j.prestige_points || 0} pts</strong></td>
-                        <td style="color:#38bdf8; font-weight:800;">${Math.round(j.patrimoine || 0).toLocaleString()} €</td>
-                        <td class="money-text">${Math.round(j.argent || 0).toLocaleString()} €</td>
-                        <td class="gold-text">${Math.round(j.stock_or || 0).toLocaleString()} g</td>
+                        <td><span class="ui purple mini label">${(j.niveau || 1) > 10 ? `Niv. 10 • Ent. ${(j.niveau || 1) - 10}` : `Niv. ${j.niveau || 1}/10`}</span> <strong>${formaterNombreCompact(j.prestige_points || 0, 'pts', 0)}</strong></td>
+                        <td style="color:#38bdf8; font-weight:800;">${htmlNombreCompact(j.patrimoine || 0, '€', 0)}</td>
+                        <td class="money-text">${htmlNombreCompact(j.argent || 0, '€', 0)}</td>
+                        <td class="gold-text">${htmlNombreCompact(j.stock_or || 0, 'g', 0)}</td>
                         <td>J${j.jour}</td>
                     </tr>
                 `;
