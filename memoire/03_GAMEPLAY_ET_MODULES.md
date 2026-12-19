@@ -12,10 +12,11 @@
 ---
 
 ## 2. Chaîne Minière, Prospection, Matériel & RH
-- **Orpaillage & Détecteurs (`Niv. 0 à 3`) :** Équipe manuelle de `0` à `10` mineurs affectable depuis le QG sur toute fosse ouverte, boostée par les détecteurs d'or (`+25 %`, `+60 %`, `+100 %`).
-- **Carottage Multi-Foreuses & Ouverture de Fosse :**
+- **Orpaillage & Détecteurs (`Niv. 0 à 3`) :** Équipe manuelle de `0` à `10` mineurs affectable **uniquement depuis la 1ʳᵉ page (`Ma Mine → Fosse & Équipe`)** via `secteur_orpailleurs` sur toute fosse ouverte, boostée par les détecteurs d'or (`+25 %`, `+60 %`, `+100 %`).
+- **Carottage Multi-Foreuses, Ouverture de Fosse & Croissance par Niveau :**
   - Clic sur une tuile vierge = sondage géologique (masquant pureté et réserve réelles avant la fin du forage). Affecter plusieurs foreuses compatibles (propriété ou location) divise la durée du sondage.
-  - Après sondage : **Ouverture de fosse** (`30 %` de la valeur estimée, max `5` concessions actives ou `10` en VIP) ou **Refus du filon** (nouveau secteur après `24h`).
+  - Après sondage : **Ouverture de fosse** (`12 %` de la valeur estimée via `tauxOuvertureFossePct`, y compris sur le Secteur A après réhabilitation ; max `5` concessions actives ou `10` en VIP) ou **Refus du filon** (nouveau secteur après `24h`).
+  - **Croissance par niveau :** Les réserves des parcelles (`multReserveParNiveau = 1.50`) et les tonnages `t/h` des engins (`multTonnageEnginParNiveau = 1.25`) grossissent à chaque niveau géologique, avec affichage compact universel (`k, M, Md, Bn, Qa, Qi`).
 - **Décapage, Chaîne 7 Maillons & Réhabilitation :**
   - Décapage obligatoire des terres stériles (`ratioSterilesDecapage + (profondeur / 100) * coeffSterilesPar100m`) par le trio **Bulldozer + Excavatrice + Camion benne**.
   - Extraction synchronisée en **7 étapes** : `1. Excavation → 2. Transport → 3. Chargement → 4. Trémie → 5. Convoyeur → 6. Traitement → 7. Lavage`.
@@ -24,7 +25,7 @@
   - Révision préventive proportionnelle à l'usure (`35 %` du prix neuf à 100 %).
   - Réparation des pannes (`1h / 2h / 4h`) mobilisant **1 mécanicien**, **1 grue adaptée avec ses 2 conducteurs** et les **pièces détachées** correspondantes.
   - Enchères/brocante et location entre PDG autorisées jusqu'à `3 niveaux` d'écart (`ecartMaxNiveauOccasion`), avec compteurs `(X)` sur tous les filtres de catégories dans Matériel.
-- **RH & Directeurs :** `2` conducteurs/engin roulant, `1` mécanicien/installation fixe + `1/3` roulants, `1` chef d'équipe/8 ouvriers, et `6` directeurs (`DAF`, `GEOLOGUE`, `METALLURGISTE`, `MAINTENANCE`, `HSE`, `RSE` + `+15 %` synergie si 6/6).
+- **RH & Directeurs Évolutifs :** `2` conducteurs/engin roulant, `1` mécanicien/installation fixe + `1/3` roulants, `1` chef d'équipe/8 ouvriers, et `6` directeurs (`DAF`, `GEOLOGUE`, `METALLURGISTE`, `MAINTENANCE`, `HSE`, `RSE` + `+15 %` synergie si 6/6) promouvables jusqu'au rang correspondant au niveau du PDG (`rangCadreParNiveauJoueur = 1`).
 
 ---
 
@@ -44,7 +45,7 @@
 ## 4. Consortiums, R&D, Social, VIP & Administration
 - **Consortiums & Alliances (`Niv. 1 à 5`) :**
   - Bonus passifs collectifs (`+2 %` or et `-2 %` carburant par niveau d'alliance), grades (`FONDATEUR`, `OFFICIER`, `MEMBRE`), recrutement ouvert ou sur candidature, trésorerie commune (dons € et or) et **5 Mégaprojets Coopératifs en 4 étapes séquentielles**.
-- **Laboratoire R&D & Robots IA :** 5 technologies améliorables jusqu'au Niv. 5 (`rendement_lavage`, `economie_carburant`, `economie_eau`, `longevite_engins`, `forage_profond`), parfaitement synchronisées avec le moteur des Robots IA (`botPlayersEngine.js`).
+- **Laboratoire R&D Évolutif & Robots IA :** 5 technologies (`rendement_lavage`, `economie_carburant`, `economie_eau`, `longevite_engins`, `forage_profond`) débloquant `+5` rangs par niveau du PDG (`niveauxRdParNiveauJoueur = 5`), synchronisées avec les Robots IA (`botPlayersEngine.js`).
 - **Tchat Natif, Profils PDG & Forum :**
   - Salons **Général**, **Alliance `[TAG]`** et **Messages Privés** (menu déroulant + saisie libre de pseudo), avec alertes temps réel (badge rouge sur `💬 Tchat Joueurs` + toast).
   - Compteur cliquable en pied de page `🟢 X connecté(s)` basé sur `users.last_active_at < 3 min`, fiche profil PDG éditable (`✏️ Mon profil PDG`) et MP en un clic.

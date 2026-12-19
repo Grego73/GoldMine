@@ -130,22 +130,40 @@ function rendreTrombinoscope(data) {
     const cout = Math.round(data.tarifs.coutCadre).toLocaleString();
     const salaire = Math.round(data.tarifs.salaireCadreJour).toLocaleString();
 
-    grid.innerHTML = data.trombinoscope.map(c => `
+    grid.innerHTML = data.trombinoscope.map(c => {
+        const rang = parseInt(c.rang, 10) || (c.recrute ? 1 : 0);
+        const maxRang = parseInt(c.maxRang, 10) || 1;
+        const peutPromouvoir = c.recrute && rang < maxRang && (parseFloat(c.coutPromotion) || 0) > 0;
+        const coutPromoStr = typeof formaterNombreCompact === 'function'
+            ? formaterNombreCompact(c.coutPromotion, '€', 0)
+            : `${Math.round(c.coutPromotion || 0).toLocaleString()} €`;
+
+        const btnPromoHtml = !c.recrute
+            ? ''
+            : peutPromouvoir
+            ? `<button class="ui fluid yellow button" style="margin-bottom:6px;" onclick="gererCadre('${c.code}', 'promote')">🎖️ Promouvoir Rang ${rang + 1}/${maxRang} (${coutPromoStr})</button>`
+            : `<button class="ui fluid teal mini button" style="margin-bottom:6px;" disabled>🏆 Rang Max Niv. ${data.niveauJoueur || 1} (${rang}/${maxRang})</button>`;
+
+        return `
         <div class="ui inverted segment" style="border-left: 4px solid ${c.recrute ? '#34d399' : '#57534e'}; display:flex; flex-direction:column; justify-content:space-between;">
             <div>
-                <span class="ui blue label" style="margin-bottom:6px;">${c.pole}</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+                    <span class="ui blue label">${c.pole}</span>
+                    ${c.recrute ? `<span class="ui green label">Rang ${rang}/${maxRang}</span>` : `<span class="ui grey label">Vacant</span>`}
+                </div>
                 <h4 style="color:#fbbf24; margin-bottom:6px;">👔 ${c.poste}</h4>
-                <p style="font-size:0.9em; color:#34d399; margin-bottom:8px;">✨ ${c.bonusDesc}</p>
+                <p style="font-size:0.9em; color:#34d399; margin-bottom:8px;">✨ ${c.bonusDesc}${rang > 1 ? ` <strong>(Puissance ×${rang})</strong>` : ''}</p>
                 <p style="font-size:0.82em; color:#a8a29e;">Signature : ${cout} € | Salaire : ${salaire} €/j</p>
             </div>
             <div style="margin-top:10px;">
                 ${c.recrute
-                    ? `<button class="ui fluid red mini button" onclick="gererCadre('${c.code}', 'fire')">Relever de ses fonctions</button>`
+                    ? `${btnPromoHtml}<button class="ui fluid red mini button" onclick="gererCadre('${c.code}', 'fire')">Relever de ses fonctions</button>`
                     : `<button class="ui fluid green button" onclick="gererCadre('${c.code}', 'hire')">✍️ Recruter ce Directeur</button>`
                 }
             </div>
         </div>
-    `).join('');
+    `;
+    }).join('');
 }
 
 async function gererOuvrier(roleType, action, quantite = 1) {

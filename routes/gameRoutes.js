@@ -564,7 +564,7 @@ router.post('/action', requireAuth, async (req, res) => {
                 p.estDecapee = false;
 
                 message = `🛢️ Forage lancé sur ${p.nom} (${profondeur} m) avec ${nbForeuses} foreuse(s) : durée estimée ${dureeHeures}h (-${coutCarottageReel} €).`;
-            } else if (!p.estOuverte && id !== 0 && id !== parcelleActive) {
+            } else if (p.estOuverte === false || (!p.estOuverte && id !== 0 && id !== parcelleActive)) {
                 const estVipOuv = Boolean(mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
                 const maxActives = (parseInt(cfg.maxConcessionsActives) || 5) + (estVipOuv ? (parseInt(cfg.vipBonusConcessions, 10) || 2) : 0);
                 const nbActives = parcelles.filter((sec, sIdx) => {
@@ -601,16 +601,8 @@ router.post('/action', requireAuth, async (req, res) => {
 
                 message = `⛏️ Fosse ouverte sur ${p.nom} (-${coutOuverture.toLocaleString()} €) ! Décapage requis : ${p.sterilesTotal} t de terres stériles (Bulldozer + Excavatrice + Camion benne).`;
             } else {
-                if (id === parcelleActive) {
-                    await client.query('ROLLBACK');
-                    return res.status(400).json({ error: 'Les orpailleurs manuels travaillent déjà sur cette concession.' });
-                }
-                if (p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0) {
-                    await client.query('ROLLBACK');
-                    return res.status(400).json({ error: `Décapage inachevé sur ${p.nom} (${Math.round(p.sterilesRestants)} t de stériles restantes) !` });
-                }
-                parcelleActive = id;
-                message = `Équipe d'orpaillage manuel affectée sur ${p.nom} (teneur réelle : ${p.pureteReelle} g/t).`;
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `La fosse ${p.nom} est déjà ouverte (affectez vos orpailleurs depuis la page Ma Mine → Fosse & Équipe).` });
             }
 
         } else if (type === 'refuser_fosse') {
