@@ -113,8 +113,8 @@ router.get('/state', requireAuth, async (req, res) => {
             if (p.enAttenteNouveauFilon && p.nouveauFilonAt && Date.now() >= Number(p.nouveauFilonAt)) {
                 forageTermineMaj = true;
                 const nivRegen = Math.max(1, parseInt(mine.niveau, 10) || 1);
-                const multResCfg = Math.max(1, parseFloat(cfg.multReserveParNiveau) || 1.50);
-                const coeffResRegen = 1 + (nivRegen - 1) * (multResCfg - 1);
+                const multResCfg = Math.max(1, parseFloat(cfg.multReserveParNiveau) || 2.5);
+                const coeffResRegen = Math.pow(multResCfg, nivRegen - 1);
                 return {
                     id: idx,
                     nom: p.nom,
@@ -745,26 +745,53 @@ router.post('/action', requireAuth, async (req, res) => {
             const nivGeo = Math.min(10, nouveauNiv);
             const rangEntreprise = nouveauNiv > 10 ? (nouveauNiv - 10) : 0;
 
-            const multResCfg = Math.max(1, parseFloat(cfg.multReserveParNiveau) || 1.50);
-            const multRes = 1 + (nouveauNiv - 1) * (multResCfg - 1);
+            const chantiersEnCours = (parcelles || []).filter(p => p.enCoursForage || p.enCoursRehab);
+            if (chantiersEnCours.length > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    error: `Terminez vos ${chantiersEnCours.length} chantier(s) de forage ou de réhabilitation en cours avant de changer de niveau.`
+                });
+            }
 
-            const multEngCfg = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25);
-            const coeffEngAvant = 1 + (nivJoueur - 1) * (multEngCfg - 1);
-            const coeffEngApres = 1 + (nouveauNiv - 1) * (multEngCfg - 1);
-            const ratioUpgradeFlotte = coeffEngApres / Math.max(0.1, coeffEngAvant);
+            const parcellesLouees = (parcelles || []).filter(p => p.isLeased);
+            if (parcellesLouees.length > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    error: `Attendez la fin de vos baux de parcelles en cours (${parcellesLouees.length}) avant de changer de niveau.`
+                });
+            }
 
-            // Approfondissement géologique réaliste jusqu'à 1 000 m (Niv. 1 à 10) + grossissement des réserves et de la flotte
+            const malusParParcelle = Math.max(0, parseInt(cfg.malusNotorieteParcelleNonRehab, 10) || 15);
+            const nbNonRehab = (parcelles || []).filter(p => p.estOuverte || p.estSondee).length;
+            const malusNotoriete = nbNonRehab * malusParParcelle;
+
+            const multResCfg = Math.max(1, parseFloat(cfg.multReserveParNiveau) || 2.5);
+            const multRes = Math.pow(multResCfg, nouveauNiv - 1);
+
+            const multEngCfg = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0);
+            const ratioUpgradeFlotte = multEngCfg;
+
+            // Remise à neuf géologique des 12 parcelles vierges approfondies (+100 m jusqu'à 1 000 m) avec réserves élargies
             const parcellesApprofondies = (parcelles || []).map((p, idx) => {
                 const profActuelle = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(idx);
                 const profCible = Math.min(1000, profActuelle + (nivGeo <= 10 ? 100 : 0));
-                if (!p.estSondee && !p.enCoursForage && !p.isLeased) {
-                    return {
-                        ...p,
-                        profondeurMetres: profCible,
-                        reserveReelle: Math.round((Math.floor(Math.random() * 2500) + 900) * multRes)
-                    };
-                }
-                return { ...p, profondeurMetres: profCible };
+                return {
+                    id: idx,
+                    nom: p.nom || `Secteur ${String.fromCharCode(65 + idx)}`,
+                    profondeurMetres: profCible,
+                    reserveReelle: Math.round((Math.floor(Math.random() * 2500) + 900) * multRes),
+                    pureteReelle: +(Math.random() * 7.5 + 2.5).toFixed(1),
+                    estSondee: false,
+                    enCoursForage: false,
+                    forageFinAt: null,
+                    forageTotalMs: null,
+                    estOuverte: false,
+                    estDecapee: false,
+                    sterilesTotal: 0,
+                    sterilesRestants: 0,
+                    estimationPurete: null,
+                    estimationReserve: null
+                };
             });
 
             if (ratioUpgradeFlotte > 1.0001) {
@@ -774,15 +801,25 @@ router.post('/action', requireAuth, async (req, res) => {
                          vitesse_min_th = GREATEST(1, ROUND((vitesse_min_th * $1)::numeric)),
                          vitesse_max_th = GREATEST(2, ROUND((vitesse_max_th * $1)::numeric)),
                          vitesse_reglee_th = GREATEST(1, ROUND((vitesse_reglee_th * $1)::numeric))
-                     WHERE owner_id = $2`,
+                     WHERE owner_id = $2 AND statut IN ('ACTIF', 'INACTIF', 'EN_PANNE', 'EN_REPARATION')`,
                     [ratioUpgradeFlotte, userId]
                 );
             }
 
             await client.query(
-                `UPDATE mines SET niveau = $1, prestige_points = $2, parcelles = $3, updated_at = NOW()
-                 WHERE user_id = $4`,
-                [nouveauNiv, nouveauxPrestigePts, JSON.stringify(parcellesApprofondies), userId]
+                `UPDATE player_fleet SET parcelle_index = -1 WHERE owner_id = $1 AND parcelle_index >= 0`,
+                [userId]
+            );
+            await client.query(
+                `UPDATE active_rentals SET parcelle_index = -1 WHERE renter_id = $1 AND parcelle_index >= 0`,
+                [userId]
+            );
+
+            await client.query(
+                `UPDATE mines SET niveau = $1, prestige_points = $2, parcelles = $3, parcelle_active = 0,
+                 marketing_points = GREATEST(1, marketing_points - $4), updated_at = NOW()
+                 WHERE user_id = $5`,
+                [nouveauNiv, nouveauxPrestigePts, JSON.stringify(parcellesApprofondies), malusNotoriete, userId]
             );
 
             const libellePalier = rangEntreprise > 0

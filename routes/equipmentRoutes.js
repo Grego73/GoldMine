@@ -132,8 +132,8 @@ router.get('/', requireAuth, async (req, res) => {
         const mineInfoRes = await pool.query('SELECT pieces_stock, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
         const piecesStock = mineInfoRes.rows.at(0)?.pieces_stock || {};
         const nivActuel = Math.max(1, parseInt(mineInfoRes.rows.at(0)?.niveau, 10) || 1);
-        const multEngCfg = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25);
-        const coeffTonnageNiv = 1 + (nivActuel - 1) * (multEngCfg - 1);
+        const multEngCfg = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0);
+        const coeffTonnageNiv = Math.pow(multEngCfg, nivActuel - 1);
 
         const tarifsPieces = {};
         for (const fam of FAMILLES_MATERIEL) {
@@ -203,8 +203,8 @@ router.post('/buy-new', requireAuth, async (req, res) => {
         const prix = prixUnitaire * qte;
 
         const nivAchat = Math.max(1, parseInt(mineRes.rows.at(0).niveau, 10) || 1);
-        const multEngCfg = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25);
-        const coeffTonnageAchat = 1 + (nivAchat - 1) * (multEngCfg - 1);
+        const multEngCfg = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0);
+        const coeffTonnageAchat = Math.pow(multEngCfg, nivAchat - 1);
 
         const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         const argent = parseFloat(mineRes.rows.at(0).argent);
@@ -558,8 +558,8 @@ router.post('/rent', requireAuth, async (req, res) => {
 
             const nivLocOffRes = await client.query('SELECT COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
             const nivLocOff = Math.max(1, parseInt(nivLocOffRes.rows.at(0)?.niveau, 10) || 1);
-            const multEngCfgLoc = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25);
-            const coeffTonnageLoc = 1 + (nivLocOff - 1) * (multEngCfgLoc - 1);
+            const multEngCfgLoc = Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0);
+            const coeffTonnageLoc = Math.pow(multEngCfgLoc, nivLocOff - 1);
 
             const prodTonnesLoc = +(parseFloat(item.prod_tonnes || 0) * coeffTonnageLoc).toFixed(1);
             const vMin = Math.max(1, Math.round((parseFloat(item.vitesse_min_th) || 30) * coeffTonnageLoc));
