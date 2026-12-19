@@ -82,10 +82,9 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
     let blocSecteurHtml = '';
     if (zone === 'flotte') {
         const listeP = (typeof parcelles !== 'undefined' && Array.isArray(parcelles)) ? parcelles : [];
-        const secAct = (typeof etat !== 'undefined' && etat.parcelleActive !== undefined) ? parseInt(etat.parcelleActive) : 0;
         const optsSec = listeP.map((sec, sIdx) => {
-            const ouv = sec.estSondee && (sec.estOuverte || sIdx === 0 || sIdx === secAct);
-            return ouv ? `<option value="${sIdx}" ${String(fActuel.sec) === String(sIdx) ? 'selected' : ''}>🗺️ ${sec.nom}</option>` : '';
+            const tagFilon = sec.enAttenteNouveauFilon ? ' (⏳ Filon refusé)' : '';
+            return `<option value="${sIdx}" ${String(fActuel.sec) === String(sIdx) ? 'selected' : ''}>🗺️ ${sec.nom}${tagFilon}</option>`;
         }).join('');
         blocSecteurHtml = `
             <div style="display:flex; align-items:center; gap:6px; margin-left:auto;">
