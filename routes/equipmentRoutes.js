@@ -872,10 +872,10 @@ router.post('/fix-breakdown', requireAuth, async (req, res) => {
         stock[stockKey] = dispo - piecesRequises;
 
         const msgGrue = grueAssigneeId ? ' + 1 grue avec équipage' : '';
-        const msgFix = `🔧 Réparation lancée sur ${engin.nom} (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}, 1 mécanicien${msgGrue} mobilisé pendant ${dureeH}h).`;
+        const msgFix = `🔧 Réparation lancée sur ${engin.nom} — évacué vers l'atelier (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}, 1 mécanicien${msgGrue} mobilisé pendant ${dureeH}h).`;
         await client.query('UPDATE mines SET pieces_stock = $1 WHERE user_id = $2', [JSON.stringify(stock), userId]);
         await client.query(
-            `UPDATE player_fleet SET statut = 'EN_REPARATION', reparation_fin_at = $1, reparation_grue_id = $2 WHERE id = $3`,
+            `UPDATE player_fleet SET statut = 'EN_REPARATION', parcelle_index = -1, reparation_fin_at = $1, reparation_grue_id = $2 WHERE id = $3`,
             [finAt, grueAssigneeId, fleetId]
         );
         await logEquipement(client, userId, msgFix);
