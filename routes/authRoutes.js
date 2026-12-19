@@ -26,6 +26,35 @@ router.get('/welcome-text', async (req, res) => {
     }
 });
 
+// 0 BIS. VARIABLES PUBLIQUES D'ÉQUILIBRAGE (POUR RÈGLES & VITRINE 100% BDD)
+router.get('/public-config', (req, res) => {
+    try {
+        const cfg = getGameConfig();
+        const maxConcBase = parseInt(cfg.maxConcessionsActives, 10) || 5;
+        const bonusVipConc = parseInt(cfg.vipBonusConcessions, 10) || 5;
+        res.json({
+            maxConcessionsActives: maxConcBase,
+            maxConcessionsVip: maxConcBase + bonusVipConc,
+            tauxOuvertureFossePct: Math.round((parseFloat(cfg.tauxOuvertureFossePct) || 0.12) * 100),
+            delaiNouveauFilonHeures: parseInt(cfg.delaiNouveauFilonHeures, 10) || 24,
+            dureeValiditePermisEauHeures: parseInt(cfg.dureeValiditePermisEauHeures, 10) || 72,
+            delaiPaiementFactureJours: parseInt(cfg.delaiPaiementFactureJours, 10) || 3,
+            penaliteRetardFacturePct: Math.round((parseFloat(cfg.penaliteRetardFacturePct) || 0.20) * 100),
+            ratioEndettementMaxPct: Math.round((parseFloat(cfg.ratioEndettementMax) || 0.33) * 100),
+            remiseMaxVenteOrPct: Math.round((parseFloat(cfg.remiseMaxVenteOrPct) || 0.30) * 100),
+            commissionBrocantePct: Math.round((parseFloat(cfg.commissionBrocantePct) || 0.05) * 100),
+            ecartMaxNiveauOccasion: parseInt(cfg.ecartMaxNiveauOccasion, 10) || 3,
+            seuilSaturationMondePct: Math.round((parseFloat(cfg.seuilSaturationMondePct) || 0.70) * 100),
+            niveauSaturationMonde: parseInt(cfg.niveauSaturationMonde, 10) || 10,
+            vipBonusOrPct: Math.round((parseFloat(cfg.vipBonusOrPct) || 0.10) * 100),
+            vipReductionUsurePct: Math.round((parseFloat(cfg.vipReductionUsurePct) || 0.15) * 100),
+            vipGrammesOrParJeton: parseInt(cfg.vipGrammesOrParJeton, 10) || 50
+        });
+    } catch (err) {
+        res.status(503).json({ error: 'Configuration temporairement indisponible.' });
+    }
+});
+
 // 1. INSCRIPTION
 router.post('/register', async (req, res) => {
     const { username, email, password } = req.body;

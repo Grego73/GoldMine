@@ -2590,7 +2590,8 @@ function rendreChantierSecteur(idx) {
     }
 
     if (p.estSondee && st.affectes.length > 0) {
-        if (etat.vipActif) {
+        const vipVariateurActif = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+        if (vipVariateurActif) {
             const sommeReglee = st.affectes.reduce((acc, e) => acc + (parseFloat(e.vitesse_reglee_th) || 0), 0);
             const sommeMax = st.affectes.reduce((acc, e) => acc + (parseFloat(e.vitesse_max_th) || 60), 0) || 1;
             const pctInit = Math.max(10, Math.min(100, Math.round((sommeReglee / sommeMax) * 100)));

@@ -8,7 +8,7 @@ const { pool, initDB } = require('./config/db');
 const { loadGameConfig } = require('./config/gameConfig');
 const LINKS = require('./config/links');
 const { APP_VERSION } = require('./config/version');
-const { synchroniserHorlogeServeur, forcerClotureMarche4h, executerCronHoraire } = require('./utils/gameEngine');
+const { synchroniserHorlogeServeur } = require('./utils/gameEngine');
 
 const authRoutes = require('./routes/authRoutes');
 const gameRoutes = require('./routes/gameRoutes');
@@ -54,6 +54,7 @@ app.use((req, res, next) => {
         const uid = Number(req.session.userId);
         const now = Date.now();
         if (now - (_lastPresencePing.get(uid) || 0) > 20 * 1000) {
+            if (_lastPresencePing.size > 5000) _lastPresencePing.clear();
             _lastPresencePing.set(uid, now);
             pool.query('UPDATE users SET last_active_at = CURRENT_TIMESTAMP WHERE id = $1', [uid]).catch(() => {});
         }
@@ -108,12 +109,15 @@ function demarrerHorloge() {
 // Routes toujours accessibles (même en maintenance)
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
-app.use('/api/cron', cronRoutes);
+app.use('/api/cron', async (req, res, next) => {
+    try { await loadGameConfig(); } catch (e) {}
+    next();
+}, cronRoutes);
 
 app.get('/api/health', async (req, res) => {
     try {
-        await synchroniserHorlogeServeur();
-        res.json({ status: 'ok', timestamp: new Date().toISOString() });
+        await pool.query('SELECT 1');
+        res.json({ status: 'ok', maintenance: isMaintenance, timestamp: new Date().toISOString() });
     } catch (err) {
         res.status(500).json({ status: 'error', error: err.message });
     }

@@ -359,9 +359,9 @@ async function executerSuperRobotOmnipotent(clientDb, userId, username, cfg, opt
     }
 
     // 4. Laboratoire R&D : montée progressive des 5 technologies jusqu'au Niv. 5
-    const TECHS_RD = ['hydrometallurgie', 'motorisation', 'recyclage_eau', 'alliages', 'geophysique'];
-    const coutRdBase = parseFloat(cfg.coutBaseRecherche) || 20000;
-    const multRd = parseFloat(cfg.multiplicateurCoutRecherche) || 2.2;
+    const TECHS_RD = ['rendement_lavage', 'economie_carburant', 'economie_eau', 'longevite_engins', 'forage_profond'];
+    const coutRdBase = parseFloat(cfg.coutBaseRecherche) || 25000;
+    const multRd = parseFloat(cfg.multCoutRecherche) || 2.2;
     for (const tech of TECHS_RD) {
         const nivTech = parseInt(rdLevels[tech], 10) || 0;
         if (nivTech < 5) {

@@ -1,3 +1,11 @@
+function echapperHtmlCon(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
 async function chargerModuleConsortium() {
     const container = document.getElementById('consortium-main-container');
     if (!container) return;
@@ -38,12 +46,12 @@ function rendreInterfaceConsortium(data) {
                     <div style="background:#141210; border:1px solid #44403c; border-radius:8px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                         <div style="flex:1; min-width:220px;">
                             <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
-                                <span class="ui purple mini label" style="margin:0;">[${c.tag}]</span>
-                                <strong style="color:#f5f5f4; font-size:1.05em;">${c.nom}</strong>
+                                <span class="ui purple mini label" style="margin:0;">[${echapperHtmlCon(c.tag)}]</span>
+                                <strong style="color:#f5f5f4; font-size:1.05em;">${echapperHtmlCon(c.nom)}</strong>
                                 <span class="ui yellow mini label" style="margin:0;">⭐ Niv. ${c.niveau_alliance || 1}</span>
                                 ${ouvert ? '<span class="ui green mini basic label" style="margin:0;">🔓 Ouvert</span>' : '<span class="ui orange mini label" style="margin:0;">🔒 Sur candidature</span>'}
                             </div>
-                            ${c.description ? `<div style="color:#a8a29e; font-size:0.88em; margin-bottom:6px; font-style:italic;">« ${c.description} »</div>` : ''}
+                            ${c.description ? `<div style="color:#a8a29e; font-size:0.88em; margin-bottom:6px; font-style:italic;">« ${echapperHtmlCon(c.description)} »</div>` : ''}
                             <div style="display:flex; flex-wrap:wrap; gap:12px; font-size:0.85em; color:#d6d3d1;">
                                 <span>👑 Fondateur : <strong>${c.leader_name || '---'}</strong></span>
                                 <span>👥 Membres : <strong>${c.nb_membres} / ${c.max_membres || data.maxMembres}</strong></span>
@@ -659,7 +667,10 @@ async function dissoudreConsortium() {
     const res = await fetch('/api/consortium/disband', { method: 'POST' });
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
-    if (data.success) await chargerModuleConsortium();
+    if (data.success) {
+        if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+        await chargerModuleConsortium();
+    }
 }
 
 
@@ -668,6 +679,9 @@ async function quitterConsortium() {
     const res = await fetch('/api/consortium/leave', { method: 'POST' });
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
-    if (data.success) await chargerModuleConsortium();
+    if (data.success) {
+        if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+        await chargerModuleConsortium();
+    }
 }
 

@@ -965,8 +965,13 @@ router.post('/event-choice', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Aucun événement en attente' });
         }
         const choix = ev.choix.find(c => c.id === choiceId) || ev.choix.at(0);
+        const coutEvent = parseFloat(choix.effet.argent) || 0;
+        if (coutEvent < 0 && parseFloat(mine.argent) < Math.abs(coutEvent)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Trésorerie insuffisante (${Math.abs(coutEvent).toLocaleString()} € requis pour cette option).` });
+        }
 
-        const argent = parseFloat(mine.argent) + (choix.effet.argent || 0);
+        const argent = parseFloat(mine.argent) + coutEvent;
         const moral = Math.max(0, Math.min(100, parseFloat(mine.moral) + (choix.effet.moral || 0)));
         const deltaUsure = parseFloat(choix.effet.usure) || 0;
         const usure = Math.max(0, Math.min(100, parseFloat(mine.usure) + deltaUsure));

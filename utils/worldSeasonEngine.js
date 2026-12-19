@@ -97,6 +97,7 @@ async function lancerNouveauMonde(clientDb, cfg, motif = 'Saturation mondiale at
     const argentDepart = parseFloat(cfg.argentDepart) || 15000;
     const usersRes = await clientDb.query('SELECT id, username FROM users WHERE is_banned = FALSE');
 
+    await clientDb.query('DELETE FROM parcel_leases');
     await clientDb.query('DELETE FROM market_sell_orders');
     await clientDb.query('DELETE FROM gold_market_listings');
     await clientDb.query('DELETE FROM consortium_project_boosts');
@@ -107,6 +108,8 @@ async function lancerNouveauMonde(clientDb, cfg, motif = 'Saturation mondiale at
     await clientDb.query('DELETE FROM player_loans');
     await clientDb.query('DELETE FROM player_savings');
 
+    const dureeValiditeH = parseFloat(cfg.dureeValiditePermisEauHeures) || 72;
+    const expireSecteurA = new Date(Date.now() + dureeValiditeH * 3600 * 1000).toISOString();
 
     for (const u of usersRes.rows) {
         const nouvellesParcelles = new Array(12).fill(null).map((_, idx) => {
@@ -126,16 +129,20 @@ async function lancerNouveauMonde(clientDb, cfg, motif = 'Saturation mondiale at
                 sterilesTotal: 0,
                 sterilesRestants: 0,
                 estimationPurete: idx === 0 ? 5.0 : null,
-                estimationReserve: idx === 0 ? 1500 : null
+                estimationReserve: idx === 0 ? 1500 : null,
+                permisEauStatut: idx === 0 ? 'ACCORDE' : 'AUCUN',
+                permisEauInstructionFinAt: null,
+                permisEauExpireAt: idx === 0 ? expireSecteurA : null,
+                permisEauProchaineDemandeAt: null
             };
         });
 
         await clientDb.query(
-            `UPDATE mines SET jour = 1, niveau = 1, prestige_points = 0, argent = $1, stock_or = 0,
+            `UPDATE mines SET jour = 1, niveau = 1, rang_entreprise = 1, prestige_points = 0, argent = $1, stock_or = 0,
              mineurs = 5, foreuses = 0, conducteurs = 0, mecaniciens = 0, chefs_equipe = 0,
-             cadres = '[]'::jsonb, moral = 80, usure = 0, cadence = 1, marketing_points = 10,
+             cadres = '[]'::jsonb, research_levels = '{}'::jsonb, moral = 80, usure = 0, cadence = 1, marketing_points = 10,
              parcelle_active = 0, parcelles = $2, pending_event = NULL, pieces_detachees = 0,
-             pieces_stock = '{}'::jsonb, frais_semaine_accumules = 0, facture_en_attente = 0,
+             pieces_stock = '{}'::jsonb, frais_semaine_accumules = 0, facture_en_attente = 0, facture_echeance_at = NULL,
              detecteur_niveau = 0, updated_at = NOW()
              WHERE user_id = $3`,
             [argentDepart, JSON.stringify(nouvellesParcelles), u.id]

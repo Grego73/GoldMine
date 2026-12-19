@@ -573,9 +573,10 @@ async function executerSynchronisationHorloge() {
             }
 
             if (modifie) {
+                const parcsNettoyes = parcs.filter(sec => !sec || !sec._retirerBailTermine).map((sec, idxClean) => sec ? { ...sec, id: idxClean } : sec);
                 await client.query(
                     `UPDATE mines SET parcelles = $1, moral = $2, marketing_points = $3 WHERE user_id = $4`,
-                    [JSON.stringify(parcs), moralR, mktR, mr.user_id]
+                    [JSON.stringify(parcsNettoyes), moralR, mktR, mr.user_id]
                 );
                 if (secteursTermines.length > 0) {
                     await client.query(
@@ -1381,7 +1382,13 @@ async function forcerClotureMarche4h() {
 
         const heuresCycle = Math.max(1, parseInt(cfg.cycleMarcheHeures, 10) || 4);
         const ancreCycleActuelMs = getAncreCycleParisMs(heuresCycle);
-        const heureLabel = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+        const dernierCycleMs = mkt.last_market_tick ? new Date(mkt.last_market_tick).getTime() : 0;
+        if (dernierCycleMs >= ancreCycleActuelMs) {
+            await client.query('ROLLBACK');
+            const heureDejaStr = new Date(ancreCycleActuelMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+            return { success: true, alreadyDone: true, trace: [`ℹ️ Clôture du cycle ${heureDejaStr} (Paris) déjà exécutée.`] };
+        }
+        const heureLabel = new Date(ancreCycleActuelMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
 
         historique.push({ label: heureLabel, cours: coursOr });
         if (historique.length > 24) historique.shift();
@@ -1534,8 +1541,10 @@ async function forcerCycleQuotidien() {
 }
 
 async function forcerFactureHebdomadaire() {
+    const cfg = getGameConfig();
     const trace = [];
     const client = await pool.connect();
+
     try {
         await client.query('BEGIN');
         const resMinesWeek = await client.query(`

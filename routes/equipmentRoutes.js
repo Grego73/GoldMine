@@ -943,7 +943,7 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
     const mode = ['SYNC', 'BALANCE_SURPLUS'].includes(req.body.mode) ? req.body.mode : 'PCT';
     const pct = Math.max(10, Math.min(100, parseFloat(req.body.pct) || 100));
 
-    if (isNaN(pIdx) || pIdx < 0 || pIdx > 11) {
+    if (isNaN(pIdx) || pIdx < 0 || pIdx > 20) {
         return res.status(400).json({ error: 'Secteur invalide.' });
     }
 
@@ -1176,14 +1176,20 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
     const { targetType, targetId, parcelleIndex } = req.body;
     const userId = req.session.userId;
     const pIdx = parseInt(parcelleIndex);
-    if (isNaN(pIdx) || pIdx < -1 || pIdx > 11) return res.status(400).json({ error: 'Secteur invalide.' });
+    if (isNaN(pIdx) || pIdx < -1 || pIdx > 20) return res.status(400).json({ error: 'Secteur invalide.' });
 
     try {
         const table = targetType === 'RENTAL' ? 'active_rentals' : 'player_fleet';
         const ownerCol = targetType === 'RENTAL' ? 'renter_id' : 'owner_id';
 
-        const prevRes = await pool.query(`SELECT parcelle_index, categorie FROM ${table} WHERE id = $1 AND ${ownerCol} = $2`, [targetId, userId]);
-        const prevIdx = prevRes.rows.length > 0 ? parseInt(prevRes.rows.at(0).parcelle_index, 10) : -1;
+        const prevRes = await pool.query(`SELECT parcelle_index, categorie, statut FROM ${table} WHERE id = $1 AND ${ownerCol} = $2`, [targetId, userId]);
+        if (prevRes.rows.length === 0) return res.status(404).json({ error: 'Engin introuvable.' });
+        const statutActuel = prevRes.rows.at(0).statut;
+        const statutAttendu = targetType === 'RENTAL' ? 'EN_COURS' : 'ACTIF';
+        if (statutActuel !== statutAttendu) {
+            return res.status(400).json({ error: `Action impossible : cet engin est actuellement "${statutActuel}".` });
+        }
+        const prevIdx = parseInt(prevRes.rows.at(0).parcelle_index, 10);
         const estForeuse = (prevRes.rows.at(0)?.categorie || '').toLowerCase().includes('forag');
 
         if (pIdx === -1) {

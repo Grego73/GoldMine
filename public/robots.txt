@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /admin/
+Disallow: /api/
 
-Sitemap: https://goldmine-m1nl.onrender.com/sitemap-gm.xml
+Sitemap: https://goldmine-m1nl.onrender.com/sitemap.xml

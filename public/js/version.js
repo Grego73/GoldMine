@@ -14,20 +14,23 @@
 })();
 
 document.addEventListener('DOMContentLoaded', async () => {
-    if (!window.location.pathname.includes('/admin')) return;
-
-    const el = document.querySelector('.app-version');
-    if (!el) return;
-
+    const elAdmin = document.querySelector('.app-version');
+    const elPublic = document.getElementById('app-version');
+    if (!elAdmin && !elPublic) return;
 
     try {
         const res = await fetch('/api/version?t=' + Date.now());
         if (!res.ok) return;
         const data = await res.json();
-        el.textContent = `✅ En ligne : v${data.version}`;
-        el.style.color = '#4ade80';
+        if (elAdmin) {
+            elAdmin.textContent = `✅ En ligne : v${data.version}`;
+            elAdmin.style.color = '#4ade80';
+        }
+        if (elPublic) {
+            elPublic.textContent = `v${data.version}`;
+        }
     } catch (err) {
-        el.textContent = '⚠️ Version inaccessible';
+        if (elAdmin) elAdmin.textContent = '⚠️ Version inaccessible';
     }
 });
 

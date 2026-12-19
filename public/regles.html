@@ -84,7 +84,7 @@
                     <tr>
                         <td><span class="ui purple label">Facture Hebdo</span></td>
                         <td><strong>Tous les 7 jours</strong></td>
-                        <td>Édition de la facture hebdomadaire (salaires, carburant, loyers). Vous disposez de <strong>3 jours</strong> pour la régler avant saisie fiscale automatique majorée de <strong>+20 %</strong>.</td>
+                        <td>Édition de la facture hebdomadaire (salaires, carburant, loyers). Vous disposez de <strong><span data-cfg="delaiPaiementFactureJours">3</span> jours</strong> pour la régler avant saisie fiscale automatique majorée de <strong>+<span data-cfg="penaliteRetardFacturePct">20</span> %</strong>.</td>
                     </tr>
                 </tbody>
             </table>
@@ -95,8 +95,8 @@
             <div class="ui segment mine-card">
                 <h3 class="ui dividing header mine-header">⛏️ 3. Règles d'Exploitation & Environnement</h3>
                 <ul style="color:#d6d3d1; line-height:1.75; padding-left:18px;">
-                    <li><strong>Quota de concessions actives :</strong> Maximum <strong>5 fosses ouvertes simultanément</strong> (ou <strong>7</strong> avec le Pass VIP). Une fosse épuisée (<code>0 t</code>) ou en réhabilitation est libérée du quota.</li>
-                    <li><strong>Permis d'Utilisation des Eaux :</strong> Obligatoire sur chaque nouvelle concession (hors Secteur A initial) pour faire tourner l'étape <em>Lavage</em>. Validité de <strong>72h</strong> après instruction administrative.</li>
+                    <li><strong>Quota de concessions actives :</strong> Maximum <strong><span data-cfg="maxConcessionsActives">5</span> fosses ouvertes simultanément</strong> (ou <strong><span data-cfg="maxConcessionsVip">10</span></strong> avec le Pass VIP). Une fosse épuisée (<code>0 t</code>) ou en réhabilitation est libérée du quota.</li>
+                    <li><strong>Permis d'Utilisation des Eaux :</strong> Obligatoire sur chaque nouvelle concession (hors Secteur A initial) pour faire tourner l'étape <em>Lavage</em>. Validité de <strong><span data-cfg="dureeValiditePermisEauHeures">72</span>h</strong> après instruction administrative.</li>
                     <li><strong>Décapage préalable :</strong> Aucune extraction d'or n'est possible tant que les terres stériles de couverture n'ont pas été évacuées.</li>
                     <li><strong>Grève sous 25 % de moral :</strong> Si le moral de l'équipe tombe sous <strong>25 %</strong>, l'extraction manuelle est totalement stoppée jusqu'au versement d'une prime ou baisse de cadence.</li>
                 </ul>
@@ -105,10 +105,10 @@
             <div class="ui segment mine-card">
                 <h3 class="ui dividing header mine-header">⚖️ 4. Règles Commerciales, Bancaires & Saisons</h3>
                 <ul style="color:#d6d3d1; line-height:1.75; padding-left:18px;">
-                    <li><strong>Plafond d'endettement :</strong> Le cumul de vos emprunts bancaires ne peut pas dépasser <strong>33 % de votre patrimoine net</strong>.</li>
-                    <li><strong>Encadrement des prix de l'or :</strong> Sur le marché entre PDG, la remise maximale autorisée sous le cours officiel est plafonnée à <strong>-30 %</strong> (commission 5 %).</li>
-                    <li><strong>Écart de niveaux (Occasion) :</strong> L'achat ou la location de matériel entre PDG est limité à un écart maximal de <strong>3 niveaux géologiques</strong>.</li>
-                    <li><strong>Saisons Mondiales & Nouveau Monde :</strong> Dès que <strong>70 % des PDG actifs</strong> atteignent le Niveau 10 (1 000 m), le Top 10 est inscrit au <strong>Panthéon</strong> et une nouvelle saison démarre collectivement pour tous.</li>
+                    <li><strong>Plafond d'endettement :</strong> Le cumul de vos emprunts bancaires ne peut pas dépasser <strong><span data-cfg="ratioEndettementMaxPct">33</span> % de votre patrimoine net</strong>.</li>
+                    <li><strong>Encadrement des prix de l'or :</strong> Sur le marché entre PDG, la remise maximale autorisée sous le cours officiel est plafonnée à <strong>-<span data-cfg="remiseMaxVenteOrPct">30</span> %</strong> (commission <span data-cfg="commissionBrocantePct">5</span> %).</li>
+                    <li><strong>Écart de niveaux (Occasion) :</strong> L'achat ou la location de matériel entre PDG est limité à un écart maximal de <strong><span data-cfg="ecartMaxNiveauOccasion">3</span> niveaux géologiques</strong>.</li>
+                    <li><strong>Saisons Mondiales & Nouveau Monde :</strong> Dès que <strong><span data-cfg="seuilSaturationMondePct">70</span> % des PDG actifs</strong> atteignent le Niveau <span data-cfg="niveauSaturationMonde">10</span> (1 000 m), le Top 10 est inscrit au <strong>Panthéon</strong> et une nouvelle saison démarre collectivement pour tous.</li>
                 </ul>
             </div>
         </div>
@@ -133,7 +133,7 @@
             <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
                 <li><strong>Étape 1 — Orpaillage artisanal :</strong> Recrutez jusqu'à <strong>10 mineurs manuels</strong> depuis le QG et équipez-les des <strong>Détecteurs d'or</strong> (Niv. 1 VLF <code>+25 %</code>, Niv. 2 Multi-Fréquences <code>+60 %</code>, Niv. 3 Induction Pulsée <code>+100 %</code>) pour générer vos premiers grammes d'or sans installation lourde.</li>
                 <li><strong>Étape 2 — Carottage multi-foreuses :</strong> Dans <em>Prospection</em>, affectez une ou plusieurs <strong>Foreuses</strong> compatibles avec la profondeur du secteur (<strong>Petit</strong> &le; 20 m, <strong>Moyen</strong> &le; 40 m, <strong>Géant</strong> &le; 60 m au Niv. 1) avec <strong>2 conducteurs par foreuse</strong>. Mettre plusieurs foreuses sur un même secteur divise d'autant la durée du sondage (<strong>-30 %</strong> supplémentaires avec le <em>Chef Géologue</em>).</li>
-                <li><strong>Étape 3 — Ouvrir ou Refuser le filon :</strong> Comparez la teneur estimée (<code>g/t</code>) et la réserve. Ouvrez la fosse (coût : <strong>30 %</strong> de la valeur estimée) ou <strong>Refusez le filon</strong> pour laisser un nouveau gisement se former en <strong>24h</strong>.</li>
+                <li><strong>Étape 3 — Ouvrir ou Refuser le filon :</strong> Comparez la teneur estimée (<code>g/t</code>) et la réserve. Ouvrez la fosse (coût : <strong><span data-cfg="tauxOuvertureFossePct">12</span> %</strong> de la valeur estimée) ou <strong>Refusez le filon</strong> pour laisser un nouveau gisement se former en <strong><span data-cfg="delaiNouveauFilonHeures">24</span>h</strong>.</li>
                 <li><strong>Étape 4 — Décapage & Réhabilitation :</strong> Affectez le trio <strong>Bulldozer (Décapage) + Excavatrice + Camion benne</strong> pour évacuer les terres stériles avant l'extraction, puis réutilisez ce même trio lorsque la fosse atteint <code>0 t</code> pour la réhabiliter et regagner un filon neuf + bonus de notoriété RSE.</li>
             </ul>
         </div>
@@ -282,10 +282,22 @@ function ouvrirSousOngletRules(tab) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     if (window.location.hash === '#guide') {
         ouvrirSousOngletRules('guide');
     }
+    try {
+        const res = await fetch('/api/auth/public-config');
+        if (res.ok) {
+            const cfg = await res.json();
+            document.querySelectorAll('[data-cfg]').forEach(el => {
+                const key = el.getAttribute('data-cfg');
+                if (cfg[key] !== undefined && cfg[key] !== null) {
+                    el.textContent = cfg[key];
+                }
+            });
+        }
+    } catch (e) {}
 });
 </script>
 </body>

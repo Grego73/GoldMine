@@ -1370,6 +1370,16 @@ router.post('/disband', requireAuth, async (req, res) => {
             [cid]
         );
 
+        await client.query(
+            `UPDATE player_fleet SET statut = 'ACTIF', parcelle_index = -1
+             WHERE id IN (
+                 SELECT cpb.fleet_id FROM consortium_project_boosts cpb
+                 JOIN consortium_projects cp ON cp.id = cpb.project_id
+                 WHERE cp.consortium_id = $1
+             )`,
+            [cid]
+        );
+
         await client.query('DELETE FROM consortiums WHERE id = $1', [cid]);
 
         const uFounder = memsRes.rows.find(m => Number(m.id) === Number(userId));

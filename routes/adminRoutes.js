@@ -193,11 +193,16 @@ router.post('/vip-grant', requireAdmin, requireStrictAdmin, async (req, res) => 
 });
 
 router.post('/toggle-ban', requireAdmin, requireStrictAdmin, async (req, res) => {
-    const { userId } = req.body;
-    await pool.query('UPDATE users SET is_banned = NOT is_banned WHERE id = $1', [userId]);
-    await logAdmin(req.adminUsername, `Bascule bannissement joueur #${userId}`);
+    const uid = parseInt(req.body.userId, 10);
+    if (isNaN(uid) || uid <= 0) return res.status(400).json({ error: 'ID joueur invalide.' });
+    const upd = await pool.query('UPDATE users SET is_banned = NOT is_banned, last_active_at = NULL WHERE id = $1 RETURNING is_banned', [uid]);
+    if (upd.rows.at(0)?.is_banned) {
+        await pool.query(`DELETE FROM user_sessions WHERE (sess->>'userId')::int = $1`, [uid]).catch(() => {});
+    }
+    await logAdmin(req.adminUsername, `Bascule bannissement joueur #${uid}`);
     res.json({ success: true });
 });
+
 
 router.post('/users/:id/role', requireAdmin, requireStrictAdmin, async (req, res) => {
     const uid = parseInt(req.params.id, 10);
@@ -744,11 +749,19 @@ router.delete('/consortiums/:id', requireAdmin, requireStrictAdmin, async (req, 
             return res.status(404).json({ error: 'Consortium introuvable.' });
         }
 
+        await client.query(
+            `UPDATE player_fleet SET statut = 'ACTIF', parcelle_index = -1
+             WHERE id IN (
+                 SELECT cpb.fleet_id FROM consortium_project_boosts cpb
+                 JOIN consortium_projects cp ON cp.id = cpb.project_id
+                 WHERE cp.consortium_id = $1
+             )`,
+            [cid]
+        );
         await client.query('DELETE FROM consortiums WHERE id = $1', [cid]);
-        const adminName = req.session?.user?.username || 'Admin';
         await client.query(
             `INSERT INTO admin_logs (admin_username, action) VALUES ($1, $2)`,
-            [adminName, `🗑️ Suppression du Consortium [${con.tag}] ${con.nom} (#${cid})`]
+            [req.adminUsername, `🗑️ Suppression du Consortium [${con.tag}] ${con.nom} (#${cid})`]
         );
 
         await client.query('COMMIT');
@@ -822,6 +835,9 @@ router.get('/bots', requireAdmin, async (req, res) => {
                 SELECT u.id, u.username, u.last_active_at,
                        m.argent, m.stock_or, m.mineurs, m.conducteurs, m.mecaniciens, m.chefs_equipe,
                        m.detecteur_niveau, m.niveau, m.prestige_points, m.moral, m.parcelle_active,
+                       (m.vip_until IS NOT NULL AND m.vip_until > NOW()) AS vip_actif,
+                       (m.vip_turbo_until IS NOT NULL AND m.vip_turbo_until > NOW()) AS turbo_actif,
+                       COALESCE(m.vip_bot_mode, 0) AS vip_bot_mode,
                        (m.parcelles -> COALESCE(m.parcelle_active, 0))->>'nom' AS secteur_nom,
                        (m.parcelles -> COALESCE(m.parcelle_active, 0))->>'reserveReelle' AS reserve_secteur
                 FROM users u
@@ -888,6 +904,9 @@ router.get('/bots', requireAdmin, async (req, res) => {
 
             return {
                 ...b,
+                vipActif: Boolean(b.vip_actif),
+                turboActif: Boolean(b.turbo_actif),
+                isSuperBot: b.username === 'Magnat_Omega_IA' || Number(b.vip_bot_mode) >= 4,
                 flotte,
                 chaineComplete: manquants.length === 0,
                 nbMaillons: 7 - manquants.length,
