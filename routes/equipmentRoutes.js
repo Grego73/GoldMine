@@ -285,6 +285,10 @@ router.post('/list-sale', requireAuth, async (req, res) => {
             return res.status(404).json({ error: 'Engin introuvable dans votre flotte.' });
         }
         const engin = fleetRes.rows.at(0);
+        if (engin.lot_id) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `📦 Cet engin fait partie du lot "${engin.lot_nom || engin.lot_id}". Retirez-le du lot ou dissolvez le lot avant de le vendre.` });
+        }
         if (engin.statut !== 'ACTIF') {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Cet engin est déjà en vente ou en location.' });
@@ -454,6 +458,10 @@ router.post('/offer-rental', requireAuth, async (req, res) => {
             return res.status(404).json({ error: 'Engin introuvable.' });
         }
         const engin = fleetRes.rows.at(0);
+        if (engin.lot_id) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `📦 Cet engin fait partie du lot "${engin.lot_nom || engin.lot_id}". Retirez-le du lot ou dissolvez le lot avant de le louer.` });
+        }
         if (engin.statut !== 'ACTIF') {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Cet engin n’est pas disponible.' });
@@ -1266,5 +1274,545 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
     }
 });
 
+// =========================================================================
+// 12. LOTS & CHAÎNES CLÉS EN MAIN VIP (CRÉER, AJOUTER, ENLEVER/DIVISER, PILOTER, DISSOUDRE)
+// =========================================================================
+const MAILLONS_CHAINE_7 = new Array('Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage');
+const MAILLONS_DECAPAGE_3 = new Array('Décapage', 'Excavation', 'Transport');
+
+function normaliserMaillonLot(cat) {
+    const c = (cat || '').toLowerCase();
+    if (c.includes('forag')) return 'Forage';
+    if (c.includes('levag') || c.includes('grue')) return 'Levage';
+    if (c.includes('décap') || c.includes('decap')) return 'Décapage';
+    if (c.includes('transport')) return 'Transport';
+    if (c.includes('charg')) return 'Chargement';
+    if (c.includes('trém') || c.includes('trem')) return 'Trémie';
+    if (c.includes('convoy')) return 'Convoyeur';
+    if (c.includes('traitement')) return 'Traitement';
+    if (c.includes('lavage')) return 'Lavage';
+    return 'Excavation';
+}
+
+async function verifierPassVipActif(clientDb, userId) {
+    const mRes = await clientDb.query('SELECT vip_until, parcelles, argent, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+    const mine = mRes.rows.at(0);
+    const estVip = Boolean(mine && mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
+    return { estVip, mine };
+}
+
+router.post('/vip-lots/create', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const { lotType, lotNom, fleetIds, parcelleSource, quantiteLots, catalogId, gabaritFiltre } = req.body;
+    const typeNorm = new Array('SONDAGE', 'DECAPAGE', 'CHAINE_7', 'HOMOGENE').includes(lotType) ? lotType : 'HOMOGENE';
+    const cfg = getGameConfig();
+    const maxEnginsLot = Math.max(2, parseInt(cfg.vipMaxEnginsParLot, 10) || 50);
+    const maxLotsActifs = Math.max(1, parseInt(cfg.vipMaxLotsActifs, 10) || 25);
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { estVip, mine } = await verifierPassVipActif(client, userId);
+        if (!estVip) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: '👑 Fonctionnalité réservée aux PDG disposant d’un Pass VIP actif !' });
+        }
+
+        const lotsExistRes = await client.query(
+            `SELECT COUNT(DISTINCT lot_id) AS cnt FROM player_fleet WHERE owner_id = $1 AND lot_id IS NOT NULL`,
+            [userId]
+        );
+        if ((parseInt(lotsExistRes.rows.at(0)?.cnt, 10) || 0) >= maxLotsActifs) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Limite atteinte : maximum ${maxLotsActifs} lots/chaînes actifs simultanément.` });
+        }
+
+        let selectionIds = Array.isArray(fleetIds)
+            ? fleetIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id) && id > 0)
+            : new Array();
+
+        const pSrc = parcelleSource !== undefined && parcelleSource !== null && parcelleSource !== '' ? parseInt(parcelleSource, 10) : -1;
+        const nbMult = Math.max(1, Math.min(10, parseInt(quantiteLots, 10) || 1));
+
+        // Mode assemblage automatique clé en main si fleetIds n'est pas fourni
+        if (selectionIds.length === 0) {
+            const dispoRes = await client.query(
+                `SELECT * FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND lot_id IS NULL AND parcelle_index = $2 ORDER BY usure_actuelle ASC, id ASC FOR UPDATE`,
+                [userId, isNaN(pSrc) ? -1 : pSrc]
+            );
+            const libres = dispoRes.rows;
+
+            if (typeNorm === 'CHAINE_7') {
+                for (let n = 0; n < nbMult; n++) {
+                    const prisCeTour = new Array();
+                    for (const maillon of MAILLONS_CHAINE_7) {
+                        const cand = libres.find(e => !selectionIds.includes(e.id) && !prisCeTour.includes(e.id) && normaliserMaillonLot(e.categorie) === maillon && (!gabaritFiltre || e.gabarit === gabaritFiltre));
+                        if (!cand) {
+                            await client.query('ROLLBACK');
+                            return res.status(400).json({ error: `Matériel libre insuffisant pour assembler ${nbMult}× Chaîne 7/7 complète (manque : ${maillon}${gabaritFiltre ? ` ${gabaritFiltre}` : ''}).` });
+                        }
+                        prisCeTour.push(cand.id);
+                    }
+                    selectionIds.push(...prisCeTour);
+                }
+            } else if (typeNorm === 'DECAPAGE') {
+                for (let n = 0; n < nbMult; n++) {
+                    const prisCeTour = new Array();
+                    for (const maillon of MAILLONS_DECAPAGE_3) {
+                        const cand = libres.find(e => !selectionIds.includes(e.id) && !prisCeTour.includes(e.id) && normaliserMaillonLot(e.categorie) === maillon && (!gabaritFiltre || e.gabarit === gabaritFiltre));
+                        if (!cand) {
+                            await client.query('ROLLBACK');
+                            return res.status(400).json({ error: `Matériel libre insuffisant pour assembler ${nbMult}× Équipe Décapage/Réhabilitation (manque : ${maillon}).` });
+                        }
+                        prisCeTour.push(cand.id);
+                    }
+                    selectionIds.push(...prisCeTour);
+                }
+            } else if (typeNorm === 'SONDAGE') {
+                const foreusesLibres = libres.filter(e => normaliserMaillonLot(e.categorie) === 'Forage' && (!gabaritFiltre || e.gabarit === gabaritFiltre));
+                if (foreusesLibres.length < nbMult) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `Il faut au moins ${nbMult} foreuse(s) libre(s) sur cet emplacement (disponibles : ${foreusesLibres.length}).` });
+                }
+                selectionIds = foreusesLibres.slice(0, nbMult).map(e => e.id);
+            } else if (typeNorm === 'HOMOGENE') {
+                const catIdNum = parseInt(catalogId, 10);
+                const cands = libres.filter(e => (!catIdNum || parseInt(e.catalog_id, 10) === catIdNum));
+                if (cands.length === 0) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: 'Aucun engin libre correspondant trouvé.' });
+                }
+                const refUsure = Math.round(parseFloat(cands.at(0).usure_actuelle) || 0);
+                const refCat = parseInt(cands.at(0).catalog_id, 10);
+                const memes = cands.filter(e => parseInt(e.catalog_id, 10) === refCat && Math.round(parseFloat(e.usure_actuelle) || 0) === refUsure);
+                if (memes.length < Math.max(2, nbMult)) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `Il faut au moins ${Math.max(2, nbMult)} engins identiques ayant exactement le même taux d'usure (${refUsure}%) pour un lot homogène.` });
+                }
+                selectionIds = memes.slice(0, Math.max(2, nbMult)).map(e => e.id);
+            }
+        }
+
+        if (selectionIds.length < 2 && typeNorm === 'HOMOGENE') {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Sélectionnez au moins 2 engins pour créer un lot homogène.' });
+        }
+        if (selectionIds.length === 0 || selectionIds.length > maxEnginsLot) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Nombre d'engins invalide (entre 1 et ${maxEnginsLot} max par lot).` });
+        }
+
+        const enginsRes = await client.query(
+            `SELECT * FROM player_fleet WHERE owner_id = $1 AND id = ANY($2::int[]) FOR UPDATE`,
+            [userId, selectionIds]
+        );
+        if (enginsRes.rows.length !== selectionIds.length) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Certains engins sélectionnés sont introuvables.' });
+        }
+
+        const premier = enginsRes.rows.at(0);
+        const refParcelle = parseInt(premier.parcelle_index, 10);
+        const refUsure = Math.round(parseFloat(premier.usure_actuelle) || 0);
+        const refCatalog = parseInt(premier.catalog_id, 10);
+
+        for (const e of enginsRes.rows) {
+            if (e.statut !== 'ACTIF') {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `L'engin ${e.nom} n'est pas ACTIF (${e.statut}).` });
+            }
+            if (e.lot_id) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `L'engin ${e.nom} appartient déjà au lot "${e.lot_nom}".` });
+            }
+            if (parseInt(e.parcelle_index, 10) !== refParcelle) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Tous les engins d’un lot doivent être au même endroit (Dépôt ou même Secteur).' });
+            }
+            const errFor = await verifierForeuseDisponiblePourRetrait(client, userId, e);
+            if (errFor) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: errFor });
+            }
+            if (typeNorm === 'HOMOGENE') {
+                if (parseInt(e.catalog_id, 10) !== refCatalog) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: 'Un lot homogène exige strictement le même modèle d’engin.' });
+                }
+                if (Math.round(parseFloat(e.usure_actuelle) || 0) !== refUsure) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `Usure différente détectée (${Math.round(parseFloat(e.usure_actuelle) || 0)}% vs ${refUsure}%) : un lot homogène exige le même taux d'usure.` });
+                }
+            }
+        }
+
+        if (typeNorm === 'CHAINE_7') {
+            const presents = new Set(enginsRes.rows.map(e => normaliserMaillonLot(e.categorie)));
+            const manquants = MAILLONS_CHAINE_7.filter(m => !presents.has(m));
+            if (manquants.length > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Chaîne 7/7 incomplète (manque : ${manquants.join(', ')}).` });
+            }
+        } else if (typeNorm === 'DECAPAGE') {
+            const presents = new Set(enginsRes.rows.map(e => normaliserMaillonLot(e.categorie)));
+            const manquants = MAILLONS_DECAPAGE_3.filter(m => !presents.has(m));
+            if (manquants.length > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Équipe Décapage/Réhabilitation incomplète (manque : ${manquants.join(', ')}).` });
+            }
+        } else if (typeNorm === 'SONDAGE') {
+            if (enginsRes.rows.some(e => normaliserMaillonLot(e.categorie) !== 'Forage')) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Une équipe de Sondage ne peut contenir que des Foreuses.' });
+            }
+        }
+
+        const lotId = `LOT_${userId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+        const nomDefaut = typeNorm === 'CHAINE_7'
+            ? `Chaîne Extraction 7/7 (${enginsRes.rows.length} engins)`
+            : typeNorm === 'DECAPAGE'
+                ? `Équipe Décapage & Réhab (${enginsRes.rows.length} engins)`
+                : typeNorm === 'SONDAGE'
+                    ? `Équipe Sondage (${enginsRes.rows.length}× Foreuse)`
+                    : `Lot ${premier.nom} (×${enginsRes.rows.length} • ${refUsure}% usure)`;
+        const nomFinal = (lotNom && String(lotNom).trim()) ? String(lotNom).trim().slice(0, 80) : nomDefaut;
+
+        await client.query(
+            `UPDATE player_fleet SET lot_id = $1, lot_nom = $2, lot_type = $3 WHERE owner_id = $4 AND id = ANY($5::int[])`,
+            [lotId, nomFinal, typeNorm, userId, selectionIds]
+        );
+
+        await logEquipement(client, userId, `📦 Création lot VIP "${nomFinal}" (${selectionIds.length} engin(s)).`);
+        await client.query('COMMIT');
+        res.json({ success: true, lotId, message: `👑 Lot VIP créé : "${nomFinal}" (${selectionIds.length} engin(s)) !` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur /vip-lots/create :', err);
+        res.status(500).json({ error: 'Erreur création du lot VIP' });
+    } finally {
+        client.release();
+    }
+});
+
+router.post('/vip-lots/modify', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const { lotId, action, fleetIds, splitCount, nouveauNomSplit } = req.body;
+    const cfg = getGameConfig();
+    const maxEnginsLot = Math.max(2, parseInt(cfg.vipMaxEnginsParLot, 10) || 50);
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { estVip } = await verifierPassVipActif(client, userId);
+        if (!estVip) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: '👑 Pass VIP actif requis.' });
+        }
+
+        const membresRes = await client.query(
+            `SELECT * FROM player_fleet WHERE owner_id = $1 AND lot_id = $2 ORDER BY id ASC FOR UPDATE`,
+            [userId, lotId]
+        );
+        if (membresRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Lot introuvable.' });
+        }
+
+        const membres = membresRes.rows;
+        const ref = membres.at(0);
+
+        if (action === 'DISSOLVE') {
+            await client.query(
+                `UPDATE player_fleet SET lot_id = NULL, lot_nom = NULL, lot_type = NULL WHERE owner_id = $1 AND lot_id = $2`,
+                [userId, lotId]
+            );
+            await logEquipement(client, userId, `💥 Lot VIP "${ref.lot_nom}" dissous (${membres.length} engin(s) libérés).`);
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `💥 Lot "${ref.lot_nom}" dissous : ${membres.length} engin(s) remis en gestion individuelle.` });
+        }
+
+        if (action === 'ADD') {
+            const idsAjouter = Array.isArray(fleetIds)
+                ? fleetIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id) && id > 0)
+                : new Array();
+            if (idsAjouter.length === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Aucun engin sélectionné à ajouter.' });
+            }
+            if (membres.length + idsAjouter.length > maxEnginsLot) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Taille maximale dépassée (${maxEnginsLot} engins max par lot).` });
+            }
+
+            const candRes = await client.query(
+                `SELECT * FROM player_fleet WHERE owner_id = $1 AND id = ANY($2::int[]) FOR UPDATE`,
+                [userId, idsAjouter]
+            );
+            if (candRes.rows.length !== idsAjouter.length) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Engins à ajouter introuvables.' });
+            }
+
+            const refParc = parseInt(ref.parcelle_index, 10);
+            const refUsure = Math.round(parseFloat(ref.usure_actuelle) || 0);
+            const refCat = parseInt(ref.catalog_id, 10);
+
+            for (const c of candRes.rows) {
+                if (c.statut !== 'ACTIF' || c.lot_id) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `${c.nom} n'est pas libre (statut ${c.statut} ou déjà dans un lot).` });
+                }
+                if (parseInt(c.parcelle_index, 10) !== refParc) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `${c.nom} doit être sur le même emplacement que le lot.` });
+                }
+                if (ref.lot_type === 'HOMOGENE' && (parseInt(c.catalog_id, 10) !== refCat || Math.round(parseFloat(c.usure_actuelle) || 0) !== refUsure)) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `Un lot homogène exige le même modèle et le même taux d'usure (${refUsure}%).` });
+                }
+                if (ref.lot_type === 'SONDAGE' && normaliserMaillonLot(c.categorie) !== 'Forage') {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: 'Seules des Foreuses peuvent être ajoutées à une équipe de Sondage.' });
+                }
+            }
+
+            await client.query(
+                `UPDATE player_fleet SET lot_id = $1, lot_nom = $2, lot_type = $3 WHERE owner_id = $4 AND id = ANY($5::int[])`,
+                [lotId, ref.lot_nom, ref.lot_type, userId, idsAjouter]
+            );
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `➕ +${idsAjouter.length} engin(s) ajouté(s) au lot "${ref.lot_nom}".` });
+        }
+
+        if (action === 'REMOVE') {
+            const idsRetirer = Array.isArray(fleetIds)
+                ? fleetIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id) && id > 0)
+                : new Array();
+            if (idsRetirer.length === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Sélectionnez les engins à retirer du lot.' });
+            }
+            if (membres.length - idsRetirer.length <= 0) {
+                await client.query(
+                    `UPDATE player_fleet SET lot_id = NULL, lot_nom = NULL, lot_type = NULL WHERE owner_id = $1 AND lot_id = $2`,
+                    [userId, lotId]
+                );
+                await client.query('COMMIT');
+                return res.json({ success: true, message: `💥 Tous les engins ont été retirés : le lot "${ref.lot_nom}" a été dissous.` });
+            }
+
+            await client.query(
+                `UPDATE player_fleet SET lot_id = NULL, lot_nom = NULL, lot_type = NULL WHERE owner_id = $1 AND lot_id = $2 AND id = ANY($3::int[])`,
+                [userId, lotId, idsRetirer]
+            );
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `➖ ${idsRetirer.length} engin(s) retiré(s) du lot "${ref.lot_nom}".` });
+        }
+
+        if (action === 'SPLIT') {
+            const k = Math.max(1, parseInt(splitCount, 10) || 1);
+            let idsExtraire = new Array();
+
+            if (ref.lot_type === 'CHAINE_7' || ref.lot_type === 'DECAPAGE') {
+                const modele = ref.lot_type === 'CHAINE_7' ? MAILLONS_CHAINE_7 : MAILLONS_DECAPAGE_3;
+                for (let n = 0; n < k; n++) {
+                    const tour = new Array();
+                    for (const m of modele) {
+                        const cand = membres.find(e => !idsExtraire.includes(e.id) && !tour.includes(e.id) && normaliserMaillonLot(e.categorie) === m);
+                        if (!cand) {
+                            await client.query('ROLLBACK');
+                            return res.status(400).json({ error: `Impossible d'extraire ${k}× chaîne(s) complète(s) de ce lot.` });
+                        }
+                        tour.push(cand.id);
+                    }
+                    idsExtraire.push(...tour);
+                }
+            } else {
+                if (k >= membres.length) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `Indiquez un nombre strictement inférieur à la taille actuelle du lot (${membres.length}).` });
+                }
+                idsExtraire = membres.slice(-k).map(e => e.id);
+            }
+
+            if (idsExtraire.length >= membres.length) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Il doit rester au moins 1 engin ou 1 chaîne dans le lot d’origine après division.' });
+            }
+
+            const newLotId = `LOT_${userId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+            const newNom = (nouveauNomSplit && String(nouveauNomSplit).trim())
+                ? String(nouveauNomSplit).trim().slice(0, 80)
+                : `${ref.lot_nom} — Division (${idsExtraire.length})`;
+
+            await client.query(
+                `UPDATE player_fleet SET lot_id = $1, lot_nom = $2 WHERE owner_id = $3 AND lot_id = $4 AND id = ANY($5::int[])`,
+                [newLotId, newNom, userId, lotId, idsExtraire]
+            );
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `✂️ Lot divisé : "${newNom}" créé avec ${idsExtraire.length} engin(s) !` });
+        }
+
+        await client.query('ROLLBACK');
+        res.status(400).json({ error: 'Action de modification inconnue.' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur /vip-lots/modify :', err);
+        res.status(500).json({ error: 'Erreur modification lot VIP' });
+    } finally {
+        client.release();
+    }
+});
+
+router.post('/vip-lots/action', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const { lotId, action, parcelleIndex } = req.body;
+    const cfg = getGameConfig();
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { estVip, mine } = await verifierPassVipActif(client, userId);
+        if (!estVip) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: '👑 Pass VIP actif requis.' });
+        }
+
+        const membresRes = await client.query(
+            `SELECT f.*, COALESCE(c.prix_neuf, 5000) AS prix_neuf FROM player_fleet f LEFT JOIN equipment_catalog c ON c.id = f.catalog_id WHERE f.owner_id = $1 AND f.lot_id = $2 FOR UPDATE OF f`,
+            [userId, lotId]
+        );
+        if (membresRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Lot introuvable.' });
+        }
+        const membres = membresRes.rows;
+        const ref = membres.at(0);
+
+        if (action === 'MOVE') {
+            const pIdx = parseInt(parcelleIndex, 10);
+            if (isNaN(pIdx) || pIdx < -1 || pIdx > 11) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Secteur cible invalide.' });
+            }
+            const prevIdx = parseInt(ref.parcelle_index, 10);
+
+            for (const e of membres) {
+                if (e.statut !== 'ACTIF') {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `Déplacement bloqué : ${e.nom} est actuellement ${e.statut}.` });
+                }
+                const errFor = await verifierForeuseDisponiblePourRetrait(client, userId, e);
+                if (errFor) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: errFor });
+                }
+            }
+
+            if (pIdx >= 0) {
+                const parcelles = mine.parcelles || new Array();
+                const pCible = parcelles.at(pIdx);
+                const nomSec = pCible?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
+                if (pCible && pCible.enAttenteNouveauFilon && pCible.nouveauFilonAt && Date.now() < Number(pCible.nouveauFilonAt)) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `⏳ ${nomSec} est en attente d'un nouveau filon.` });
+                }
+
+                const niv = Math.min(10, Math.max(1, parseInt(mine.niveau, 10) || 1));
+                const palier = (niv - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
+                const maxP = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palier;
+                const maxM = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palier;
+                const maxG = Math.min(1000, (parseFloat(cfg.profondeurMaxForageGeant) || 60) + palier);
+                const prof = parseInt(pCible?.profondeurMetres, 10) || 20;
+
+                for (const e of membres) {
+                    if (normaliserMaillonLot(e.categorie) === 'Forage') {
+                        const g = (e.gabarit || '').toLowerCase();
+                        const capMax = g.includes('g') ? maxG : (g === 'moyen' ? maxM : maxP);
+                        if (capMax < prof) {
+                            await client.query('ROLLBACK');
+                            return res.status(400).json({ error: `⛔ Foreuse ${e.nom} (${capMax} m) incompatible avec ${nomSec} (${prof} m).` });
+                        }
+                    }
+                }
+            }
+
+            await client.query(`UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2 AND lot_id = $3`, [pIdx, userId, lotId]);
+            const aDesForeuses = membres.some(e => normaliserMaillonLot(e.categorie) === 'Forage');
+            await client.query('COMMIT');
+            if (aDesForeuses) {
+                if (prevIdx >= 0 && prevIdx !== pIdx) await recalculerCarottageSecteur(userId, prevIdx);
+                if (pIdx >= 0) await recalculerCarottageSecteur(userId, pIdx);
+            }
+            const destNom = pIdx === -1 ? 'au Dépôt' : `sur ${mine.parcelles?.at(pIdx)?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`}`;
+            return res.json({ success: true, message: `🚀 Lot "${ref.lot_nom}" (${membres.length} engin(s)) déployé ${destNom} !` });
+        }
+
+        if (action === 'SYNC_SPEED') {
+            const prodMembres = membres.filter(e => detecterEtapeCategorie(e.categorie) !== null);
+            if (prodMembres.length === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Ce lot ne contient aucun engin à variateur de cadence t/h.' });
+            }
+            const maxParEtape = {};
+            for (const e of prodMembres) {
+                const et = detecterEtapeCategorie(e.categorie);
+                maxParEtape[et] = (maxParEtape[et] || 0) + (parseFloat(e.vitesse_max_th) || 5);
+            }
+            const cibleTh = Math.min(...Object.values(maxParEtape));
+            for (const et of Object.keys(maxParEtape)) {
+                const grp = prodMembres.filter(e => detecterEtapeCategorie(e.categorie) === et);
+                const ratio = Math.min(1, cibleTh / Math.max(1, maxParEtape[et]));
+                for (const e of grp) {
+                    const vMin = parseFloat(e.vitesse_min_th) || 2;
+                    const vMax = parseFloat(e.vitesse_max_th) || 5;
+                    const vReg = Math.max(vMin, Math.min(vMax, Math.round(vMax * ratio)));
+                    await client.query(`UPDATE player_fleet SET vitesse_reglee_th = $1 WHERE id = $2`, [vReg, e.id]);
+                }
+            }
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `⚡ Cadence du lot "${ref.lot_nom}" synchronisée sur ${Math.round(cibleTh)} t/h !` });
+        }
+
+        if (action === 'REPAIR') {
+            const tauxRev = parseFloat(cfg.tauxRevisionUsurePct) || 0.35;
+            let coutTotal = 0;
+            const aReviser = new Array();
+            for (const e of membres) {
+                const u = parseFloat(e.usure_actuelle) || 0;
+                if (u > 0 && e.statut === 'ACTIF') {
+                    const c = Math.max(50, Math.round((parseFloat(e.prix_neuf) || 5000) * tauxRev * (u / 100)));
+                    coutTotal += c;
+                    aReviser.push(e.id);
+                }
+            }
+            if (aReviser.length === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Tous les engins actifs de ce lot sont déjà à 0 % d’usure.' });
+            }
+            const argent = parseFloat(mine.argent) || 0;
+            if (argent < coutTotal) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Trésorerie insuffisante pour réviser tout le lot (${coutTotal.toLocaleString()} € requis).` });
+            }
+            await client.query(`UPDATE mines SET argent = argent - $1 WHERE user_id = $2`, [coutTotal, userId]);
+            await client.query(`UPDATE player_fleet SET usure_actuelle = 0 WHERE owner_id = $1 AND id = ANY($2::int[])`, [userId, aReviser]);
+            await logEquipement(client, userId, `🔧 Révision groupée du lot "${ref.lot_nom}" (${aReviser.length} engin(s) remis à 0 %, -${coutTotal.toLocaleString()} €).`);
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `🔧 Lot "${ref.lot_nom}" révisé (${aReviser.length} engin(s) remis à 0 % pour ${coutTotal.toLocaleString()} €) !` });
+        }
+
+        await client.query('ROLLBACK');
+        res.status(400).json({ error: 'Action sur le lot inconnue.' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur /vip-lots/action :', err);
+        res.status(500).json({ error: 'Erreur exécution action lot VIP' });
+    } finally {
+        client.release();
+    }
+});
+
 module.exports = router;
+
 

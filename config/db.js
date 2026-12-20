@@ -312,6 +312,10 @@ async function initDB() {
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS prestige_points INTEGER DEFAULT 0;
             ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS reparation_fin_at TIMESTAMP;
             ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS reparation_grue_id INTEGER;
+            ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS lot_id VARCHAR(64) DEFAULT NULL;
+            ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS lot_nom VARCHAR(100) DEFAULT NULL;
+            ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS lot_type VARCHAR(30) DEFAULT NULL;
+            CREATE INDEX IF NOT EXISTS idx_player_fleet_lot ON player_fleet (owner_id, lot_id);
             INSERT INTO game_settings (key, value, label) VALUES
                 ('dureeReparationPetitH', 1, 'Durée réparation panne gabarit Petit (heures)'),
                 ('dureeReparationMoyenH', 2, 'Durée réparation panne gabarit Moyen (heures)'),
@@ -579,7 +583,9 @@ async function initDB() {
                 ('vipBotDefautMinPurete', 3.0, 'Contremaître IA Mode 3 : Teneur minimale par défaut pour accepter une fosse (g/t)'),
                 ('botSuperTestActif', 1, 'Activer le Super-Robot de test Magnat_Omega_IA avec tous les boosts permanents (1 = oui, 0 = non)'),
                 ('cycleRepartitionBotsMinutes', 60, 'Durée complète de répartition progressive des tours des Robots sur le serveur (minutes)'),
-                ('intervalleTourBotsMinutes', 15, 'Intervalle automatique des Contremaîtres VIP des joueurs (minutes)')
+                ('intervalleTourBotsMinutes', 15, 'Intervalle automatique des Contremaîtres VIP des joueurs (minutes)'),
+                ('vipMaxEnginsParLot', 50, 'Pass VIP : Nombre maximum d’engins regroupables dans un même lot ou chaîne'),
+                ('vipMaxLotsActifs', 25, 'Pass VIP : Nombre maximum de lots/chaînes actifs simultanément par PDG')
             ON CONFLICT (key) DO NOTHING;
             UPDATE game_settings SET value = 30 WHERE key = 'nbBotsServeur' AND value = 5;
             CREATE INDEX IF NOT EXISTS idx_player_logs_cat_date ON player_logs (category, created_at DESC);

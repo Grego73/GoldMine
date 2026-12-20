@@ -157,6 +157,7 @@ async function chargerModuleMateriel() {
         if (!res.ok) return;
         eqData = await res.json();
         rendreMaFlotte();
+        rendreMesLotsVip();
         rendreBoutiqueNeuf();
         rendreConcessionnaires();
         rendreBrocanteEncheres();
@@ -406,7 +407,10 @@ function rendreMaFlotte() {
                 `;
             }
 
-            const peutCocherVip = estVipFlotte && !enginSouleve && !missionForage && (f.statut === 'ACTIF' || f.statut === 'EN_PANNE');
+            const badgeLotFlotte = f.lot_id
+                ? `<div style="margin-top:3px;"><span class="ui purple mini label">📦 ${f.lot_nom || 'Lot VIP'}</span></div>`
+                : '';
+            const peutCocherVip = estVipFlotte && !f.lot_id && !enginSouleve && !missionForage && (f.statut === 'ACTIF' || f.statut === 'EN_PANNE');
             const estDejaCocheVip = peutCocherVip && window._vipFleetSelectedIds.has(Number(f.id));
             const tdCheckFlotte = estVipFlotte
                 ? `<td style="text-align:center;">${peutCocherVip ? `<input type="checkbox" class="vip-fleet-chk" data-id="${f.id}" data-statut="${f.statut}" data-usure="${parseFloat(f.usure_actuelle) || 0}" ${estDejaCocheVip ? 'checked' : ''} onchange="basculerCaseVipFlotte(${f.id}, this.checked)">` : ''}</td>`
@@ -415,7 +419,7 @@ function rendreMaFlotte() {
             return `
                 <tr>
                     ${tdCheckFlotte}
-                    <td><strong>${f.nom}</strong><br><small style="color:#a8a29e;">${f.categorie} • <strong style="color:#fbbf24;">${gab}</strong></small></td>
+                    <td><strong>${f.nom}</strong><br><small style="color:#a8a29e;">${f.categorie} • <strong style="color:#fbbf24;">${gab}</strong></small>${badgeLotFlotte}</td>
                     <td style="white-space:nowrap;">${formaterRendementEq(f)}</td>
                     <td style="white-space:nowrap;">${f.carburant_jour} €/j</td>
                     <td style="white-space:nowrap;"><strong style="color:${usure > 60 ? '#f87171' : '#34d399'};">${usure}%</strong> <small style="color:#a8a29e;">(+${f.usure_jour}%/j)</small></td>
@@ -1004,6 +1008,286 @@ setInterval(() => {
         chargerModuleMateriel();
     }
 }, 1000);
+
+// =========================================================================
+// 6. SOUS-ONGLET VIP : GESTION DES LOTS & CHAÎNES CLÉS EN MAIN
+// =========================================================================
+function rendreMesLotsVip() {
+    const container = document.getElementById('vip-lots-container');
+    if (!container || !eqData) return;
+
+    const estVip = Boolean(typeof etat !== 'undefined' && etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+    if (!estVip) {
+        container.innerHTML = `
+            <div class="ui inverted segment" style="border:1px solid #b45309; text-align:center; padding:24px;">
+                <h3 style="color:#fbbf24;">👑 Gestionnaire de Lots & Chaînes Clés en Main (Pass VIP)</h3>
+                <p style="color:#d6d3d1;">Activez le <strong>Pass VIP</strong> pour regrouper vos engins en équipes complètes (<strong>Sondage</strong>, <strong>Décapage/Réhabilitation</strong>, <strong>Chaîne 7/7</strong> ou <strong>Lots Homogènes</strong>), les déployer en 1 clic, les diviser ou les réviser ensemble.</p>
+                <button class="ui yellow button" onclick="if(typeof allerVersMissionTutoriel==='function') allerVersMissionTutoriel('vip');">👑 Ouvrir l'Espace VIP</button>
+            </div>
+        `;
+        return;
+    }
+
+    const flotte = Array.isArray(eqData.myFleet) ? eqData.myFleet : new Array();
+    const listeParcelles = (typeof parcelles !== 'undefined' && Array.isArray(parcelles)) ? parcelles : new Array();
+    const optsSecteurs = `<option value="-1">🅿️ Au dépôt (Arrêt)</option>` +
+        listeParcelles.map((sec, idx) => `<option value="${idx}">🗺️ ${sec.nom}</option>`).join('');
+
+    const libres = flotte.filter(f => f.statut === 'ACTIF' && !f.lot_id);
+    const modelesLibresMap = new Map();
+    for (const f of libres) {
+        const uArr = Math.round(parseFloat(f.usure_actuelle) || 0);
+        const key = `${f.catalog_id}:${f.parcelle_index}:${uArr}`;
+        if (!modelesLibresMap.has(key)) {
+            modelesLibresMap.set(key, { catalogId: f.catalog_id, nom: f.nom, parcelleIndex: f.parcelle_index, usure: uArr, count: 0 });
+        }
+        modelesLibresMap.get(key).count += 1;
+    }
+    const optsModelesHomogenes = Array.from(modelesLibresMap.values())
+        .filter(m => m.count >= 2)
+        .map(m => {
+            const pIdx = parseInt(m.parcelleIndex, 10);
+            const loc = pIdx < 0 ? 'Dépôt' : (listeParcelles.at(pIdx)?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`);
+            return `<option value="${m.catalogId}" data-parc="${pIdx}">${m.nom} — ${m.count} dispo (${loc} • ${m.usure}% usure)</option>`;
+        }).join('');
+
+    const lotsMap = new Map();
+    for (const f of flotte) {
+        if (!f.lot_id) continue;
+        if (!lotsMap.has(f.lot_id)) {
+            lotsMap.set(f.lot_id, { lotId: f.lot_id, lotNom: f.lot_nom, lotType: f.lot_type, membres: new Array() });
+        }
+        lotsMap.get(f.lot_id).membres.push(f);
+    }
+
+    const badgesTypes = {
+        CHAINE_7: { label: '⚙️ Chaîne 7/7', color: 'green' },
+        DECAPAGE: { label: '🚜 Décapage & Réhab', color: 'orange' },
+        SONDAGE: { label: '🧭 Sondage', color: 'blue' },
+        HOMOGENE: { label: '📦 Lot Homogène', color: 'purple' }
+    };
+
+    const cartesLotsHtml = lotsMap.size === 0
+        ? `<div class="ui inverted segment" style="text-align:center; color:#a8a29e;">Aucun lot ou chaîne constitué pour le moment. Utilisez le créateur ci-dessus pour assembler votre première équipe !</div>`
+        : Array.from(lotsMap.values()).map(lot => {
+            const ref = lot.membres.at(0);
+            const pIdx = parseInt(ref.parcelle_index, 10);
+            const lieuActuel = pIdx < 0 ? '🅿️ Au dépôt' : `🗺️ ${listeParcelles.at(pIdx)?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`}`;
+            const badge = badgesTypes[lot.lotType] || badgesTypes.HOMOGENE;
+            const usureMax = Math.max(...lot.membres.map(m => Math.round(parseFloat(m.usure_actuelle) || 0)));
+            const tousActifs = lot.membres.every(m => m.statut === 'ACTIF');
+
+            const optsDest = `<option value="-1" ${pIdx === -1 ? 'selected' : ''}>🅿️ Au dépôt</option>` +
+                listeParcelles.map((sec, idx) => `<option value="${idx}" ${idx === pIdx ? 'selected' : ''}>🗺️ ${sec.nom}</option>`).join('');
+
+            const compatiblesAjout = libres.filter(c => {
+                if (parseInt(c.parcelle_index, 10) !== pIdx) return false;
+                if (lot.lotType === 'HOMOGENE') {
+                    return parseInt(c.catalog_id, 10) === parseInt(ref.catalog_id, 10) &&
+                        Math.round(parseFloat(c.usure_actuelle) || 0) === Math.round(parseFloat(ref.usure_actuelle) || 0);
+                }
+                if (lot.lotType === 'SONDAGE') {
+                    return (c.categorie || '').toLowerCase().includes('forag');
+                }
+                return true;
+            });
+
+            const optsAjout = compatiblesAjout.map(c =>
+                `<option value="${c.id}">#${c.id} — ${c.nom} (${Math.round(parseFloat(c.usure_actuelle) || 0)}% usure)</option>`
+            ).join('');
+
+            const optsRetirer = lot.membres.map(m =>
+                `<option value="${m.id}">#${m.id} — ${m.nom} (${m.categorie} • ${Math.round(parseFloat(m.usure_actuelle) || 0)}%)</option>`
+            ).join('');
+
+            const listeDetails = lot.membres.map(m =>
+                `<span class="ui mini basic label" style="margin:2px;">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%)</span>`
+            ).join('');
+
+            const uniteSplit = (lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE') ? 'chaîne(s)' : 'engin(s)';
+
+            return `
+                <div class="ui inverted segment" style="border:1px solid #78350f; margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; border-bottom:1px solid #44403c; padding-bottom:8px;">
+                        <div>
+                            <span class="ui ${badge.color} mini label">${badge.label}</span>
+                            <strong style="color:#fbbf24; font-size:1.05em; margin-left:6px;">${lot.lotNom}</strong>
+                            <span style="color:#a8a29e; font-size:0.86em; margin-left:8px;">(${lot.membres.length} engin(s) • ${lieuActuel} • Usure max ${usureMax}%)</span>
+                        </div>
+                        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                            <select id="lot-dest-${lot.lotId}" style="padding:4px 8px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">${optsDest}</select>
+                            <button class="ui mini yellow button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'MOVE', document.getElementById('lot-dest-${lot.lotId}').value)" ${!tousActifs ? 'disabled' : ''}>🚀 Déplacer le lot</button>
+                            ${lot.lotType !== 'SONDAGE' ? `<button class="ui mini green button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'SYNC_SPEED')">⚡ Synchro t/h</button>` : ''}
+                            <button class="ui mini blue button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'REPAIR')" ${usureMax <= 0 ? 'disabled' : ''}>🔧 Réviser tout</button>
+                            <button class="ui mini red button" style="margin:0;" onclick="dissoudreLotVip('${lot.lotId}', '${String(lot.lotNom).replace(/'/g, "\\'")}')">💥 Dissoudre</button>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom:10px;">${listeDetails}</div>
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:8px; background:#141210; padding:8px 10px; border-radius:6px; border:1px solid #292524;">
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <select id="lot-add-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                                ${optsAjout || '<option value="">Aucun engin compatible libre</option>'}
+                            </select>
+                            <button class="ui mini green button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'ADD')" ${!optsAjout ? 'disabled' : ''}>➕ Ajouter</button>
+                        </div>
+
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <select id="lot-rem-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                                ${optsRetirer}
+                            </select>
+                            <button class="ui mini orange button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'REMOVE')">➖ Enlever</button>
+                        </div>
+
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <input type="number" id="lot-split-qty-${lot.lotId}" min="1" max="${Math.max(1, lot.membres.length - 1)}" value="1" style="width:58px; padding:4px 6px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:4px; text-align:center; font-weight:700;">
+                            <span style="color:#a8a29e; font-size:0.82em;">${uniteSplit}</span>
+                            <button class="ui mini purple button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'SPLIT')" ${lot.membres.length < 2 ? 'disabled' : ''}>✂️ Diviser</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+    container.innerHTML = `
+        <div class="ui inverted segment" style="border:1px solid #b45309; margin-bottom:18px;">
+            <h4 style="color:#fbbf24; margin-bottom:12px;">👑 Assembler un Lot ou une Chaîne Clé en Main (1 Clic)</h4>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px; align-items:end;">
+                <div>
+                    <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Type d'équipe / lot</label>
+                    <select id="vip-lot-create-type" onchange="basculerFormCreationLotVip()" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                        <option value="CHAINE_7">⚙️ Chaîne Extraction 7/7 Complète</option>
+                        <option value="DECAPAGE">🚜 Équipe Décapage &amp; Réhabilitation (3 engins)</option>
+                        <option value="SONDAGE">🧭 Équipe Sondage (Carottage)</option>
+                        <option value="HOMOGENE">📦 Lot Homogène (Même modèle &amp; même % usure)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Emplacement source</label>
+                    <select id="vip-lot-create-sector" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                        ${optsSecteurs}
+                    </select>
+                </div>
+
+                <div id="vip-lot-create-gab-wrap">
+                    <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Gabarit (optionnel)</label>
+                    <select id="vip-lot-create-gab" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                        <option value="">Tous gabarits</option>
+                        <option value="Petit">Petit</option>
+                        <option value="Moyen">Moyen</option>
+                        <option value="Géant">Géant</option>
+                    </select>
+                </div>
+
+                <div id="vip-lot-create-model-wrap" style="display:none;">
+                    <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Modèle homogène dispo</label>
+                    <select id="vip-lot-create-model" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                        ${optsModelesHomogenes || '<option value="">Aucun doublon même usure</option>'}
+                    </select>
+                </div>
+
+                <div>
+                    <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Quantité (chaînes ou engins)</label>
+                    <input type="number" id="vip-lot-create-qty" min="1" max="50" value="1" style="width:100%; padding:7px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:4px; font-weight:800; text-align:center;">
+                </div>
+
+                <div>
+                    <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Nom personnalisé (optionnel)</label>
+                    <input type="text" id="vip-lot-create-name" maxlength="80" placeholder="Ex: Équipe Nord..." style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                </div>
+
+                <div>
+                    <button type="button" class="ui fluid green button" style="margin:0;" onclick="creerLotVipAuto()">➕ Créer le lot</button>
+                </div>
+            </div>
+        </div>
+
+        <h4 style="color:#fbbf24; margin-bottom:10px;">📦 Mes Lots &amp; Chaînes Actifs (${lotsMap.size})</h4>
+        ${cartesLotsHtml}
+    `;
+}
+
+function basculerFormCreationLotVip() {
+    const type = document.getElementById('vip-lot-create-type')?.value || 'CHAINE_7';
+    const gabWrap = document.getElementById('vip-lot-create-gab-wrap');
+    const modWrap = document.getElementById('vip-lot-create-model-wrap');
+    const qtyInput = document.getElementById('vip-lot-create-qty');
+    if (gabWrap) gabWrap.style.display = type === 'HOMOGENE' ? 'none' : 'block';
+    if (modWrap) modWrap.style.display = type === 'HOMOGENE' ? 'block' : 'none';
+    if (qtyInput && type === 'HOMOGENE' && (parseInt(qtyInput.value, 10) || 1) < 2) qtyInput.value = '2';
+}
+
+async function creerLotVipAuto() {
+    const lotType = document.getElementById('vip-lot-create-type')?.value || 'CHAINE_7';
+    let parcelleSource = parseInt(document.getElementById('vip-lot-create-sector')?.value ?? '-1', 10);
+    const gabaritFiltre = document.getElementById('vip-lot-create-gab')?.value || '';
+    const quantiteLots = parseInt(document.getElementById('vip-lot-create-qty')?.value, 10) || 1;
+    const lotNom = document.getElementById('vip-lot-create-name')?.value || '';
+    let catalogId = null;
+
+    if (lotType === 'HOMOGENE') {
+        const modSel = document.getElementById('vip-lot-create-model');
+        catalogId = parseInt(modSel?.value, 10) || null;
+        const optSel = modSel?.options[modSel.selectedIndex];
+        if (optSel && optSel.getAttribute('data-parc') !== null) {
+            parcelleSource = parseInt(optSel.getAttribute('data-parc'), 10);
+        }
+    }
+
+    const res = await fetch('/api/equipment/vip-lots/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lotType, lotNom, parcelleSource, quantiteLots, catalogId, gabaritFiltre })
+    });
+    const data = await res.json();
+    notifierEq(data);
+    await chargerModuleMateriel();
+    if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+}
+
+async function actionLotVip(lotId, action, parcelleIndex = null) {
+    const res = await fetch('/api/equipment/vip-lots/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lotId, action, parcelleIndex })
+    });
+    const data = await res.json();
+    notifierEq(data);
+    await chargerModuleMateriel();
+    if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+}
+
+async function modifierLotVip(lotId, action) {
+    let payload = { lotId, action };
+    if (action === 'ADD') {
+        const idAdd = parseInt(document.getElementById(`lot-add-sel-${lotId}`)?.value, 10);
+        if (!idAdd) return;
+        payload.fleetIds = new Array(idAdd);
+    } else if (action === 'REMOVE') {
+        const idRem = parseInt(document.getElementById(`lot-rem-sel-${lotId}`)?.value, 10);
+        if (!idRem) return;
+        payload.fleetIds = new Array(idRem);
+    } else if (action === 'SPLIT') {
+        payload.splitCount = parseInt(document.getElementById(`lot-split-qty-${lotId}`)?.value, 10) || 1;
+    }
+
+    const res = await fetch('/api/equipment/vip-lots/modify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    notifierEq(data);
+    await chargerModuleMateriel();
+    if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+}
+
+async function dissoudreLotVip(lotId, lotNom) {
+    if (!confirm(`💥 Dissoudre le lot "${lotNom}" ?\n\nTous ses engins resteront à leur emplacement actuel et redeviendront gérables individuellement.`)) return;
+    await modifierLotVip(lotId, 'DISSOLVE');
+}
 
 
 
