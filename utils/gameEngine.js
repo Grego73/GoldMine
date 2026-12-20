@@ -4,7 +4,7 @@ const { EVENTS_CATALOG } = require('../config/eventsCatalog');
 const { calculerNouveauCoursEau, calculerCoutEauLavage } = require('./waterMarket');
 const { verifierEtBasculerSaisonAuto } = require('./worldSeasonEngine');
 const { calculerBonusRecherche } = require('./researchEngine');
-const { executerTourBots } = require('./botPlayersEngine');
+const { executerTourBots, executerContremaitresVip } = require('./botPlayersEngine');
 
 function tirerClientPondere(catalogue) {
     const totalPoids = catalogue.reduce((acc, c) => acc + (parseInt(c.poids_apparition) || 10), 0);
@@ -410,8 +410,9 @@ async function resoudreEncheresExpirees(clientDb, cfg) {
     }
 }
 let _syncPromiseEnCours = null;
-let _dernierTourBotsAutoMs = 0;
+let _dernierTourVipAutoMs = 0;
 let _dernierCycleVenteBotsMs = 0;
+let _derniereMinuteSlotBots = -1;
 
 async function synchroniserHorlogeServeur() {
     if (_syncPromiseEnCours) return _syncPromiseEnCours;
@@ -1345,8 +1346,8 @@ async function executerSynchronisationHorloge() {
             );
         }
 
-        // E. EXÉCUTION AUTONOME DES ROBOTS IA & CONTREMAÎTRES VIP (TOUTES LES 15 MIN + PASSAGE SPÉCIAL À :55 AVANT CLÔTURE 4H)
-        const intervalleBotsMs = Math.max(5, parseInt(cfg.intervalleTourBotsMinutes, 10) || 15) * 60 * 1000;
+        // E. EXÉCUTION RÉPARTIE DES ROBOTS SUR 60 MIN + CONTREMAÎTRES VIP (15 MIN & :55 AVANT CLÔTURE 4H)
+        const intervalleVipMs = Math.max(5, parseInt(cfg.intervalleTourBotsMinutes, 10) || 15) * 60 * 1000;
         const heuresCycleBots = Math.max(1, parseInt(cfg.cycleMarcheHeures, 10) || 4);
         const ancreCycleBotsMs = getAncreCycleParisMs(heuresCycleBots);
         const partsParisBots = new Intl.DateTimeFormat('en-CA', {
@@ -1359,13 +1360,22 @@ async function executerSynchronisationHorloge() {
         const mParisBots = parseInt(partsParisBots.find(p => p.type === 'minute')?.value, 10) || 0;
         const estDeclenchement55 = (((hParisBots + 1) % heuresCycleBots) === 0) && mParisBots >= 55 && _dernierCycleVenteBotsMs !== ancreCycleBotsMs;
 
-        if (estDeclenchement55 || (Date.now() - _dernierTourBotsAutoMs >= intervalleBotsMs)) {
+        if (estDeclenchement55 || (Date.now() - _dernierTourVipAutoMs >= intervalleVipMs)) {
             try {
-                await executerTourBots(client);
-                _dernierTourBotsAutoMs = Date.now();
+                await executerContremaitresVip(client);
+                _dernierTourVipAutoMs = Date.now();
                 if (estDeclenchement55) _dernierCycleVenteBotsMs = ancreCycleBotsMs;
+            } catch (errVip) {
+                console.warn('⚠️ Tour auto contremaîtres VIP différé :', errVip.message);
+            }
+        }
+
+        if (_derniereMinuteSlotBots !== mParisBots) {
+            try {
+                await executerTourBots(client, { minuteSlot: mParisBots });
+                _derniereMinuteSlotBots = mParisBots;
             } catch (errBots) {
-                console.warn('⚠️ Tour auto robots différé :', errBots.message);
+                console.warn('⚠️ Tour réparti robots différé :', errBots.message);
             }
         }
 

@@ -31,7 +31,7 @@
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
                 <h3 class="ui header mine-header" style="margin:0;">🎛️ Configuration & Déclenchement IA</h3>
-                <small style="color:#a8a29e;">Les robots jouent automatiquement en boucle selon l'intervalle réglé ci-dessous, ainsi qu'à chaque relevé horaire et clôture de marché (4h).</small>
+                <small style="color:#a8a29e;">Les robots sont répartis progressivement sur 60 minutes (zéro pic serveur) et préparent leurs ventes d'or à :55 avant chaque clôture 4h.</small>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button class="ui mini blue button" onclick="chargerBotsAdmin()">🔄 Actualiser</button>
@@ -48,10 +48,10 @@
             </label>
             <div style="display:inline-flex; align-items:center; gap:6px;">
                 <span style="color:#a8a29e;">Nombre de bots :</span>
-                <input type="number" id="cfg-nb-bots" min="0" max="20" style="width:65px; padding:5px 8px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:4px; font-weight:700;">
+                <input type="number" id="cfg-nb-bots" min="0" max="50" style="width:65px; padding:5px 8px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:4px; font-weight:700;">
             </div>
             <div style="display:inline-flex; align-items:center; gap:6px;">
-                <span style="color:#a8a29e;">Intervalle auto (min) :</span>
+                <span style="color:#a8a29e;">Contremaîtres VIP (min) :</span>
                 <input type="number" id="cfg-intervalle-bots" min="5" max="240" style="width:70px; padding:5px 8px; background:#1c1917; color:#38bdf8; border:1px solid #57534e; border-radius:4px; font-weight:700;">
             </div>
             <button class="ui mini yellow button" onclick="sauvegarderConfigBots()">💾 Enregistrer réglages IA</button>
@@ -124,7 +124,9 @@ async function chargerBotsAdmin() {
 
     document.getElementById('cfg-bots-actifs').checked = Boolean(cfg.botsActifs);
     document.getElementById('cfg-bots-marche').checked = Boolean(cfg.botsParticipationMarche);
-    document.getElementById('cfg-nb-bots').value = cfg.nbBotsServeur ?? 5;
+    const inputNbBots = document.getElementById('cfg-nb-bots');
+    inputNbBots.max = cfg.botsMaxServeur ?? 50;
+    inputNbBots.value = cfg.nbBotsServeur ?? 30;
     document.getElementById('cfg-intervalle-bots').value = cfg.intervalleTourBotsMinutes ?? 15;
 
     const totalTresorerie = bots.reduce((a, b) => a + (parseFloat(b.argent) || 0), 0);
@@ -186,12 +188,19 @@ async function chargerBotsAdmin() {
             const totalRd = (b.research_levels && typeof b.research_levels === 'object')
                 ? Object.values(b.research_levels).reduce((acc, v) => acc + (parseInt(v, 10) || 0), 0)
                 : 0;
-            const badgeSuper = b.isSuperBot ? ` <span class="ui yellow mini label">⚡ Oméga</span>` : '';
+            const badgeSuper = b.isSuperBot
+                ? ` <span class="ui yellow mini label">⚡ Oméga</span>`
+                : ` <span class="ui blue mini label">${b.strategieLabel || '⚖️ Équilibré'}</span>`;
+            const badgeBoost = b.isSuperBot ? ''
+                : b.boostPalier === 'VIP_COMPLET' ? ` <span class="ui yellow mini label">👑 VIP+Turbo+IA</span>`
+                : b.boostPalier === 'PASS_VIP' ? ` <span class="ui orange mini label">👑 Pass VIP</span>`
+                : b.boostPalier === 'TURBO_20' ? ` <span class="ui teal mini label">⚡ Turbo +20%</span>`
+                : '';
             const rangTxt = (parseInt(b.rang_entreprise, 10) || 1) > 1 ? ` • Rang ${b.rang_entreprise}` : '';
 
             return `
                 <tr>
-                    <td><strong>🤖 ${b.username}</strong>${badgeSuper}<br><small style="color:#a8a29e;">ID #${b.id} • Mission ${Math.min(10, parseInt(b.tutorial_step, 10) || 1)}/10</small></td>
+                    <td><strong>👤 ${b.username}</strong>${badgeSuper}${badgeBoost}<br><small style="color:#a8a29e;">ID #${b.id} • Mission ${Math.min(10, parseInt(b.tutorial_step, 10) || 1)}/10</small></td>
                     <td><span class="ui purple mini label">Niv. ${b.niveau || 1}${rangTxt}</span><br><small style="color:#fbbf24;">${b.prestige_points || 0} pts</small></td>
                     <td>
                         <strong style="color:#34d399;">${Math.round(parseFloat(b.argent) || 0).toLocaleString()} €</strong><br>

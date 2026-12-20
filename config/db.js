@@ -134,7 +134,8 @@ async function initDB() {
             );
             INSERT INTO game_settings (key, value, label) VALUES
                 ('botsActifs', 1, 'Activer les Robots Joueurs de test sur le serveur (1 = Oui, 0 = Non)'),
-                ('nbBotsServeur', 5, 'Nombre de Robots Joueurs actifs simultanément sur le serveur'),
+                ('nbBotsServeur', 30, 'Nombre de Robots Joueurs actifs simultanément sur le serveur'),
+                ('botsMaxServeur', 50, 'Nombre maximum de Robots Joueurs autorisés sur le serveur'),
                 ('botsParticipationMarche', 1, 'Autoriser les Bots à vendre aux clients, enchérir et animer le marché (1 = Oui, 0 = Non)'),
                 ('coutDetecteur1', 1500, 'Coût achat Détecteur VLF Niv. 1 (€)'),
                 ('bonusDetecteur1Pct', 0.25, 'Bonus rendement orpaillage Détecteur Niv. 1 (0.25 = +25%)'),
@@ -577,8 +578,10 @@ async function initDB() {
                 ('vipDureeBotJours', 7, 'Boutique VIP : Durée d’activation du Contremaître IA (jours)'),
                 ('vipBotDefautMinPurete', 3.0, 'Contremaître IA Mode 3 : Teneur minimale par défaut pour accepter une fosse (g/t)'),
                 ('botSuperTestActif', 1, 'Activer le Super-Robot de test Magnat_Omega_IA avec tous les boosts permanents (1 = oui, 0 = non)'),
-                ('intervalleTourBotsMinutes', 15, 'Intervalle automatique entre deux tours des Robots IA et Contremaîtres VIP (minutes)')
+                ('cycleRepartitionBotsMinutes', 60, 'Durée complète de répartition progressive des tours des Robots sur le serveur (minutes)'),
+                ('intervalleTourBotsMinutes', 15, 'Intervalle automatique des Contremaîtres VIP des joueurs (minutes)')
             ON CONFLICT (key) DO NOTHING;
+            UPDATE game_settings SET value = 30 WHERE key = 'nbBotsServeur' AND value = 5;
             CREATE INDEX IF NOT EXISTS idx_player_logs_cat_date ON player_logs (category, created_at DESC);
         `);
 

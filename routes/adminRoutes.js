@@ -1006,8 +1006,12 @@ router.get('/bots', requireAdmin, async (req, res) => {
             ordersByOwner.get(oid).push(o);
         }
 
+        const { getProfilRobot } = require('../utils/botPlayersEngine');
+        let idxStandard = 0;
         const bots = botsRes.rows.map(b => {
             const bid = Number(b.id);
+            const isSuper = b.username === 'Magnat_Omega_IA' || Number(b.vip_bot_mode) >= 4;
+            const profil = isSuper ? { label: '⚡ Omnipotent', boost: 'OMEGA' } : getProfilRobot(idxStandard++);
             const flotte = fleetByOwner.get(bid) || [];
             const presents = new Set(flotte.map(f => normCat(f.categorie)));
             const manquants = MAILLONS.filter(m => !presents.has(m));
@@ -1018,7 +1022,9 @@ router.get('/bots', requireAdmin, async (req, res) => {
                 ...b,
                 vipActif: Boolean(b.vip_actif),
                 turboActif: Boolean(b.turbo_actif),
-                isSuperBot: b.username === 'Magnat_Omega_IA' || Number(b.vip_bot_mode) >= 4,
+                isSuperBot: isSuper,
+                strategieLabel: profil.label,
+                boostPalier: profil.boost,
                 flotte,
                 chaineComplete: manquants.length === 0,
                 nbMaillons: 7 - manquants.length,
@@ -1032,8 +1038,10 @@ router.get('/bots', requireAdmin, async (req, res) => {
         res.json({
             config: {
                 botsActifs: Number(cfg.botsActifs) === 1,
-                nbBotsServeur: parseInt(cfg.nbBotsServeur, 10) || 5,
+                nbBotsServeur: parseInt(cfg.nbBotsServeur, 10) || 30,
+                botsMaxServeur: parseInt(cfg.botsMaxServeur, 10) || 50,
                 botsParticipationMarche: Number(cfg.botsParticipationMarche) === 1,
+                cycleRepartitionBotsMinutes: parseInt(cfg.cycleRepartitionBotsMinutes, 10) || 60,
                 intervalleTourBotsMinutes: parseInt(cfg.intervalleTourBotsMinutes, 10) || 15
             },
             bots,
@@ -1060,8 +1068,10 @@ router.post('/bots/run-now', requireAdmin, requireStrictAdmin, async (req, res) 
 router.post('/bots/config', requireAdmin, requireStrictAdmin, async (req, res) => {
     const { botsActifs, nbBotsServeur, botsParticipationMarche, intervalleTourBotsMinutes } = req.body;
     try {
+        const cfg = getGameConfig();
+        const maxServeur = Math.max(1, parseInt(cfg.botsMaxServeur, 10) || 50);
         await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'botsActifs'`, [botsActifs ? 1 : 0]);
-        await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'nbBotsServeur'`, [Math.max(0, Math.min(20, parseInt(nbBotsServeur, 10) || 0))]);
+        await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'nbBotsServeur'`, [Math.max(0, Math.min(maxServeur, parseInt(nbBotsServeur, 10) || 0))]);
         await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'botsParticipationMarche'`, [botsParticipationMarche ? 1 : 0]);
         if (intervalleTourBotsMinutes !== undefined) {
             const interv = Math.max(5, Math.min(240, parseInt(intervalleTourBotsMinutes, 10) || 15));

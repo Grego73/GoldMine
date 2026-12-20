@@ -17,36 +17,105 @@ function estFenetreVenteAvantCloture(cfg) {
 }
 
 const NOMS_ROBOTS_BASE = new Array(
-    'Yukon_Bot',
-    'Klondike_AI',
-    'Sierra_Mining_Bot',
-    'Alaska_Gold_Corp',
-    'Eldorado_Auto',
-    'Dawson_Digger_AI',
-    'Bering_Gold_Bot',
-    'CrippleCreek_AI',
-    'Kalgoorlie_Bot',
-    'Witwatersrand_AI'
+    'Marc_Auvergne',
+    'Julien_Klondike',
+    'Sophie_Digger',
+    'lucas_74',
+    'Maxime_Gold',
+    'Claire_Minerai',
+    'thomas_38',
+    'Antoine_Yukon',
+    'Camille_Pepite',
+    'nicolas_63',
+    'Romain_Filon',
+    'Laura_Carotteuse',
+    'Kevin_Alaska',
+    'Manon_Orpaillage',
+    'sebastien_05',
+    'Hugo_Eldorado',
+    'Lea_Prospection',
+    'Damien_Sierra',
+    'Chloe_Bering',
+    'florian_42',
+    'Mathieu_Dawson',
+    'Sarah_Creek',
+    'Alexandre_73',
+    'Emilie_Quartz',
+    'cedric_26',
+    'Quentin_Alluvion',
+    'Pauline_Gisement',
+    'guillaume_88',
+    'Baptiste_Lingot',
+    'Oceane_Mine'
 );
 
+const PROFILS_STRATEGIE_BOT = new Array(
+    { code: 'INDUSTRIEL', label: '🏭 Industriel', minPurete: 2.8, margeOffset: 0.00, cibleMineurs: 8, cibleFlotteMax: 21, prioriteRD: true },
+    { code: 'SPECULATEUR', label: '📈 Spéculateur', minPurete: 3.0, margeOffset: 0.04, cibleMineurs: 10, cibleFlotteMax: 14, prioriteRD: false },
+    { code: 'PROSPECTEUR', label: '🧭 Prospecteur', minPurete: 4.5, margeOffset: 0.01, cibleMineurs: 8, cibleFlotteMax: 16, prioriteRD: true },
+    { code: 'ARTISANAL_PRO', label: '⛏️ Artisanal Élite', minPurete: 3.5, margeOffset: 0.02, cibleMineurs: 10, cibleFlotteMax: 10, prioriteRD: false },
+    { code: 'EQUILIBRE', label: '⚖️ Équilibré', minPurete: 3.2, margeOffset: 0.01, cibleMineurs: 10, cibleFlotteMax: 18, prioriteRD: true }
+);
+
+const PALIER_BOOST_BOT = new Array(
+    'STANDARD',
+    'STANDARD',
+    'PASS_VIP',
+    'STANDARD',
+    'TURBO_20',
+    'STANDARD',
+    'VIP_COMPLET',
+    'STANDARD',
+    'PASS_VIP',
+    'TURBO_20'
+);
+
+function getProfilRobot(index) {
+    const strat = PROFILS_STRATEGIE_BOT.at(index % PROFILS_STRATEGIE_BOT.length);
+    const boost = PALIER_BOOST_BOT.at(index % PALIER_BOOST_BOT.length);
+    return { ...strat, boost };
+}
+
 async function assurerRobotsServeur(clientDb, nbCible) {
-    const cible = Math.max(0, Math.min(20, parseInt(nbCible, 10) || 0));
+    const cfg = getGameConfig();
+    const maxServeur = Math.max(1, parseInt(cfg.botsMaxServeur, 10) || 50);
+    const cible = Math.max(0, Math.min(maxServeur, parseInt(nbCible, 10) || 0));
+
     const existRes = await clientDb.query(
-        `SELECT id, username FROM users WHERE is_bot = TRUE ORDER BY id ASC`
+        `SELECT id, username FROM users WHERE is_bot = TRUE AND username <> 'Magnat_Omega_IA' ORDER BY id ASC`
     );
     const actuels = existRes.rows;
+    const nomsPris = new Set(actuels.map(r => r.username));
+
+    // Migration douce des anciens pseudos *_Bot / *_AI vers des pseudos joueurs crédibles
+    for (let i = 0; i < actuels.length; i++) {
+        const r = actuels.at(i);
+        if (/(_Bot|_AI|_Corp|_Auto|MineBot_)/i.test(r.username) && i < NOMS_ROBOTS_BASE.length) {
+            let nouveauNom = NOMS_ROBOTS_BASE.at(i);
+            let suf = 2;
+            while (nomsPris.has(nouveauNom)) {
+                nouveauNom = `${NOMS_ROBOTS_BASE.at(i)}_${suf}`;
+                suf += 1;
+            }
+            nomsPris.delete(r.username);
+            nomsPris.add(nouveauNom);
+            await clientDb.query(
+                `UPDATE users SET username = $1, email = $2, profile_region = 'France', profile_motto = 'Compagnie minière indépendante' WHERE id = $3`,
+                [nouveauNom, `${nouveauNom.toLowerCase()}@bot.goldmine.local`, r.id]
+            );
+            r.username = nouveauNom;
+        }
+    }
+
     if (actuels.length >= cible) return actuels.slice(0, cible);
 
-    const cfg = getGameConfig();
     const argentDepart = parseFloat(cfg.argentDepart) || 15000;
     const parcellesInit = JSON.stringify(genererParcellesInitiales());
     const hashDummy = await bcrypt.hash('BotSystemLocked#2026!', 8);
-
-    const nomsPris = new Set(actuels.map(r => r.username));
     const nouveaux = [...actuels];
 
-    for (let i = 0; nouveaux.length < cible; i++) {
-        const base = i < NOMS_ROBOTS_BASE.length ? NOMS_ROBOTS_BASE.at(i) : `MineBot_${i + 1}`;
+    for (let i = nouveaux.length; nouveaux.length < cible; i++) {
+        const base = i < NOMS_ROBOTS_BASE.length ? NOMS_ROBOTS_BASE.at(i) : `PDG_Mine_${i + 1}`;
         let nomCandidat = base;
         let suffixe = 2;
         while (nomsPris.has(nomCandidat)) {
@@ -58,7 +127,7 @@ async function assurerRobotsServeur(clientDb, nbCible) {
         const emailBot = `${nomCandidat.toLowerCase()}@bot.goldmine.local`;
         const uRes = await clientDb.query(
             `INSERT INTO users (username, email, password_hash, role, is_verified, is_bot, profile_region, profile_motto, last_active_at)
-             VALUES ($1, $2, $3, 'player', TRUE, TRUE, 'Secteur Automatisé IA', 'Exploitation minière autonome de test', NOW())
+             VALUES ($1, $2, $3, 'player', TRUE, TRUE, 'France', 'Compagnie minière indépendante', NOW())
              ON CONFLICT (username) DO UPDATE SET is_bot = TRUE, is_verified = TRUE
              RETURNING id, username`,
             [nomCandidat, emailBot, hashDummy]
@@ -1050,18 +1119,21 @@ async function executerContremaitresVip(clientDb) {
     return vipRes.rows.length;
 }
 
-async function executerTourBots(clientDbExterne = null) {
+async function executerTourBots(clientDbExterne = null, options = {}) {
     const cfg = getGameConfig();
     const ownsClient = !clientDbExterne;
     const clientDb = clientDbExterne || await pool.connect();
+    const toutExecuter = Boolean(options.toutExecuter) || options.minuteSlot === undefined || options.minuteSlot === null;
+    const minuteSlot = toutExecuter ? 0 : (Math.abs(parseInt(options.minuteSlot, 10) || 0) % 60);
+    const cycleMinutes = Math.max(10, Math.min(60, parseInt(cfg.cycleRepartitionBotsMinutes, 10) || 60));
 
     try {
         if (ownsClient) await clientDb.query('BEGIN');
 
-        const vipBotsProcessed = await executerContremaitresVip(clientDb);
+        const vipBotsProcessed = toutExecuter ? await executerContremaitresVip(clientDb) : 0;
 
         let superBotProcessed = 0;
-        if (Number(cfg.botSuperTestActif) === 1) {
+        if (Number(cfg.botSuperTestActif) === 1 && (toutExecuter || (minuteSlot % 15 === 0))) {
             const superBot = await assurerSuperRobotTest(clientDb, cfg);
             await executerSuperRobotOmnipotent(clientDb, superBot.id, superBot.username, cfg, { isTestServerBot: true });
             superBotProcessed = 1;
@@ -1072,7 +1144,8 @@ async function executerTourBots(clientDbExterne = null) {
             return { active: superBotProcessed > 0, botsProcessed: superBotProcessed, vipBotsProcessed, superBotProcessed };
         }
 
-        const nbBots = Math.max(0, Math.min(20, parseInt(cfg.nbBotsServeur, 10) || 0));
+        const maxServeur = Math.max(1, parseInt(cfg.botsMaxServeur, 10) || 50);
+        const nbBots = Math.max(0, Math.min(maxServeur, parseInt(cfg.nbBotsServeur, 10) || 0));
         if (nbBots <= 0) {
             if (ownsClient) await clientDb.query('COMMIT');
             return { active: false, botsProcessed: 0, vipBotsProcessed };
@@ -1105,12 +1178,16 @@ async function executerTourBots(clientDbExterne = null) {
         const margeMax = parseFloat(cfg.margeNegociationMax) || 0.15;
         const taxeBase = parseFloat(cfg.taxeMiniere) || 0.05;
 
+        let botsTraitesCeTick = 0;
         for (let bIdx = 0; bIdx < bots.length; bIdx++) {
+            if (!toutExecuter && ((bIdx % cycleMinutes) !== (minuteSlot % cycleMinutes))) continue;
             const bot = bots.at(bIdx);
             if (bot.username === 'Magnat_Omega_IA') continue;
             const mineRes = await clientDb.query('SELECT * FROM mines WHERE user_id = $1 FOR UPDATE', [bot.id]);
             if (mineRes.rows.length === 0) continue;
 
+            botsTraitesCeTick += 1;
+            const profil = getProfilRobot(bIdx);
             const mine = mineRes.rows.at(0);
             let argent = parseFloat(mine.argent) || 0;
             let stockOr = parseFloat(mine.stock_or) || 0;
@@ -1131,17 +1208,33 @@ async function executerTourBots(clientDbExterne = null) {
             const parcelles = Array.isArray(mine.parcelles) ? mine.parcelles : genererParcellesInitiales();
             const actionsBot = new Array();
 
-            // 1. Présence en ligne réaliste & règlement facture hebdomadaire
+            // 1. Présence en ligne réaliste, application du palier de boost VIP & règlement facture
             await clientDb.query('UPDATE users SET last_active_at = NOW() WHERE id = $1', [bot.id]);
+            if (profil.boost === 'PASS_VIP') {
+                await clientDb.query(`UPDATE mines SET vip_until = GREATEST(COALESCE(vip_until, NOW()), NOW()) + INTERVAL '48 hours' WHERE user_id = $1`, [bot.id]);
+            } else if (profil.boost === 'TURBO_20') {
+                await clientDb.query(`UPDATE mines SET vip_turbo_until = GREATEST(COALESCE(vip_turbo_until, NOW()), NOW()) + INTERVAL '12 hours' WHERE user_id = $1`, [bot.id]);
+            } else if (profil.boost === 'VIP_COMPLET') {
+                await clientDb.query(
+                    `UPDATE mines SET vip_until = GREATEST(COALESCE(vip_until, NOW()), NOW()) + INTERVAL '48 hours',
+                                       vip_turbo_until = GREATEST(COALESCE(vip_turbo_until, NOW()), NOW()) + INTERVAL '12 hours',
+                                       vip_bot_mode = 3,
+                                       vip_bot_until = GREATEST(COALESCE(vip_bot_until, NOW()), NOW()) + INTERVAL '48 hours'
+                     WHERE user_id = $1`,
+                    [bot.id]
+                );
+            }
+
             if (factureAttente > 0 && argent >= factureAttente) {
                 actionsBot.push(`Facture réglée (-${Math.round(factureAttente).toLocaleString()} €)`);
                 argent -= factureAttente;
                 factureAttente = 0;
             }
 
-            // 2. Effectifs orpaillage & détecteur
-            if (mineurs < 10 && argent > coutMineur * 4) {
-                const ajout = Math.min(10 - mineurs, 2);
+            // 2. Effectifs orpaillage & détecteur selon la stratégie du robot
+            const maxMineursBot = profil.cibleMineurs || 10;
+            if (mineurs < maxMineursBot && argent > coutMineur * 4) {
+                const ajout = Math.min(maxMineursBot - mineurs, 2);
                 mineurs += ajout;
                 argent -= ajout * coutMineur;
                 actionsBot.push(`+${ajout} mineur(s)`);
@@ -1217,11 +1310,12 @@ async function executerTourBots(clientDbExterne = null) {
             const coutRdBaseBot = parseFloat(cfg.coutBaseRecherche) || 25000;
             const multRdBot = parseFloat(cfg.multCoutRecherche) || 2.2;
             const maxRdAutorise = niveau * (parseInt(cfg.niveauxRdParNiveauJoueur, 10) || 5);
+            const coeffReserveRd = profil.prioriteRD ? 2.0 : 3.2;
             for (const tech of TECHS_RD_BOT) {
                 const nivTech = parseInt(rdLevelsBot[tech], 10) || 0;
                 if (nivTech < maxRdAutorise) {
                     const coutTech = Math.round(coutRdBaseBot * Math.pow(multRdBot, nivTech));
-                    if (argent > coutTech * 2.5) {
+                    if (argent > coutTech * coeffReserveRd) {
                         rdLevelsBot[tech] = nivTech + 1;
                         argent -= coutTech;
                         actionsBot.push(`R&D ${tech} Niv.${nivTech + 1}`);
@@ -1246,7 +1340,8 @@ async function executerTourBots(clientDbExterne = null) {
             const maillonsPresents = new Set(flotte.map(e => normCat(e.categorie)));
             const maillonsManquants = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
 
-            if (catalogue.length > 0 && flotte.length < 18) {
+            const plafondFlotteBot = profil.cibleFlotteMax || 18;
+            if (catalogue.length > 0 && flotte.length < plafondFlotteBot) {
                 if (maillonsManquants.length > 0) {
                     for (const mManquant of maillonsManquants) {
                         const candidat = catalogue.find(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf));
@@ -1376,7 +1471,7 @@ async function executerTourBots(clientDbExterne = null) {
                 if (qteAVendre >= 10) {
                     const clientCible = clientsDispos.at(bIdx % Math.max(1, clientsDispos.length));
                     if (clientCible && parseFloat(clientCible.demande_grammes) >= qteAVendre) {
-                        const margeBot = +((Math.random() * 0.08) - 0.02).toFixed(3);
+                        const margeBot = +((Math.random() * 0.08) - 0.02 + (profil.margeOffset || 0)).toFixed(3);
                         const margeBornee = Math.max(-margeMax, Math.min(margeMax, margeBot));
                         const prixBase = parseFloat(clientCible.prix_base_gramme) || coursOr;
                         const prixU = +(prixBase * (1 + margeBornee)).toFixed(2);
@@ -1454,7 +1549,9 @@ async function executerTourBots(clientDbExterne = null) {
                 ? 'Chaîne 7/7 ✅'
                 : `Chaîne ${7 - manquantsApres.length}/7 (Manque : ${manquantsApres.join(', ')})`;
             const detailActions = actionsBot.length > 0 ? `Actions : ${actionsBot.join(', ')} • ` : '';
+            const tagBoost = profil.boost !== 'STANDARD' ? ` [${profil.boost}]` : '';
             const resumeBot = new Array(
+                `${profil.label}${tagBoost}`,
                 niveauUpLog,
                 `${detailActions}Trésorerie : ${Math.round(argent).toLocaleString()} €`,
                 `Coffre : ${Math.round(stockOr).toLocaleString()} g`,
@@ -1495,7 +1592,7 @@ async function executerTourBots(clientDbExterne = null) {
         }
 
         if (ownsClient) await clientDb.query('COMMIT');
-        return { active: true, botsProcessed: bots.length, vipBotsProcessed };
+        return { active: true, botsProcessed: botsTraitesCeTick, totalBotsActifs: bots.length, vipBotsProcessed };
     } catch (err) {
         if (ownsClient) await clientDb.query('ROLLBACK');
         console.error('Erreur executerTourBots :', err);
@@ -1505,6 +1602,6 @@ async function executerTourBots(clientDbExterne = null) {
     }
 }
 
-module.exports = { assurerRobotsServeur, executerTourBots, executerContremaitresVip, executerSuperRobotOmnipotent };
+module.exports = { assurerRobotsServeur, executerTourBots, executerContremaitresVip, executerSuperRobotOmnipotent, getProfilRobot };
 
 
