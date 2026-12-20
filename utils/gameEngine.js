@@ -411,6 +411,7 @@ async function resoudreEncheresExpirees(clientDb, cfg) {
 }
 let _syncPromiseEnCours = null;
 let _dernierTourBotsAutoMs = 0;
+let _dernierCycleVenteBotsMs = 0;
 
 async function synchroniserHorlogeServeur() {
     if (_syncPromiseEnCours) return _syncPromiseEnCours;
@@ -1344,12 +1345,25 @@ async function executerSynchronisationHorloge() {
             );
         }
 
-        // E. EXÉCUTION AUTONOME DES ROBOTS IA & CONTREMAÎTRES VIP (TOUTES LES 15 MINUTES)
+        // E. EXÉCUTION AUTONOME DES ROBOTS IA & CONTREMAÎTRES VIP (TOUTES LES 15 MIN + PASSAGE SPÉCIAL À :55 AVANT CLÔTURE 4H)
         const intervalleBotsMs = Math.max(5, parseInt(cfg.intervalleTourBotsMinutes, 10) || 15) * 60 * 1000;
-        if (Date.now() - _dernierTourBotsAutoMs >= intervalleBotsMs) {
+        const heuresCycleBots = Math.max(1, parseInt(cfg.cycleMarcheHeures, 10) || 4);
+        const ancreCycleBotsMs = getAncreCycleParisMs(heuresCycleBots);
+        const partsParisBots = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Europe/Paris',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+        }).formatToParts(new Date());
+        const hParisBots = (parseInt(partsParisBots.find(p => p.type === 'hour')?.value, 10) || 0) % 24;
+        const mParisBots = parseInt(partsParisBots.find(p => p.type === 'minute')?.value, 10) || 0;
+        const estDeclenchement55 = (((hParisBots + 1) % heuresCycleBots) === 0) && mParisBots >= 55 && _dernierCycleVenteBotsMs !== ancreCycleBotsMs;
+
+        if (estDeclenchement55 || (Date.now() - _dernierTourBotsAutoMs >= intervalleBotsMs)) {
             try {
                 await executerTourBots(client);
                 _dernierTourBotsAutoMs = Date.now();
+                if (estDeclenchement55) _dernierCycleVenteBotsMs = ancreCycleBotsMs;
             } catch (errBots) {
                 console.warn('⚠️ Tour auto robots différé :', errBots.message);
             }
