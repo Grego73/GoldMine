@@ -41,6 +41,20 @@
   - `routes/authRoutes.js` & `public/regles.html` : Ajout de `GET /api/auth/public-config` et injection dynamique des variables `game_settings` (`data-cfg`) sur toute la page Règles & Guide (quota VIP 10 fosses, délais, taxes, seuils).
   - `public/js/version.js`, `public/js/main.js`, `public/js/consortium.js`, `public/index.html`, `public/robots.txt` : Affichage de la version sur toutes les pages (`#app-version` + `.app-version`), vérification temps réel `vipUntil` sur le variateur VIP, échappement XSS sur les descriptions de Consortiums, harmonisation des libellés d'en-tête (`📖 Règles & Guide`, `💬 Tchat Joueurs`) et alignement de `public/robots.txt` sur `/sitemap.xml`.
 
+## 3B. Évolutions & Équilibrage Déployés (19–20 Décembre 2026)
+- **Échelle Universelle & Pied de Page (`public/js/main.js`, `public/css/style.css`, `public/js/research.js`, `public/js/hr.js`) :**
+  - Formatage compact universel (`formaterNombreCompact` / `htmlNombreCompact` : `k, M, Md, Bn, Qa, Qi`) pour les grands nombres et refonte du pied de page Noir & Or.
+- **Évolution par Niveau — R&D & Trombinoscope RH (`config/db.js`, `utils/researchEngine.js`, `routes/researchRoutes.js`, `routes/hrRoutes.js`, `utils/gameEngine.js`) :**
+  - Déblocage de `+5` rangs R&D par niveau de PDG (`niveauxRdParNiveauJoueur = 5`) et promotion des 6 Directeurs du Trombinoscope jusqu'au niveau du PDG (`rangCadreParNiveauJoueur = 1`, `multCoutPromotionCadre = 2.0`).
+- **Passage de Niveau & Croissance Géométrique (`config/db.js`, `routes/gameRoutes.js`, `routes/equipmentRoutes.js`) :**
+  - Seuil de passage de niveau abaissé à `1 000 000 €` (`seuilPrestigePatrimoine = 1000000`, multiplicateur `2.5` par palier).
+  - Règles strictes au changement de niveau : blocage si forage/réhabilitation/bail en cours, malus de notoriété (`malusNotorieteParcelleNonRehab = 15 pts`) pour **chaque** parcelle non réhabilitée (Parcelle A incluse), remise à neuf des 12 parcelles vierges approfondies (`+100 m`), rapatriement au dépôt et mise à niveau uniquement sur les engins non loués/non en vente (`statut IN ('ACTIF', 'INACTIF', 'EN_PANNE', 'EN_REPARATION')`).
+  - Croissance géométrique par niveau : `multTonnageEnginParNiveau = 2.0` (`2.0 ^ (niv - 1)`) et `multReserveParNiveau = 2.5` (`2.5 ^ (niv - 1)`).
+  - Correctif ouverture de fosse sur Secteur A après réhabilitation et alignement du cadre vert + badge orpailleurs sur le secteur affecté (`Number(p.id) === Number(etat.parcelleActive)`).
+- **Administration & Suivi Quota Render (`routes/adminRoutes.js`, `public/admin/logs.html`) :**
+  - Ajout du comparateur **Quota Render 750 h/mois UTC vs Temps Restant du Mois** dans **Admin → Logs** avec étalonnage manuel (`POST /api/admin/render-quota/calibrate`).
+  - Règle Cron : toujours pointer les tâches de réveil externe sur `/api/health` (et jamais `/api/version`).
+
 ---
 
 ## 4. Prochain Chantier Prioritaire : Blocage de Piste en Cas de Panne (`EN_PANNE`)
