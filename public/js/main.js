@@ -2266,6 +2266,8 @@ setInterval(() => {
 let secteurInspecteIdx = 0;
 let etapeChantierFiltre = 'TOUTES';
 window._chantierTiroirs = { assigned: false, available: false };
+window._vipAssignedSelectedKeys = window._vipAssignedSelectedKeys || new Set();
+window._vipDepotSelectedKeys = window._vipDepotSelectedKeys || new Set();
 
 function appliquerEtatTiroirsChantier() {
     const bodyAss = document.getElementById('sector-assigned-body');
@@ -2710,8 +2712,10 @@ function rendreChantierSecteur(idx) {
             const vMax = parseFloat(e.vitesse_max_th) || 5;
             const vReg = parseFloat(e.vitesse_reglee_th) || vMin;
             const pct = Math.round((vReg / vMax) * 100);
+            const keyAssVip = `${e.targetType}:${e.id}`;
+            const estCocheAss = estVipChantier && window._vipAssignedSelectedKeys.has(keyAssVip);
             const tdCheck = estVipChantier
-                ? `<td style="text-align:center;"><input type="checkbox" class="vip-assigned-chk" data-type="${e.targetType}" data-id="${e.id}" data-vmin="${vMin}" data-vmax="${vMax}" onchange="majCompteurSelectionVipSecteur()"></td>`
+                ? `<td style="text-align:center;"><input type="checkbox" class="vip-assigned-chk" data-key="${keyAssVip}" data-type="${e.targetType}" data-id="${e.id}" data-vmin="${vMin}" data-vmax="${vMax}" ${estCocheAss ? 'checked' : ''} onchange="basculerCaseVipSecteur('${keyAssVip}', this.checked)"></td>`
                 : '';
             const gabAffiche = e.gabarit || ((e.nom || '').toLowerCase().includes('60m') ? 'Géant' : (e.nom || '').toLowerCase().includes('40m') ? 'Moyen' : 'Petit');
             const badgeLoc = e.targetType === 'RENTAL' ? ' <span class="ui blue mini label">Loué</span>' : '';
@@ -2782,9 +2786,11 @@ function rendreChantierSecteur(idx) {
             const estFor = (e.categorie || '').toLowerCase().includes('forag');
             const infoCap = estFor ? `Gabarit ${e.gabarit || 'Moyen'}` : `${e.vitesse_reglee_th} t/h`;
             if (estVipChantier) {
+                const keyDepVip = `${e.targetType}:${e.id}`;
+                const estCocheDep = window._vipDepotSelectedKeys.has(keyDepVip);
                 return `
                     <div style="display:inline-flex; align-items:center; gap:6px; margin:2px; padding:4px 8px; background:#1c1917; border:1px solid #44403c; border-radius:5px;">
-                        <input type="checkbox" class="vip-depot-chk" data-type="${e.targetType}" data-id="${e.id}" onchange="majCompteurSelectionVipDepot()">
+                        <input type="checkbox" class="vip-depot-chk" data-key="${keyDepVip}" data-type="${e.targetType}" data-id="${e.id}" ${estCocheDep ? 'checked' : ''} onchange="basculerCaseVipDepot('${keyDepVip}', this.checked)">
                         <button class="ui mini blue button" style="margin:0;" onclick="affecterEnginSecteur('${e.targetType}', ${e.id}, ${idx})">
                             ➕ ${e.nom} (${infoCap} • Usure ${Math.round(e.usure_actuelle || 0)}%)
                         </button>
@@ -2797,6 +2803,7 @@ function rendreChantierSecteur(idx) {
                 </button>
             `;
         }).join('');
+        majCompteurSelectionVipDepot();
     }
     appliquerEtatTiroirsChantier();
 }
@@ -2892,8 +2899,21 @@ async function affecterEnginSecteur(targetType, targetId, parcelleIndex) {
     if (data.success) await chargerEtatJeu();
 }
 
+function basculerCaseVipSecteur(key, checked) {
+    if (checked) window._vipAssignedSelectedKeys.add(key);
+    else window._vipAssignedSelectedKeys.delete(key);
+    majCompteurSelectionVipSecteur();
+}
+
 function toggleToutesCasesVipSecteur(checked) {
-    document.querySelectorAll('.vip-assigned-chk').forEach(chk => { chk.checked = checked; });
+    document.querySelectorAll('.vip-assigned-chk').forEach(chk => {
+        chk.checked = checked;
+        const k = chk.getAttribute('data-key');
+        if (k) {
+            if (checked) window._vipAssignedSelectedKeys.add(k);
+            else window._vipAssignedSelectedKeys.delete(k);
+        }
+    });
     majCompteurSelectionVipSecteur();
 }
 
@@ -2906,15 +2926,36 @@ function majCompteurSelectionVipSecteur() {
     if (chkAll) chkAll.checked = checks.length > 0 && nbCoches === checks.length;
 }
 
+function basculerCaseVipDepot(key, checked) {
+    if (checked) window._vipDepotSelectedKeys.add(key);
+    else window._vipDepotSelectedKeys.delete(key);
+    majCompteurSelectionVipDepot();
+}
+
 function toggleToutesCasesVipDepot(checked) {
-    document.querySelectorAll('.vip-depot-chk').forEach(chk => { chk.checked = checked; });
+    document.querySelectorAll('.vip-depot-chk').forEach(chk => {
+        chk.checked = checked;
+        const k = chk.getAttribute('data-key');
+        if (k) {
+            if (checked) window._vipDepotSelectedKeys.add(k);
+            else window._vipDepotSelectedKeys.delete(k);
+        }
+    });
     majCompteurSelectionVipDepot();
 }
 
 function selectionnerNombreVipDepot(nb) {
     const checks = Array.from(document.querySelectorAll('.vip-depot-chk'));
     const cible = Math.max(0, Math.min(checks.length, parseInt(nb, 10) || 0));
-    checks.forEach((chk, i) => { chk.checked = i < cible; });
+    checks.forEach((chk, i) => {
+        const isChecked = i < cible;
+        chk.checked = isChecked;
+        const k = chk.getAttribute('data-key');
+        if (k) {
+            if (isChecked) window._vipDepotSelectedKeys.add(k);
+            else window._vipDepotSelectedKeys.delete(k);
+        }
+    });
     majCompteurSelectionVipDepot();
 }
 
@@ -2947,6 +2988,7 @@ async function affecterSelectionVipDepot(parcelleIndex) {
         const data = await res.json();
         if (data.success) okCount += 1;
     }
+    if (okCount > 0) window._vipDepotSelectedKeys.clear();
     afficherToast(`👑 Affectation groupée VIP : ${okCount}/${selection.length} engin(s) affecté(s) au secteur.`, okCount === 0);
     await chargerEtatJeu();
 }
@@ -2973,6 +3015,7 @@ async function executerActionGroupeeVipSecteur(mode) {
             const data = await res.json();
             if (data.success) okCount += 1;
         }
+        if (okCount > 0) window._vipAssignedSelectedKeys.clear();
         afficherToast(`👑 Action groupée VIP : ${okCount}/${selection.length} engin(s) déplacé(s).`, okCount === 0);
     } else if (mode === 'SPEED') {
         const pct = Math.max(10, Math.min(100, parseFloat(document.getElementById('vip-bulk-speed-pct')?.value) || 100));
@@ -2992,6 +3035,7 @@ async function executerActionGroupeeVipSecteur(mode) {
             const data = await res.json();
             if (data.success) okCount += 1;
         }
+        if (okCount > 0) window._vipAssignedSelectedKeys.clear();
         afficherToast(`👑 Action groupée VIP : régime réglé à ${pct}% sur ${okCount}/${selection.length} engin(s).`, okCount === 0);
     }
     await chargerEtatJeu();
