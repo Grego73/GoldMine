@@ -575,7 +575,8 @@ async function initDB() {
                 ('vipCoutBotMode3Jetons', 250, 'Boutique VIP : Coût Contremaître IA Mode 3 Intégral/Autonome (Jetons)'),
                 ('vipDureeBotJours', 7, 'Boutique VIP : Durée d’activation du Contremaître IA (jours)'),
                 ('vipBotDefautMinPurete', 3.0, 'Contremaître IA Mode 3 : Teneur minimale par défaut pour accepter une fosse (g/t)'),
-                ('botSuperTestActif', 1, 'Activer le Super-Robot de test Magnat_Omega_IA avec tous les boosts permanents (1 = oui, 0 = non)')
+                ('botSuperTestActif', 1, 'Activer le Super-Robot de test Magnat_Omega_IA avec tous les boosts permanents (1 = oui, 0 = non)'),
+                ('intervalleTourBotsMinutes', 15, 'Intervalle automatique entre deux tours des Robots IA et Contremaîtres VIP (minutes)')
             ON CONFLICT (key) DO NOTHING;
             CREATE INDEX IF NOT EXISTS idx_player_logs_cat_date ON player_logs (category, created_at DESC);
         `);
