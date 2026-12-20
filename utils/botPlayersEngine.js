@@ -1276,23 +1276,36 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                 }
             }
 
-            // 4. Ajustement RH pour couvrir la flotte
-            const condRequis = flotte.length * (parseInt(cfg.conducteursRequisParEngin, 10) || 2);
+            // 4. Ajustement RH réaliste (2 conducteurs/engin roulant actif, 1 mécano/installation fixe + atelier)
+            const estFixeBot = (cat) => {
+                const c = (cat || '').toLowerCase();
+                return c.includes('trém') || c.includes('trem') || c.includes('convoy') || c.includes('traitement') || c.includes('lavage');
+            };
+            const actifsBot = flotte.filter(e => e.statut === 'ACTIF' && parseInt(e.parcelle_index, 10) >= 0);
+            const nbFixesBot = actifsBot.filter(e => estFixeBot(e.categorie)).length;
+            const nbRoulantsBot = actifsBot.length - nbFixesBot;
+            const condRequis = nbRoulantsBot * (parseInt(cfg.conducteursRequisParEngin, 10) || 2);
             if (conducteurs < condRequis && argent > coutConducteur * 3) {
                 const diffCond = Math.min(4, condRequis - conducteurs);
                 conducteurs += diffCond;
                 argent -= diffCond * coutConducteur;
+            } else if (conducteurs > condRequis + 2) {
+                conducteurs = condRequis;
             }
-            const mecRequis = Math.ceil(flotte.length / (parseInt(cfg.enginsParMecano, 10) || 3)) + 1;
+            const mecRequis = nbFixesBot + Math.ceil(nbRoulantsBot / (parseInt(cfg.enginsParMecano, 10) || 3));
             if (mecaniciens < mecRequis && argent > coutMecano * 3) {
                 mecaniciens += 1;
                 argent -= coutMecano;
+            } else if (mecaniciens > mecRequis + 2) {
+                mecaniciens = mecRequis;
             }
-            const totalOuvriers = mineurs + conducteurs + mecaniciens;
-            const chefsRequis = Math.ceil(totalOuvriers / (parseInt(cfg.ouvriersParChef, 10) || 8));
+            const totalOuvriers = conducteurs + mecaniciens;
+            const chefsRequis = totalOuvriers > 0 ? Math.ceil(totalOuvriers / (parseInt(cfg.ouvriersParChef, 10) || 8)) : 0;
             if (chefsEquipe < chefsRequis && argent > coutChef * 3) {
                 chefsEquipe += 1;
                 argent -= coutChef;
+            } else if (chefsEquipe > chefsRequis + 1) {
+                chefsEquipe = chefsRequis;
             }
 
             // 4 bis. Cadres de Direction & Laboratoire R&D progressifs

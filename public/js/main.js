@@ -2039,7 +2039,8 @@ function rendreTableauxClassement() {
     const tbodyInd = document.getElementById('industry-ranking-list');
     if (tbodyInd) {
         const stI = window._rankSort.industrie;
-        const triesI = appliquerTriListe(window._rankCache.joueurs || [], stI.col, stI.dir, 'niveau');
+        const triesI = appliquerTriListe(joueursFiltres, stI.col, stI.dir, 'niveau');
+        const rdParNiv = parseInt(CONFIG.niveauxRdParNiveauJoueur, 10) || 5;
         tbodyInd.innerHTML = triesI.length === 0
             ? '<tr><td colspan="8" style="text-align:center; color:#a8a29e;">Aucune donnée industrielle.</td></tr>'
             : triesI.map((j, idx) => {
@@ -2047,6 +2048,7 @@ function rendreTableauxClassement() {
                 const medaille = idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`;
                 const tagHtml = j.consortium_tag ? `<span class="ui purple mini label" style="margin-right:4px;">[${j.consortium_tag}]</span>` : '';
                 const badgeVip = j.vip_actif ? ' 👑' : '';
+                const maxRdJoueur = 5 * Math.min(10, Math.max(1, parseInt(j.niveau, 10) || 1)) * rdParNiv;
                 return `
                     <tr style="${estMoi ? 'background:rgba(52,211,153,0.12);' : ''}">
                         <td><strong>${medaille}</strong></td>
@@ -2055,7 +2057,7 @@ function rendreTableauxClassement() {
                         <td><span class="ui green mini label">${j.fosses_ouvertes || 0}</span></td>
                         <td style="color:#38bdf8; font-weight:700;">${j.profondeur_max || 0} m</td>
                         <td>${j.total_effectifs || 0} pers.</td>
-                        <td><span class="ui blue mini label">Niv. ${j.total_rd || 0}/25</span></td>
+                        <td><span class="ui blue mini label">Niv. ${j.total_rd || 0}/${maxRdJoueur}</span></td>
                         <td>${Math.round(j.marketing_points || 10)} pts</td>
                     </tr>
                 `;
