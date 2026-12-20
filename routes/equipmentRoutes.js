@@ -1332,7 +1332,7 @@ router.post('/vip-lots/create', requireAuth, async (req, res) => {
             : new Array();
 
         const pSrc = parcelleSource !== undefined && parcelleSource !== null && parcelleSource !== '' ? parseInt(parcelleSource, 10) : -1;
-        const nbMult = Math.max(1, Math.min(10, parseInt(quantiteLots, 10) || 1));
+        const nbMult = Math.max(1, Math.min(50, parseInt(quantiteLots, 10) || 1));
 
         // Mode assemblage automatique clé en main si fleetIds n'est pas fourni
         if (selectionIds.length === 0) {
@@ -1800,6 +1800,78 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
             await logEquipement(client, userId, `🔧 Révision groupée du lot "${ref.lot_nom}" (${aReviser.length} engin(s) remis à 0 %, -${coutTotal.toLocaleString()} €).`);
             await client.query('COMMIT');
             return res.json({ success: true, message: `🔧 Lot "${ref.lot_nom}" révisé (${aReviser.length} engin(s) remis à 0 % pour ${coutTotal.toLocaleString()} €) !` });
+        }
+
+        if (action === 'FIX_BREAKDOWN') {
+            const enPanne = membres.filter(e => e.statut === 'EN_PANNE');
+            if (enPanne.length === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Aucun engin en panne dans ce lot.' });
+            }
+            const mInfoRes = await client.query('SELECT pieces_stock, mecaniciens, conducteurs FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+            const mInfo = mInfoRes.rows.at(0);
+            const stock = { ...(mInfo.pieces_stock || {}) };
+            const totalMeca = parseInt(mInfo.mecaniciens, 10) || 0;
+            const totalCond = parseInt(mInfo.conducteurs, 10) || 0;
+            const condParEngin = parseInt(cfg.conducteursRequisParEngin, 10) || 2;
+
+            const enCoursRes = await client.query(
+                `SELECT id, reparation_grue_id FROM player_fleet WHERE owner_id = $1 AND statut = 'EN_REPARATION' AND reparation_fin_at > NOW()`,
+                [userId]
+            );
+            let mecaOccupes = enCoursRes.rows.length;
+            const gruesOccupIds = new Set(enCoursRes.rows.map(r => parseInt(r.reparation_grue_id, 10)).filter(id => !isNaN(id) && id > 0));
+            const gruesDispoRes = await client.query(
+                `SELECT id, gabarit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND LOWER(categorie) LIKE '%levag%' ORDER BY id ASC`,
+                [userId]
+            );
+
+            let reparesCount = 0;
+            for (const eng of enPanne) {
+                if (mecaOccupes >= totalMeca) break;
+                const famNorm = FAMILLES_MATERIEL.find(f => (eng.categorie || '').toLowerCase().includes(f.toLowerCase())) || 'Excavation';
+                const gabNorm = eng.gabarit || 'Moyen';
+                const stockKey = `${famNorm}:${gabNorm}`;
+                const piecesReq = parseInt(eng.pieces_panne, 10) || 1;
+                if ((parseInt(stock[stockKey], 10) || 0) < piecesReq) continue;
+
+                const catL = (eng.categorie || '').toLowerCase();
+                const isGrue = catL.includes('levag') || catL.includes('grue');
+                let grueId = null;
+                if (!isGrue) {
+                    const nivReq = niveauGabarit(gabNorm);
+                    const grueLibre = gruesDispoRes.rows.find(g => niveauGabarit(g.gabarit) >= nivReq && !gruesOccupIds.has(parseInt(g.id, 10)));
+                    if (!grueLibre) continue;
+                    if (totalCond < (gruesOccupIds.size + 1) * condParEngin) continue;
+                    grueId = parseInt(grueLibre.id, 10);
+                    gruesOccupIds.add(grueId);
+                }
+
+                const gabL = gabNorm.toLowerCase();
+                let dureeH = parseFloat(cfg.dureeReparationMoyenH) || 2;
+                if (gabL === 'petit') dureeH = parseFloat(cfg.dureeReparationPetitH) || 1;
+                else if (gabL.includes('g')) dureeH = parseFloat(cfg.dureeReparationGeantH) || 4;
+                const finAt = new Date(Date.now() + dureeH * 3600 * 1000);
+
+                stock[stockKey] = (parseInt(stock[stockKey], 10) || 0) - piecesReq;
+                mecaOccupes += 1;
+                reparesCount += 1;
+
+                await client.query(
+                    `UPDATE player_fleet SET statut = 'EN_REPARATION', parcelle_index = -1, reparation_fin_at = $1, reparation_grue_id = $2 WHERE id = $3`,
+                    [finAt, grueId, eng.id]
+                );
+            }
+
+            if (reparesCount === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Impossible de lancer les réparations du lot (vérifiez vos pièces détachées, mécaniciens et grues libres).' });
+            }
+
+            await client.query('UPDATE mines SET pieces_stock = $1 WHERE user_id = $2', [JSON.stringify(stock), userId]);
+            await logEquipement(client, userId, `🚨 Dépannage groupé du lot "${ref.lot_nom}" : ${reparesCount}/${enPanne.length} engin(s) envoyé(s) en atelier.`);
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `🚨 Dépannage du lot "${ref.lot_nom}" : ${reparesCount}/${enPanne.length} engin(s) envoyé(s) en atelier !` });
         }
 
         await client.query('ROLLBACK');

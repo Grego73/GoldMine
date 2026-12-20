@@ -49,6 +49,7 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
         if (catId === 'TOUS') return sourceListe.length;
         if (catId === 'PANNES') return sourceListe.filter(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION').length;
         if (catId === 'INACTIFS') return sourceListe.filter(f => f.statut !== 'ACTIF' || parseInt(f.parcelle_index, 10) < 0).length;
+        if (catId === 'EN_LOT') return sourceListe.filter(f => Boolean(f.lot_id)).length;
         return sourceListe.filter(f => f.categorie === catId).length;
     };
 
@@ -68,7 +69,8 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
         { id: 'Lavage', label: `💧 Lavage (${compterCat('Lavage')})` },
         ...(zone === 'flotte' ? [
             { id: 'INACTIFS', label: `🅿️ Inactif(s) (${compterCat('INACTIFS')})` },
-            { id: 'PANNES', label: `🚨 En panne (${nbPannesFlotte})` }
+            { id: 'PANNES', label: `🚨 En panne (${nbPannesFlotte})` },
+            { id: 'EN_LOT', label: `📦 En lot (${compterCat('EN_LOT')})` }
         ] : [])
     ];
 
@@ -234,6 +236,8 @@ function rendreMaFlotte() {
         maFlotteFiltree = maFlotteFiltree.filter(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION');
     } else if (eqFiltres.flotte.cat === 'INACTIFS') {
         maFlotteFiltree = maFlotteFiltree.filter(f => !foreusesMobiliseesMap.has(`FLEET:${f.id}`) && (f.statut !== 'ACTIF' || parseInt(f.parcelle_index) < 0));
+    } else if (eqFiltres.flotte.cat === 'EN_LOT') {
+        maFlotteFiltree = maFlotteFiltree.filter(f => Boolean(f.lot_id));
     } else if (eqFiltres.flotte.cat !== 'TOUS') {
         maFlotteFiltree = maFlotteFiltree.filter(f => f.categorie === eqFiltres.flotte.cat);
     }
@@ -1075,6 +1079,8 @@ function rendreMesLotsVip() {
             const lieuActuel = pIdx < 0 ? '🅿️ Au dépôt' : `🗺️ ${listeParcelles.at(pIdx)?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`}`;
             const badge = badgesTypes[lot.lotType] || badgesTypes.HOMOGENE;
             const usureMax = Math.max(...lot.membres.map(m => Math.round(parseFloat(m.usure_actuelle) || 0)));
+            const nbPannesLot = lot.membres.filter(m => m.statut === 'EN_PANNE').length;
+            const nbRepLot = lot.membres.filter(m => m.statut === 'EN_REPARATION').length;
             const tousActifs = lot.membres.every(m => m.statut === 'ACTIF');
 
             const optsDest = `<option value="-1" ${pIdx === -1 ? 'selected' : ''}>🅿️ Au dépôt</option>` +
@@ -1100,23 +1106,28 @@ function rendreMesLotsVip() {
                 `<option value="${m.id}">#${m.id} — ${m.nom} (${m.categorie} • ${Math.round(parseFloat(m.usure_actuelle) || 0)}%)</option>`
             ).join('');
 
-            const listeDetails = lot.membres.map(m =>
-                `<span class="ui mini basic label" style="margin:2px;">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%)</span>`
-            ).join('');
+            const listeDetails = lot.membres.map(m => {
+                const stTag = m.statut === 'EN_PANNE' ? ' 🚨 PANNE' : m.statut === 'EN_REPARATION' ? ' 🔧 ATELIER' : '';
+                const stColor = m.statut === 'EN_PANNE' ? 'red' : m.statut === 'EN_REPARATION' ? 'orange' : 'basic';
+                return `<span class="ui mini ${stColor} label" style="margin:2px;">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%${stTag})</span>`;
+            }).join('');
 
             const uniteSplit = (lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE') ? 'chaîne(s)' : 'engin(s)';
+            const badgeAlertesLot = (nbPannesLot > 0 ? ` <span class="ui red mini label">🚨 ${nbPannesLot} panne(s)</span>` : '') +
+                (nbRepLot > 0 ? ` <span class="ui orange mini label">🔧 ${nbRepLot} en atelier</span>` : '');
 
             return `
                 <div class="ui inverted segment" style="border:1px solid #78350f; margin-bottom:14px;">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; border-bottom:1px solid #44403c; padding-bottom:8px;">
                         <div>
                             <span class="ui ${badge.color} mini label">${badge.label}</span>
-                            <strong style="color:#fbbf24; font-size:1.05em; margin-left:6px;">${lot.lotNom}</strong>
+                            <strong style="color:#fbbf24; font-size:1.05em; margin-left:6px;">${lot.lotNom}</strong>${badgeAlertesLot}
                             <span style="color:#a8a29e; font-size:0.86em; margin-left:8px;">(${lot.membres.length} engin(s) • ${lieuActuel} • Usure max ${usureMax}%)</span>
                         </div>
                         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
                             <select id="lot-dest-${lot.lotId}" style="padding:4px 8px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">${optsDest}</select>
                             <button class="ui mini yellow button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'MOVE', document.getElementById('lot-dest-${lot.lotId}').value)" ${!tousActifs ? 'disabled' : ''}>🚀 Déplacer le lot</button>
+                            ${nbPannesLot > 0 ? `<button class="ui mini red button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'FIX_BREAKDOWN')">🚨 Réparer pannes (${nbPannesLot})</button>` : ''}
                             ${lot.lotType !== 'SONDAGE' ? `<button class="ui mini green button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'SYNC_SPEED')">⚡ Synchro t/h</button>` : ''}
                             <button class="ui mini blue button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'REPAIR')" ${usureMax <= 0 ? 'disabled' : ''}>🔧 Réviser tout</button>
                             <button class="ui mini red button" style="margin:0;" onclick="dissoudreLotVip('${lot.lotId}', '${String(lot.lotNom).replace(/'/g, "\\'")}')">💥 Dissoudre</button>

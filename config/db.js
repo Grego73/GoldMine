@@ -584,9 +584,10 @@ async function initDB() {
                 ('botSuperTestActif', 1, 'Activer le Super-Robot de test Magnat_Omega_IA avec tous les boosts permanents (1 = oui, 0 = non)'),
                 ('cycleRepartitionBotsMinutes', 60, 'Durée complète de répartition progressive des tours des Robots sur le serveur (minutes)'),
                 ('intervalleTourBotsMinutes', 15, 'Intervalle automatique des Contremaîtres VIP des joueurs (minutes)'),
-                ('vipMaxEnginsParLot', 50, 'Pass VIP : Nombre maximum d’engins regroupables dans un même lot ou chaîne'),
+                ('vipMaxEnginsParLot', 300, 'Pass VIP : Nombre maximum d’engins regroupables dans un même lot ou chaîne'),
                 ('vipMaxLotsActifs', 25, 'Pass VIP : Nombre maximum de lots/chaînes actifs simultanément par PDG')
             ON CONFLICT (key) DO NOTHING;
+            UPDATE game_settings SET value = 300 WHERE key = 'vipMaxEnginsParLot' AND value < 300;
             UPDATE game_settings SET value = 30 WHERE key = 'nbBotsServeur' AND value = 5;
             CREATE INDEX IF NOT EXISTS idx_player_logs_cat_date ON player_logs (category, created_at DESC);
         `);
