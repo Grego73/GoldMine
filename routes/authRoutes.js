@@ -48,7 +48,11 @@ router.get('/public-config', (req, res) => {
             niveauSaturationMonde: parseInt(cfg.niveauSaturationMonde, 10) || 10,
             vipBonusOrPct: Math.round((parseFloat(cfg.vipBonusOrPct) || 0.10) * 100),
             vipReductionUsurePct: Math.round((parseFloat(cfg.vipReductionUsurePct) || 0.15) * 100),
-            vipGrammesOrParJeton: parseInt(cfg.vipGrammesOrParJeton, 10) || 50
+            vipGrammesOrParJeton: parseInt(cfg.vipGrammesOrParJeton, 10) || 50,
+            bonusPrestigeMissionCarriere: parseInt(cfg.bonusPrestigeMissionCarriere, 10) || 25,
+            bonusJetonsMissionBase: parseInt(cfg.bonusJetonsMissionBase, 10) || 5,
+            bonusJetonsMissionFinale: parseInt(cfg.bonusJetonsMissionFinale, 10) || 50,
+            totalJetonsMissionsCarriere: ((parseInt(cfg.bonusJetonsMissionBase, 10) || 5) * 32) + (parseInt(cfg.bonusJetonsMissionFinale, 10) || 50)
         });
     } catch (err) {
         res.status(503).json({ error: 'Configuration temporairement indisponible.' });
