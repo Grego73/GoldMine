@@ -31,7 +31,7 @@
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
                 <h3 class="ui header mine-header" style="margin:0;">🎛️ Configuration & Déclenchement IA</h3>
-                <small style="color:#a8a29e;">Les robots jouent automatiquement à chaque relevé horaire et à chaque clôture de marché (4h).</small>
+                <small style="color:#a8a29e;">Les robots jouent automatiquement en boucle selon l'intervalle réglé ci-dessous, ainsi qu'à chaque relevé horaire et clôture de marché (4h).</small>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button class="ui mini blue button" onclick="chargerBotsAdmin()">🔄 Actualiser</button>
@@ -49,6 +49,10 @@
             <div style="display:inline-flex; align-items:center; gap:6px;">
                 <span style="color:#a8a29e;">Nombre de bots :</span>
                 <input type="number" id="cfg-nb-bots" min="0" max="20" style="width:65px; padding:5px 8px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:4px; font-weight:700;">
+            </div>
+            <div style="display:inline-flex; align-items:center; gap:6px;">
+                <span style="color:#a8a29e;">Intervalle auto (min) :</span>
+                <input type="number" id="cfg-intervalle-bots" min="5" max="240" style="width:70px; padding:5px 8px; background:#1c1917; color:#38bdf8; border:1px solid #57534e; border-radius:4px; font-weight:700;">
             </div>
             <button class="ui mini yellow button" onclick="sauvegarderConfigBots()">💾 Enregistrer réglages IA</button>
         </div>
@@ -121,6 +125,7 @@ async function chargerBotsAdmin() {
     document.getElementById('cfg-bots-actifs').checked = Boolean(cfg.botsActifs);
     document.getElementById('cfg-bots-marche').checked = Boolean(cfg.botsParticipationMarche);
     document.getElementById('cfg-nb-bots').value = cfg.nbBotsServeur ?? 5;
+    document.getElementById('cfg-intervalle-bots').value = cfg.intervalleTourBotsMinutes ?? 15;
 
     const totalTresorerie = bots.reduce((a, b) => a + (parseFloat(b.argent) || 0), 0);
     const totalOr = bots.reduce((a, b) => a + (parseFloat(b.stock_or) || 0), 0);
@@ -177,10 +182,17 @@ async function chargerBotsAdmin() {
                     `).join('')}
                    </div>`;
 
+            const nbCadres = Array.isArray(b.cadres) ? b.cadres.length : 0;
+            const totalRd = (b.research_levels && typeof b.research_levels === 'object')
+                ? Object.values(b.research_levels).reduce((acc, v) => acc + (parseInt(v, 10) || 0), 0)
+                : 0;
+            const badgeSuper = b.isSuperBot ? ` <span class="ui yellow mini label">⚡ Oméga</span>` : '';
+            const rangTxt = (parseInt(b.rang_entreprise, 10) || 1) > 1 ? ` • Rang ${b.rang_entreprise}` : '';
+
             return `
                 <tr>
-                    <td><strong>🤖 ${b.username}</strong><br><small style="color:#a8a29e;">ID #${b.id}</small></td>
-                    <td><span class="ui purple mini label">Niv. ${b.niveau || 1}</span><br><small style="color:#fbbf24;">${b.prestige_points || 0} pts</small></td>
+                    <td><strong>🤖 ${b.username}</strong>${badgeSuper}<br><small style="color:#a8a29e;">ID #${b.id} • Mission ${Math.min(10, parseInt(b.tutorial_step, 10) || 1)}/10</small></td>
+                    <td><span class="ui purple mini label">Niv. ${b.niveau || 1}${rangTxt}</span><br><small style="color:#fbbf24;">${b.prestige_points || 0} pts</small></td>
                     <td>
                         <strong style="color:#34d399;">${Math.round(parseFloat(b.argent) || 0).toLocaleString()} €</strong><br>
                         <strong style="color:#fbbf24;">${Math.round(parseFloat(b.stock_or) || 0).toLocaleString()} g</strong>
@@ -189,7 +201,7 @@ async function chargerBotsAdmin() {
                     <td><strong>${b.secteurNom}</strong><br><small style="color:#a8a29e;">Réserve : ${b.reserveSecteur.toLocaleString()} t</small></td>
                     <td>${badgeChaine}</td>
                     <td style="font-size:0.85em;">
-                        ⛏️ ${b.mineurs || 0}/10 mineurs<br>
+                        ⛏️ ${b.mineurs || 0}/10 • 👔 ${nbCadres}/6 cadres • 🔬 R&D ${totalRd}<br>
                         🚜 ${b.conducteurs || 0} cond. • 🔧 ${b.mecaniciens || 0} méca. • 👷 ${b.chefs_equipe || 0} chefs
                     </td>
                     <td>
@@ -246,11 +258,12 @@ async function sauvegarderConfigBots() {
     const botsActifs = document.getElementById('cfg-bots-actifs').checked;
     const botsParticipationMarche = document.getElementById('cfg-bots-marche').checked;
     const nbBotsServeur = parseInt(document.getElementById('cfg-nb-bots').value, 10) || 0;
+    const intervalleTourBotsMinutes = parseInt(document.getElementById('cfg-intervalle-bots').value, 10) || 15;
 
     const res = await fetch('/api/admin/bots/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ botsActifs, nbBotsServeur, botsParticipationMarche })
+        body: JSON.stringify({ botsActifs, nbBotsServeur, botsParticipationMarche, intervalleTourBotsMinutes })
     });
     const data = await res.json();
     toastBots(data.message || data.error, !data.success);
