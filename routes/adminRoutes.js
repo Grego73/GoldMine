@@ -942,8 +942,12 @@ router.get('/bots', requireAdmin, async (req, res) => {
             pool.query(`
                 SELECT u.id, u.username, u.last_active_at,
                        m.argent, m.stock_or, m.mineurs, m.conducteurs, m.mecaniciens, m.chefs_equipe,
-                       m.detecteur_niveau, m.niveau, m.prestige_points, m.moral, m.parcelle_active,
+                       m.detecteur_niveau, m.niveau, COALESCE(m.rang_entreprise, 1) AS rang_entreprise,
+                       m.prestige_points, m.moral, m.parcelle_active, m.tutorial_step,
+                       COALESCE(m.cadres, '[]'::jsonb) AS cadres,
+                       COALESCE(m.research_levels, '{}'::jsonb) AS research_levels,
                        (m.vip_until IS NOT NULL AND m.vip_until > NOW()) AS vip_actif,
+
                        (m.vip_turbo_until IS NOT NULL AND m.vip_turbo_until > NOW()) AS turbo_actif,
                        COALESCE(m.vip_bot_mode, 0) AS vip_bot_mode,
                        (m.parcelles -> COALESCE(m.parcelle_active, 0))->>'nom' AS secteur_nom,
@@ -975,7 +979,7 @@ router.get('/bots', requireAdmin, async (req, res) => {
             `)
         ]);
 
-        const MAILLONS = ['Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
+        const MAILLONS = new Array('Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage');
         const normCat = (cat) => {
             const c = (cat || '').toLowerCase();
             if (c.includes('transport')) return 'Transport';
@@ -1029,7 +1033,8 @@ router.get('/bots', requireAdmin, async (req, res) => {
             config: {
                 botsActifs: Number(cfg.botsActifs) === 1,
                 nbBotsServeur: parseInt(cfg.nbBotsServeur, 10) || 5,
-                botsParticipationMarche: Number(cfg.botsParticipationMarche) === 1
+                botsParticipationMarche: Number(cfg.botsParticipationMarche) === 1,
+                intervalleTourBotsMinutes: parseInt(cfg.intervalleTourBotsMinutes, 10) || 15
             },
             bots,
             logs: logsRes.rows
@@ -1053,13 +1058,21 @@ router.post('/bots/run-now', requireAdmin, requireStrictAdmin, async (req, res) 
 });
 
 router.post('/bots/config', requireAdmin, requireStrictAdmin, async (req, res) => {
-    const { botsActifs, nbBotsServeur, botsParticipationMarche } = req.body;
+    const { botsActifs, nbBotsServeur, botsParticipationMarche, intervalleTourBotsMinutes } = req.body;
     try {
         await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'botsActifs'`, [botsActifs ? 1 : 0]);
         await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'nbBotsServeur'`, [Math.max(0, Math.min(20, parseInt(nbBotsServeur, 10) || 0))]);
         await pool.query(`UPDATE game_settings SET value = $1 WHERE key = 'botsParticipationMarche'`, [botsParticipationMarche ? 1 : 0]);
+        if (intervalleTourBotsMinutes !== undefined) {
+            const interv = Math.max(5, Math.min(240, parseInt(intervalleTourBotsMinutes, 10) || 15));
+            await pool.query(
+                `INSERT INTO game_settings (key, value, label) VALUES ('intervalleTourBotsMinutes', $1, 'Intervalle automatique entre deux tours des Robots IA et Contremaîtres VIP (minutes)')
+                 ON CONFLICT (key) DO UPDATE SET value = $1`,
+                [interv]
+            );
+        }
         await loadGameConfig();
-        await logAdmin(req.adminUsername, `Configuration Robots IA mise à jour (Actifs=${botsActifs ? 1 : 0}, Nb=${nbBotsServeur}, Marché=${botsParticipationMarche ? 1 : 0}).`);
+        await logAdmin(req.adminUsername, `Configuration Robots IA mise à jour (Actifs=${botsActifs ? 1 : 0}, Nb=${nbBotsServeur}, Marché=${botsParticipationMarche ? 1 : 0}, Intervalle=${intervalleTourBotsMinutes || 15}m).`);
         res.json({ success: true, message: '⚙️ Configuration des Robots IA enregistrée.' });
     } catch (err) {
         console.error('Erreur POST /api/admin/bots/config :', err);
