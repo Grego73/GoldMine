@@ -909,14 +909,21 @@ async function executerContremaitresVip(clientDb) {
 
         // MODE 2+ : Embauche RH manquante & bascule sur secteur déjà ouvert à épuisement
         if (mode >= 2) {
-            const condRequis = flotte.length * (parseInt(cfg.conducteursRequisParEngin, 10) || 2);
+            const estFixeVip = (cat) => {
+                const c = (cat || '').toLowerCase();
+                return c.includes('trém') || c.includes('trem') || c.includes('convoy') || c.includes('traitement') || c.includes('lavage');
+            };
+            const actifsSurChantier = flotte.filter(e => e.statut === 'ACTIF' && parseInt(e.parcelle_index, 10) >= 0);
+            const nbFixesActifs = actifsSurChantier.filter(e => estFixeVip(e.categorie)).length;
+            const nbRoulantsActifs = actifsSurChantier.length - nbFixesActifs;
+            const condRequis = nbRoulantsActifs * (parseInt(cfg.conducteursRequisParEngin, 10) || 2);
             if (conducteurs < condRequis && argent > coutConducteur * 2) {
                 const ajout = Math.min(4, condRequis - conducteurs);
                 conducteurs += ajout;
                 argent -= ajout * coutConducteur;
                 actions.push(`+${ajout} conducteur(s)`);
             }
-            const mecRequis = Math.ceil(flotte.length / (parseInt(cfg.enginsParMecano, 10) || 3)) + 1;
+            const mecRequis = nbFixesActifs + Math.ceil(nbRoulantsActifs / (parseInt(cfg.enginsParMecano, 10) || 3));
             if (mecaniciens < mecRequis && argent > coutMecano * 2) {
                 mecaniciens += 1;
                 argent -= coutMecano;
