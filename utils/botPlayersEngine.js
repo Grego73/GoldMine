@@ -2,6 +2,20 @@ const bcrypt = require('bcrypt');
 const { pool } = require('../config/db');
 const { getGameConfig, genererParcellesInitiales } = require('../config/gameConfig');
 
+function estFenetreVenteAvantCloture(cfg) {
+    const heuresCycle = Math.max(1, parseInt(cfg.cycleMarcheHeures, 10) || 4);
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Paris',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+    }).formatToParts(new Date());
+    const hParis = (parseInt(parts.find(p => p.type === 'hour')?.value, 10) || 0) % 24;
+    const mParis = parseInt(parts.find(p => p.type === 'minute')?.value, 10) || 0;
+    const heureAvantCloture = ((hParis + 1) % heuresCycle) === 0;
+    return heureAvantCloture && mParis >= 50;
+}
+
 const NOMS_ROBOTS_BASE = new Array(
     'Yukon_Bot',
     'Klondike_AI',
@@ -649,7 +663,8 @@ async function executerSuperRobotOmnipotent(clientDb, userId, username, cfg, opt
         actions.push('+20 pts Marketing');
     }
 
-    if (stockOr >= 25) {
+    const peutVendreMaintenant = Boolean(options.forcerVente) || estFenetreVenteAvantCloture(cfg);
+    if (peutVendreMaintenant && stockOr >= 25) {
         const qteAVendre = Math.floor(stockOr * 0.80);
         const clientCible = clientsDispos.find(c => parseFloat(c.demande_grammes) >= qteAVendre);
         if (clientCible) {
@@ -971,7 +986,7 @@ async function executerContremaitresVip(clientDb) {
                 }
             }
 
-            if (stockOr >= 30) {
+            if (estFenetreVenteAvantCloture(cfg) && stockOr >= 30) {
                 const qteAVendre = Math.floor(stockOr * 0.75);
                 const clientCible = clientsDispos.find(c => parseFloat(c.demande_grammes) >= qteAVendre);
                 if (clientCible) {
@@ -1336,8 +1351,8 @@ async function executerTourBots(clientDbExterne = null) {
                 }
             }
 
-            // 7. Vente d'or sur le marché réel (Clients Internationaux ou Promoteur Express)
-            if (participerMarche && stockOr >= 25) {
+            // 7. Vente d'or sur le marché réel uniquement dans la fenêtre :55 avant la clôture 4h
+            if (participerMarche && estFenetreVenteAvantCloture(cfg) && stockOr >= 25) {
                 const qteAVendre = Math.floor(stockOr * 0.75);
                 if (qteAVendre >= 10) {
                     const clientCible = clientsDispos.at(bIdx % Math.max(1, clientsDispos.length));
