@@ -1,4 +1,5 @@
 let eqData = null;
+window._vipFleetSelectedIds = window._vipFleetSelectedIds || new Set();
 let eqFiltres = {
     boutique: { cat: 'TOUS', gab: 'TOUS', sec: 'TOUS' },
     flotte: { cat: null, gab: 'TOUS', sec: 'TOUS' },
@@ -406,8 +407,9 @@ function rendreMaFlotte() {
             }
 
             const peutCocherVip = estVipFlotte && !enginSouleve && !missionForage && (f.statut === 'ACTIF' || f.statut === 'EN_PANNE');
+            const estDejaCocheVip = peutCocherVip && window._vipFleetSelectedIds.has(Number(f.id));
             const tdCheckFlotte = estVipFlotte
-                ? `<td style="text-align:center;">${peutCocherVip ? `<input type="checkbox" class="vip-fleet-chk" data-id="${f.id}" data-statut="${f.statut}" data-usure="${parseFloat(f.usure_actuelle) || 0}" onchange="majCompteurSelectionVipFlotte()">` : ''}</td>`
+                ? `<td style="text-align:center;">${peutCocherVip ? `<input type="checkbox" class="vip-fleet-chk" data-id="${f.id}" data-statut="${f.statut}" data-usure="${parseFloat(f.usure_actuelle) || 0}" ${estDejaCocheVip ? 'checked' : ''} onchange="basculerCaseVipFlotte(${f.id}, this.checked)">` : ''}</td>`
                 : '';
 
             return `
@@ -476,8 +478,20 @@ async function changerAffectationFlotte(targetType, targetId, parcelleIndex) {
     }
 }
 
+function basculerCaseVipFlotte(fleetId, checked) {
+    const idNum = Number(fleetId);
+    if (checked) window._vipFleetSelectedIds.add(idNum);
+    else window._vipFleetSelectedIds.delete(idNum);
+    majCompteurSelectionVipFlotte();
+}
+
 function toggleToutesCasesVipFlotte(checked) {
-    document.querySelectorAll('.vip-fleet-chk').forEach(chk => { chk.checked = checked; });
+    document.querySelectorAll('.vip-fleet-chk').forEach(chk => {
+        chk.checked = checked;
+        const idNum = Number(chk.getAttribute('data-id'));
+        if (checked) window._vipFleetSelectedIds.add(idNum);
+        else window._vipFleetSelectedIds.delete(idNum);
+    });
     majCompteurSelectionVipFlotte();
 }
 
@@ -561,6 +575,7 @@ async function executerActionGroupeeVipFlotte(mode) {
         notifierEq({ success: okCount > 0, message: `👑 VIP : ${okCount}/${actifs.length} engin(s) mis en vente !`, error: 'Mise en vente impossible (vérifiez que les engins ne sont pas en forage).' });
     }
 
+    if (okCount > 0) window._vipFleetSelectedIds.clear();
     await chargerModuleMateriel();
     if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
 }
