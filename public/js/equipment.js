@@ -513,8 +513,13 @@ function majCompteurSelectionVipFlotte() {
     const nbCoches = checks.filter(c => c.checked).length;
     const elCount = document.getElementById('vip-fleet-selected-count');
     if (elCount) elCount.innerText = String(nbCoches);
+    const elTotal = document.getElementById('vip-fleet-total-count');
+    if (elTotal) elTotal.innerText = String(checks.length);
+    const toutesCoches = checks.length > 0 && nbCoches === checks.length;
     const chkAll = document.getElementById('vip-check-all-fleet');
-    if (chkAll) chkAll.checked = checks.length > 0 && nbCoches === checks.length;
+    if (chkAll) chkAll.checked = toutesCoches;
+    const chkAllBar = document.getElementById('vip-check-all-fleet-bar');
+    if (chkAllBar) chkAllBar.checked = toutesCoches;
 }
 
 async function executerActionGroupeeVipFlotte(mode) {

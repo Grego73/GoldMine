@@ -2946,8 +2946,13 @@ function majCompteurSelectionVipSecteur() {
     const nbCoches = checks.filter(c => c.checked).length;
     const elCount = document.getElementById('vip-bulk-selected-count');
     if (elCount) elCount.innerText = String(nbCoches);
+    const elTotal = document.getElementById('vip-bulk-total-count');
+    if (elTotal) elTotal.innerText = String(checks.length);
+    const toutesCoches = checks.length > 0 && nbCoches === checks.length;
     const chkAll = document.getElementById('vip-check-all-assigned');
-    if (chkAll) chkAll.checked = checks.length > 0 && nbCoches === checks.length;
+    if (chkAll) chkAll.checked = toutesCoches;
+    const chkAllBar = document.getElementById('vip-check-all-assigned-bar');
+    if (chkAllBar) chkAllBar.checked = toutesCoches;
 }
 
 function basculerCaseVipDepot(key, checked) {

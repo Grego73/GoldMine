@@ -258,7 +258,10 @@
                 <h4 style="color:#fbbf24; margin-bottom:10px;">Mes Engins en Propriété</h4>
                 <div id="vip-bulk-fleet-bar" style="display:none; background:rgba(245,158,11,0.12); border:1px solid #b45309; border-radius:6px; padding:8px 12px; margin-bottom:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
                     <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
-                        <span style="color:#fbbf24; font-weight:800; font-size:0.88em;">👑 Actions groupées VIP (<span id="vip-fleet-selected-count">0</span> sélectionné(s)) :</span>
+                        <label style="display:flex; align-items:center; gap:6px; color:#fbbf24; font-weight:800; font-size:0.88em; cursor:pointer; margin:0;">
+                            <input type="checkbox" id="vip-check-all-fleet-bar" onchange="toggleToutesCasesVipFlotte(this.checked)">
+                            <span>👑 Tout sélectionner (<span id="vip-fleet-selected-count">0</span> / <span id="vip-fleet-total-count">0</span>)</span>
+                        </label>
                         <div style="display:inline-flex; align-items:center; gap:4px; background:#141210; padding:3px 6px; border-radius:4px; border:1px solid #78350f;">
                             <span style="color:#d6d3d1; font-size:0.84em;">Quantité :</span>
                             <input type="number" id="vip-fleet-qty-input" min="0" placeholder="Nb" onkeydown="if(event.key==='Enter') selectionnerNombreVipFlotte(this.value)" style="width:56px; padding:3px 5px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:3px; font-weight:700; text-align:center;">
@@ -368,7 +371,10 @@
                     <div id="sector-assigned-body" style="padding:10px 12px;">
                         <div id="vip-bulk-sector-bar" style="display:none; background:rgba(245,158,11,0.12); border:1px solid #b45309; border-radius:6px; padding:8px 12px; margin-bottom:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
                             <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
-                                <span style="color:#fbbf24; font-weight:800; font-size:0.88em;">👑 Actions groupées VIP (<span id="vip-bulk-selected-count">0</span> sélectionné(s)) :</span>
+                                <label style="display:flex; align-items:center; gap:6px; color:#fbbf24; font-weight:800; font-size:0.88em; cursor:pointer; margin:0;">
+                                    <input type="checkbox" id="vip-check-all-assigned-bar" onchange="toggleToutesCasesVipSecteur(this.checked)">
+                                    <span>👑 Tout sélectionner (<span id="vip-bulk-selected-count">0</span> / <span id="vip-bulk-total-count">0</span>)</span>
+                                </label>
                                 <div style="display:inline-flex; align-items:center; gap:4px; background:#141210; padding:3px 6px; border-radius:4px; border:1px solid #78350f;">
                                     <span style="color:#d6d3d1; font-size:0.84em;">Quantité :</span>
                                     <input type="number" id="vip-sector-qty-input" min="0" placeholder="Nb" onkeydown="if(event.key==='Enter') selectionnerNombreVipSecteur(this.value)" style="width:56px; padding:3px 5px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:3px; font-weight:700; text-align:center;">
