@@ -307,6 +307,7 @@ async function initDB() {
         }
         await client.query(`
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS niveau INTEGER DEFAULT 1;
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS rang_entreprise INTEGER DEFAULT 1;
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS prestige_points INTEGER DEFAULT 0;
             ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS reparation_fin_at TIMESTAMP;
             ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS reparation_grue_id INTEGER;
