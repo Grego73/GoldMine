@@ -1,6 +1,5 @@
 (() => {
-    const svg = `<svg xmlns="http://w3.org" viewBox="0 0 64 64">
-        <rect width="64" height="64" rx="14" fill="#1c1917"/>
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">        <rect width="64" height="64" rx="14" fill="#1c1917"/>
         <polygon points="14,46 22,22 42,22 50,46" fill="#f59e0b" stroke="#fbbf24" stroke-width="2"/>
         <polygon points="22,22 42,22 38,30 26,30" fill="#fde68a"/>
         <path d="M18 16 Q32 8 46 16" fill="none" stroke="#d6d3d1" stroke-width="4" stroke-linecap="round"/>
