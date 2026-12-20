@@ -78,6 +78,7 @@ router.get('/state', requireAuth, async (req, res) => {
         const fleetSectorRes = await pool.query(
             `SELECT id, owner_id, catalog_id, nom, categorie, gabarit, vitesse_min_th, vitesse_max_th,
                     vitesse_reglee_th, carburant_jour, usure_jour, usure_actuelle, pieces_panne,
+                    lot_id, lot_nom, lot_type,
                     COALESCE(parcelle_index, -1) AS parcelle_index,
                     COALESCE(statut, 'ACTIF') AS statut
              FROM player_fleet

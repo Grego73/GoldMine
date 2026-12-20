@@ -59,6 +59,8 @@ router.get('/state', requireAuth, async (req, res) => {
         const mineRes = await pool.query(
             `SELECT vip_tokens, vip_until, vip_turbo_until,
                     COALESCE(vip_bot_mode, 0) AS vip_bot_mode, vip_bot_until,
+                    COALESCE(vip_bot_paused, FALSE) AS vip_bot_paused,
+                    COALESCE(vip_bot_remaining_ms, 0) AS vip_bot_remaining_ms,
                     COALESCE(vip_bot_min_purete, 3.0) AS vip_bot_min_purete,
                     stock_or, COALESCE(niveau, 1) AS niveau
              FROM mines WHERE user_id = $1`,
@@ -76,8 +78,10 @@ router.get('/state', requireAuth, async (req, res) => {
         const now = Date.now();
         const vipUntilMs = mine.vip_until ? new Date(mine.vip_until).getTime() : 0;
         const turboUntilMs = mine.vip_turbo_until ? new Date(mine.vip_turbo_until).getTime() : 0;
+        const botModeNum = parseInt(mine.vip_bot_mode, 10) || 0;
+        const botPaused = Boolean(mine.vip_bot_paused) && botModeNum > 0 && (Number(mine.vip_bot_remaining_ms) || 0) > 0;
         const botUntilMs = mine.vip_bot_until ? new Date(mine.vip_bot_until).getTime() : 0;
-        const botActif = botUntilMs > now && (parseInt(mine.vip_bot_mode, 10) || 0) > 0;
+        const botActif = botModeNum > 0 && (botPaused || botUntilMs > now);
 
         res.json({
             stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
@@ -89,8 +93,10 @@ router.get('/state', requireAuth, async (req, res) => {
             turboActif: turboUntilMs > now,
             turboUntil: turboUntilMs > now ? mine.vip_turbo_until : null,
             botActif,
-            botMode: botActif ? (parseInt(mine.vip_bot_mode, 10) || 0) : 0,
-            botUntil: botActif ? mine.vip_bot_until : null,
+            botPaused,
+            botRemainingMs: botPaused ? Math.max(0, Number(mine.vip_bot_remaining_ms) || 0) : Math.max(0, botUntilMs - now),
+            botMode: botActif ? botModeNum : 0,
+            botUntil: (botActif && !botPaused) ? mine.vip_bot_until : null,
             botMinPurete: +(parseFloat(mine.vip_bot_min_purete) || parseFloat(cfg.vipBotDefautMinPurete) || 3.0).toFixed(2),
             packs: construirePacksStripe(cfg),
             boutique: {
@@ -368,7 +374,7 @@ router.post('/buy-item', requireAuth, async (req, res) => {
     try {
         await client.query('BEGIN');
         const mineRes = await client.query(
-            'SELECT vip_tokens, vip_until, vip_turbo_until, vip_bot_mode, vip_bot_until, pieces_stock, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1 FOR UPDATE',
+            'SELECT vip_tokens, vip_until, vip_turbo_until, vip_bot_mode, vip_bot_until, COALESCE(vip_bot_paused, FALSE) AS vip_bot_paused, COALESCE(vip_bot_remaining_ms, 0) AS vip_bot_remaining_ms, pieces_stock, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1 FOR UPDATE',
             [userId]
         );
         const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
@@ -434,11 +440,17 @@ router.post('/buy-item', requireAuth, async (req, res) => {
             const modeNum = itemId === 'BOT_MODE_1' ? 1 : (itemId === 'BOT_MODE_2' ? 2 : 3);
             const dureeJ = Math.max(1, parseInt(cfg.vipDureeBotJours, 10) || 7);
             const curMode = parseInt(mine.vip_bot_mode, 10) || 0;
+            const curPaused = Boolean(mine.vip_bot_paused);
+            const curRemMs = Math.max(0, Number(mine.vip_bot_remaining_ms) || 0);
             const curUntilMs = mine.vip_bot_until ? new Date(mine.vip_bot_until).getTime() : 0;
-            const baseMs = (curMode === modeNum && curUntilMs > Date.now()) ? curUntilMs : Date.now();
+            let baseMs = Date.now();
+            if (curMode === modeNum) {
+                if (curPaused && curRemMs > 0) baseMs = Date.now() + curRemMs;
+                else if (curUntilMs > Date.now()) baseMs = curUntilMs;
+            }
             const nouvelleFin = new Date(baseMs + dureeJ * 24 * 3600 * 1000);
             await client.query(
-                'UPDATE mines SET vip_tokens = vip_tokens - $1, vip_bot_mode = $2, vip_bot_until = $3 WHERE user_id = $4',
+                'UPDATE mines SET vip_tokens = vip_tokens - $1, vip_bot_mode = $2, vip_bot_until = $3, vip_bot_paused = FALSE, vip_bot_remaining_ms = 0 WHERE user_id = $4',
                 [coutJetons, modeNum, nouvelleFin, userId]
             );
         }
@@ -489,6 +501,80 @@ router.post('/bot-settings', requireAuth, async (req, res) => {
     } catch (err) {
         console.error('Erreur POST /api/vip/bot-settings :', err);
         res.status(500).json({ error: 'Erreur lors de la sauvegarde du réglage IA' });
+    }
+});
+
+// 7. MISE EN PAUSE / REPRISE DU CONTREMAÎTRE IA AVEC CONSERVATION DU TEMPS RESTANT
+router.post('/toggle-bot-pause', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const mineRes = await client.query(
+            `SELECT COALESCE(vip_bot_mode, 0) AS vip_bot_mode, vip_bot_until,
+                    COALESCE(vip_bot_paused, FALSE) AS vip_bot_paused,
+                    COALESCE(vip_bot_remaining_ms, 0) AS vip_bot_remaining_ms
+             FROM mines WHERE user_id = $1 FOR UPDATE`,
+            [userId]
+        );
+        const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
+        const mine = mineRes.rows.at(0);
+        const modeNum = parseInt(mine?.vip_bot_mode, 10) || 0;
+
+        if (modeNum <= 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Aucun Contremaître IA actif ou en pause sur votre compte.' });
+        }
+
+        const estEnPause = Boolean(mine.vip_bot_paused);
+        const now = Date.now();
+        let msg = '';
+
+        if (!estEnPause) {
+            const untilMs = mine.vip_bot_until ? new Date(mine.vip_bot_until).getTime() : 0;
+            const resteMs = Math.max(0, untilMs - now);
+            if (resteMs <= 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Votre contrat Contremaître IA est déjà expiré.' });
+            }
+            await client.query(
+                `UPDATE mines SET vip_bot_paused = TRUE, vip_bot_remaining_ms = $1, vip_bot_until = NULL WHERE user_id = $2`,
+                [resteMs, userId]
+            );
+            const hRest = Math.floor(resteMs / 3600000);
+            const mRest = Math.floor((resteMs % 3600000) / 60000);
+            msg = `⏸️ Contremaître IA mis en pause — ${hRest}h ${String(mRest).padStart(2, '0')}m conservées intactes.`;
+        } else {
+            const resteMs = Math.max(0, Number(mine.vip_bot_remaining_ms) || 0);
+            if (resteMs <= 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Aucun temps restant à réactiver.' });
+            }
+            const nouvelleFin = new Date(now + resteMs);
+            await client.query(
+                `UPDATE mines SET vip_bot_paused = FALSE, vip_bot_remaining_ms = 0, vip_bot_until = $1 WHERE user_id = $2`,
+                [nouvelleFin, userId]
+            );
+            const hRest = Math.floor(resteMs / 3600000);
+            const mRest = Math.floor((resteMs % 3600000) / 60000);
+            msg = `▶️ Contremaître IA réactivé — ${hRest}h ${String(mRest).padStart(2, '0')}m restantes remises en service !`;
+        }
+
+        if (userRes.rows.length > 0) {
+            await client.query(
+                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'VIP', $3)`,
+                [userId, userRes.rows.at(0).username, msg]
+            );
+        }
+
+        await client.query('COMMIT');
+        res.json({ success: true, paused: !estEnPause, message: msg });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /api/vip/toggle-bot-pause :', err);
+        res.status(500).json({ error: 'Erreur lors de la mise en pause/reprise du Contremaître IA' });
+    } finally {
+        client.release();
     }
 });
 

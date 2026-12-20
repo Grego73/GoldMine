@@ -881,6 +881,7 @@ async function executerContremaitresVip(clientDb) {
         WHERE COALESCE(u.is_bot, FALSE) = FALSE
           AND COALESCE(u.is_banned, FALSE) = FALSE
           AND COALESCE(m.vip_bot_mode, 0) > 0
+          AND COALESCE(m.vip_bot_paused, FALSE) = FALSE
           AND m.vip_bot_until IS NOT NULL
           AND m.vip_bot_until > NOW()
         FOR UPDATE OF m

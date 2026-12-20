@@ -20,8 +20,17 @@ async function chargerModuleVip() {
         : `<span style="color:#a8a29e; font-size:0.88em;">Booster Turbo 24h : Inactif</span>`;
 
     const nomsModesBot = { 1: 'Mode 1 Éco', 2: 'Mode 2 Standard', 3: 'Mode 3 Intégral' };
+    const formaterDureeBot = (ms) => {
+        const totMin = Math.max(1, Math.floor((Number(ms) || 0) / 60000));
+        const j = Math.floor(totMin / 1440);
+        const h = Math.floor((totMin % 1440) / 60);
+        const m = totMin % 60;
+        return j > 0 ? `${j}j ${h}h ${String(m).padStart(2, '0')}m` : `${h}h ${String(m).padStart(2, '0')}m`;
+    };
     const statutBotHtml = data.botActif
-        ? `<span class="ui blue label">🤖 CONTREMAÎTRE IA : ${nomsModesBot[data.botMode] || 'ACTIF'}</span> <small style="color:#38bdf8;">Fin le ${new Date(data.botUntil).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>`
+        ? (data.botPaused
+            ? `<span class="ui orange label">⏸️ CONTREMAÎTRE IA EN PAUSE (${nomsModesBot[data.botMode] || ''})</span> <small style="color:#fbbf24;">${formaterDureeBot(data.botRemainingMs)} conservées</small>`
+            : `<span class="ui blue label">🤖 CONTREMAÎTRE IA : ${nomsModesBot[data.botMode] || 'ACTIF'}</span> <small style="color:#38bdf8;">Fin le ${new Date(data.botUntil).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>`)
         : `<span style="color:#a8a29e; font-size:0.88em;">Contremaître IA : Inactif</span>`;
 
     const detailsBonusActifs = [];
@@ -109,8 +118,17 @@ async function chargerModuleVip() {
 
         <div class="ui segment mine-card" style="border-left:4px solid #38bdf8;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; border-bottom:1px solid #44403c; padding-bottom:8px;">
-                <h3 class="ui header mine-header" style="margin:0;">🤖 Contremaître Robot IA — Gestion Automatisée (${b.dureeBotJours || 7} jours)</h3>
-                <span style="color:#a8a29e; font-size:0.86em;">Pilote votre mine automatiquement toutes les heures même hors ligne</span>
+                <div>
+                    <h3 class="ui header mine-header" style="margin:0;">🤖 Contremaître Robot IA — Gestion Automatisée (${b.dureeBotJours || 7} jours)</h3>
+                    <span style="color:#a8a29e; font-size:0.86em;">Pilote votre mine automatiquement toutes les heures même hors ligne</span>
+                </div>
+                ${data.botActif ? `
+                    <button type="button" class="ui small ${data.botPaused ? 'green' : 'orange'} button" style="margin:0;" onclick="basculerPauseBotVip()">
+                        ${data.botPaused
+                            ? `▶️ Reprendre le Contremaître (${formaterDureeBot(data.botRemainingMs)})`
+                            : `⏸️ Mettre en pause (${formaterDureeBot(data.botRemainingMs)})`}
+                    </button>
+                ` : ''}
             </div>
 
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px;">
@@ -342,6 +360,19 @@ async function sauvegarderReglageBotVip() {
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
     if (data.success) {
+        await chargerModuleVip();
+    }
+}
+
+async function basculerPauseBotVip() {
+    const res = await fetch('/api/vip/toggle-bot-pause', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
         await chargerModuleVip();
     }
 }
