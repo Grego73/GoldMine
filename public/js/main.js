@@ -2696,8 +2696,8 @@ function rendreChantierSecteur(idx) {
     const theadRow = document.getElementById('sector-assigned-thead-row');
     if (theadRow) {
         theadRow.innerHTML = estVipChantier
-            ? `<th style="width:36px; text-align:center;"><input type="checkbox" id="vip-check-all-assigned" onchange="toggleToutesCasesVipSecteur(this.checked)" title="Tout sélectionner / désélectionner"></th><th>Engin & Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th>`
-            : `<th>Engin & Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th>`;
+            ? `<th style="width:36px; text-align:center;"></th><th>Engin &amp; Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th>`
+            : `<th>Engin &amp; Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th>`;
     }
 
     const bulkBar = document.getElementById('vip-bulk-sector-bar');
