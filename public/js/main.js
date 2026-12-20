@@ -2640,11 +2640,16 @@ function rendreChantierSecteur(idx) {
         alertEl.innerHTML += `<div style="width:100%; margin-top:4px;"><button class="ui mini yellow button" onclick="filtrerEtapeChantier('TOUTES')">🌐 Voir toutes les étapes (${etapeChantierFiltre})</button></div>`;
     }
 
-    if (p.estSondee && st.affectes.length > 0) {
+    const enginsAvecCadence = st.affectes.filter(e => {
+        const c = (e.categorie || '').toLowerCase();
+        return !c.includes('forag') && !c.includes('levag') && !c.includes('grue');
+    });
+
+    if (p.estSondee && enginsAvecCadence.length > 0) {
         const vipVariateurActif = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
         if (vipVariateurActif) {
-            const sommeReglee = st.affectes.reduce((acc, e) => acc + (parseFloat(e.vitesse_reglee_th) || 0), 0);
-            const sommeMax = st.affectes.reduce((acc, e) => acc + (parseFloat(e.vitesse_max_th) || 60), 0) || 1;
+            const sommeReglee = enginsAvecCadence.reduce((acc, e) => acc + (parseFloat(e.vitesse_reglee_th) || 0), 0);
+            const sommeMax = enginsAvecCadence.reduce((acc, e) => acc + (parseFloat(e.vitesse_max_th) || 60), 0) || 1;
             const pctInit = Math.max(10, Math.min(100, Math.round((sommeReglee / sommeMax) * 100)));
             window._vipKnobPct = window._vipKnobPct || {};
             window._vipKnobPct[idx] = pctInit;
@@ -2697,8 +2702,10 @@ function rendreChantierSecteur(idx) {
 
     const bulkBar = document.getElementById('vip-bulk-sector-bar');
     const bulkSel = document.getElementById('vip-bulk-target-sector');
+    const bulkSpeedGrp = document.getElementById('vip-bulk-speed-group');
     const optionsSecteurs = `<option value="-1">🅿️ Au dépôt (Désaffecter)</option>` + parcelles.map((sec, sIdx) => `<option value="${sIdx}" ${sIdx === idx ? 'selected' : ''}>${sec.nom}</option>`).join('');
     if (bulkSel) bulkSel.innerHTML = optionsSecteurs;
+    if (bulkSpeedGrp) bulkSpeedGrp.style.display = enginsAvecCadence.length > 0 ? 'inline-flex' : 'none';
     if (bulkBar) bulkBar.style.display = (estVipChantier && st.affectes.length > 0) ? 'flex' : 'none';
 
     const tbody = document.getElementById('sector-assigned-tbody');
@@ -2716,12 +2723,12 @@ function rendreChantierSecteur(idx) {
             const pct = Math.round((vReg / vMax) * 100);
             const keyAssVip = `${e.targetType}:${e.id}`;
             const estCocheAss = estVipChantier && window._vipAssignedSelectedKeys.has(keyAssVip);
+            const estForeuseRow = (e.categorie || '').toLowerCase().includes('forag');
             const tdCheck = estVipChantier
-                ? `<td style="text-align:center;"><input type="checkbox" class="vip-assigned-chk" data-key="${keyAssVip}" data-type="${e.targetType}" data-id="${e.id}" data-vmin="${vMin}" data-vmax="${vMax}" ${estCocheAss ? 'checked' : ''} onchange="basculerCaseVipSecteur('${keyAssVip}', this.checked)"></td>`
+                ? `<td style="text-align:center;"><input type="checkbox" class="vip-assigned-chk" data-key="${keyAssVip}" data-type="${e.targetType}" data-id="${e.id}" data-forage="${estForeuseRow ? '1' : '0'}" data-vmin="${vMin}" data-vmax="${vMax}" ${estCocheAss ? 'checked' : ''} onchange="basculerCaseVipSecteur('${keyAssVip}', this.checked)"></td>`
                 : '';
             const gabAffiche = e.gabarit || ((e.nom || '').toLowerCase().includes('60m') ? 'Géant' : (e.nom || '').toLowerCase().includes('40m') ? 'Moyen' : 'Petit');
             const badgeLoc = e.targetType === 'RENTAL' ? ' <span class="ui blue mini label">Loué</span>' : '';
-            const estForeuseRow = (e.categorie || '').toLowerCase().includes('forag');
             const ratioEq = st.ratioParEngin ? (st.ratioParEngin.get(`${e.targetType}:${e.id}`) ?? 1) : 1;
             const catLowRow = (e.categorie || '').toLowerCase();
             const estFixeRow = catLowRow.includes('trém') || catLowRow.includes('trem') || catLowRow.includes('convoy') || catLowRow.includes('traitement') || catLowRow.includes('lavage');
@@ -2919,6 +2926,21 @@ function toggleToutesCasesVipSecteur(checked) {
     majCompteurSelectionVipSecteur();
 }
 
+function selectionnerNombreVipSecteur(nb) {
+    const checks = Array.from(document.querySelectorAll('.vip-assigned-chk'));
+    const cible = Math.max(0, Math.min(checks.length, parseInt(nb, 10) || 0));
+    checks.forEach((chk, i) => {
+        const isChecked = i < cible;
+        chk.checked = isChecked;
+        const k = chk.getAttribute('data-key');
+        if (k) {
+            if (isChecked) window._vipAssignedSelectedKeys.add(k);
+            else window._vipAssignedSelectedKeys.delete(k);
+        }
+    });
+    majCompteurSelectionVipSecteur();
+}
+
 function majCompteurSelectionVipSecteur() {
     const checks = Array.from(document.querySelectorAll('.vip-assigned-chk'));
     const nbCoches = checks.filter(c => c.checked).length;
@@ -3020,8 +3042,13 @@ async function executerActionGroupeeVipSecteur(mode) {
         if (okCount > 0) window._vipAssignedSelectedKeys.clear();
         afficherToast(`👑 Action groupée VIP : ${okCount}/${selection.length} engin(s) déplacé(s).`, okCount === 0);
     } else if (mode === 'SPEED') {
+        const enginsCadenceSel = selection.filter(chk => chk.getAttribute('data-forage') !== '1');
+        if (enginsCadenceSel.length === 0) {
+            afficherToast('⚠️ Les foreuses / carotteuses n’ont pas de variateur de cadence t/h.', true);
+            return;
+        }
         const pct = Math.max(10, Math.min(100, parseFloat(document.getElementById('vip-bulk-speed-pct')?.value) || 100));
-        for (const chk of selection) {
+        for (const chk of enginsCadenceSel) {
             const vMin = parseFloat(chk.getAttribute('data-vmin')) || 2;
             const vMax = parseFloat(chk.getAttribute('data-vmax')) || 5;
             const cibleTh = Math.max(vMin, Math.min(vMax, +(vMin + ((vMax - vMin) * (pct - 10)) / 90).toFixed(1)));

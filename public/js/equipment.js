@@ -495,6 +495,19 @@ function toggleToutesCasesVipFlotte(checked) {
     majCompteurSelectionVipFlotte();
 }
 
+function selectionnerNombreVipFlotte(nb) {
+    const checks = Array.from(document.querySelectorAll('.vip-fleet-chk'));
+    const cible = Math.max(0, Math.min(checks.length, parseInt(nb, 10) || 0));
+    checks.forEach((chk, i) => {
+        const isChecked = i < cible;
+        chk.checked = isChecked;
+        const idNum = Number(chk.getAttribute('data-id'));
+        if (isChecked) window._vipFleetSelectedIds.add(idNum);
+        else window._vipFleetSelectedIds.delete(idNum);
+    });
+    majCompteurSelectionVipFlotte();
+}
+
 function majCompteurSelectionVipFlotte() {
     const checks = Array.from(document.querySelectorAll('.vip-fleet-chk'));
     const nbCoches = checks.filter(c => c.checked).length;
