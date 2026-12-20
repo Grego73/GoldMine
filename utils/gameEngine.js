@@ -410,6 +410,7 @@ async function resoudreEncheresExpirees(clientDb, cfg) {
     }
 }
 let _syncPromiseEnCours = null;
+let _dernierTourBotsAutoMs = 0;
 
 async function synchroniserHorlogeServeur() {
     if (_syncPromiseEnCours) return _syncPromiseEnCours;
@@ -468,7 +469,7 @@ async function executerSynchronisationHorloge() {
             const cadresR = Array.isArray(mr.cadres) ? mr.cadres : [];
             const hasRSER = cadresR.includes('RSE');
             const nivR = Math.max(1, parseInt(mr.niveau, 10) || 1);
-            const multResNivR = 1 + (nivR - 1) * 0.6;
+            const multResNivR = Math.pow(parseFloat(cfg.multReserveParNiveau) || 2.5, nivR - 1);
             let moralR = parseFloat(mr.moral) || 80;
             let mktR = parseFloat(mr.marketing_points) || 10;
             let modifie = false;
@@ -914,8 +915,9 @@ async function executerSynchronisationHorloge() {
                 const multAllianceCarb = Math.max(0.5, 1 - (nivAlliance * (parseFloat(cfg.bonusAllianceCarburantParNiveauPct) || 0.02)));
 
                 const multNiv = 1;
-                const multResNiv = 1 + (nivJoueur - 1) * 0.6;
+                const multResNiv = Math.pow(parseFloat(cfg.multReserveParNiveau) || 2.5, nivJoueur - 1);
                 const prestigePts = parseInt(mine.prestige_points) || 0;
+
                 const bonusPrestigeOr = prestigePts * (parseFloat(cfg.bonusOrParPointPrestigePct) || 0.002);
 
                 let multOr = (1.0 + bonusPrestigeOr) * bonusRd.multOr;
@@ -1342,7 +1344,18 @@ async function executerSynchronisationHorloge() {
             );
         }
 
-        // E. VÉRIFICATION SATURATION MONDIALE & BASCULEMENT COLLECTIF NOUVEAU MONDE
+        // E. EXÉCUTION AUTONOME DES ROBOTS IA & CONTREMAÎTRES VIP (TOUTES LES 15 MINUTES)
+        const intervalleBotsMs = Math.max(5, parseInt(cfg.intervalleTourBotsMinutes, 10) || 15) * 60 * 1000;
+        if (Date.now() - _dernierTourBotsAutoMs >= intervalleBotsMs) {
+            try {
+                await executerTourBots(client);
+                _dernierTourBotsAutoMs = Date.now();
+            } catch (errBots) {
+                console.warn('⚠️ Tour auto robots différé :', errBots.message);
+            }
+        }
+
+        // F. VÉRIFICATION SATURATION MONDIALE & BASCULEMENT COLLECTIF NOUVEAU MONDE
         try {
             await verifierEtBasculerSaisonAuto(client, cfg);
         } catch (errSeason) {
@@ -1351,6 +1364,7 @@ async function executerSynchronisationHorloge() {
 
         await client.query('COMMIT');
     } catch (err) {
+
         await client.query('ROLLBACK');
         console.error('❌ Erreur horloge serveur :', err);
     } finally {
