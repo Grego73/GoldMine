@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gold Mine — Règles du Jeu & Guide du PDG</title>
+    <meta name="description" content="Découvrez les règles officielles et le guide stratégique complet de Gold Mine : prospection géologique, chaîne logistique 7 étapes, bourse de l'or, R&D, consortiums et missions de carrière.">
+    <meta name="keywords" content="Gold Mine règles, guide Gold Mine, jeu simulation minière, gestion mine or, stratégie ruée vers l'or, bourse de l'or jeu">
+    <meta name="robots" content="index, follow">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="Gold Mine — Règles du Jeu & Guide Stratégique du PDG">
+    <meta property="og:description" content="Maîtrisez les 7 étapes d'extraction, la prospection des 12 secteurs, le marché de l'or 4h et les 10 missions de carrière de Gold Mine.">
     <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -287,6 +293,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (window.location.hash === '#guide') {
         ouvrirSousOngletRules('guide');
     }
+    try {
+        const resLinks = await fetch('/api/links');
+        if (resLinks.ok) {
+            const links = await resLinks.json();
+            const baseUrl = (links.appUrl && !links.appUrl.includes('localhost'))
+                ? links.appUrl.replace(/\/+$/, '')
+                : window.location.origin;
+            const linkCan = document.createElement('link');
+            linkCan.rel = 'canonical';
+            linkCan.href = `${baseUrl}/regles.html`;
+            document.head.appendChild(linkCan);
+        }
+    } catch (e) {}
     try {
         const res = await fetch('/api/auth/public-config');
         if (res.ok) {
