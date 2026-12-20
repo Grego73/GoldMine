@@ -740,11 +740,13 @@ function afficherTutoriel() {
 
     const primeBase = parseFloat(CONFIG.recompenseTutorielEtape) || 2500;
     const bonusPrestigeBase = parseInt(CONFIG.bonusPrestigeMissionCarriere, 10) || 25;
+    const bonusJetonsBase = parseInt(CONFIG.bonusJetonsMissionBase, 10) || 5;
     const bonusJetonsFin = parseInt(CONFIG.bonusJetonsMissionFinale, 10) || 50;
-    const mults = [1, 1, 1.5, 1.5, 2.5, 5, 8, 12, 20, 40];
+    const mults = new Array(1, 1, 1.5, 1.5, 2.5, 5, 8, 12, 20, 40);
+    const multJetons = new Array(1, 1, 2, 2, 3, 4, 5, 6, 8);
     const gain = Math.round(primeBase * (mults.at(step - 1) || 1));
     const gainPrestige = step >= 6 ? bonusPrestigeBase * (step - 5) : 0;
-    const gainJetons = step === 10 ? bonusJetonsFin : 0;
+    const gainJetons = step === 10 ? bonusJetonsFin : Math.round(bonusJetonsBase * (multJetons.at(step - 1) || 1));
 
     const nbSondees = Array.isArray(parcelles) ? parcelles.filter(p => p.estSondee).length : 0;
     const nbEnginsActifs = Array.isArray(etat.fleetAll)
@@ -813,10 +815,10 @@ function afficherTutoriel() {
             onglet: 'consortium'
         },
         {
-            titre: 'Magnat de l’Or',
-            desc: `Accumulez 500 000 € en trésorerie et 200 pts de Prestige (${parseInt(etat.prestigePoints, 10) || 0}/200 pts).`,
-            pret: (parseFloat(etat.argent) || 0) >= 500000 && (parseInt(etat.prestigePoints, 10) || 0) >= 200,
-            onglet: 'mine'
+            titre: 'Magnat & Privilège VIP',
+            desc: `Accumulez 500 000 € en trésorerie, 200 pts de Prestige (${parseInt(etat.prestigePoints, 10) || 0}/200 pts) et effectuez 1 achat à la Boutique VIP (${parseInt(etat.vipShopPurchases, 10) || 0}/1).`,
+            pret: (parseFloat(etat.argent) || 0) >= 500000 && (parseInt(etat.prestigePoints, 10) || 0) >= 200 && (parseInt(etat.vipShopPurchases, 10) || 0) >= 1,
+            onglet: 'vip'
         }
     ];
 

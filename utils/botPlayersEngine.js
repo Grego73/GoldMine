@@ -88,8 +88,10 @@ async function verifierEtEncaisserMissionsBot(clientDb, userId, username, cfg) {
     let step = parseInt(mine.tutorial_step, 10) || 1;
     const primeBaseTut = parseFloat(cfg.recompenseTutorielEtape) || 2500;
     const bonusPrestigeBase = parseInt(cfg.bonusPrestigeMissionCarriere, 10) || 25;
+    const bonusJetonsBase = parseInt(cfg.bonusJetonsMissionBase, 10) || 5;
     const bonusJetonsFin = parseInt(cfg.bonusJetonsMissionFinale, 10) || 50;
     const multiplicateurs = new Array(1, 1, 1.5, 1.5, 2.5, 5, 8, 12, 20, 40);
+    const multJetons = new Array(1, 1, 2, 2, 3, 4, 5, 6, 8);
 
     while (step <= 10) {
         let ok = false;
@@ -135,15 +137,25 @@ async function verifierEtEncaisserMissionsBot(clientDb, userId, username, cfg) {
             ok = conRes.rows.length > 0 && (parseFloat(conRes.rows.at(0).contribution_euros) || 0) >= 50000;
             nomMission = 'Alliance & Coopération (Membre d’un Consortium avec 50 000 € de contribution)';
         } else if (step === 10) {
-            ok = (parseFloat(mine.argent) || 0) >= 500000 && (parseInt(mine.prestige_points, 10) || 0) >= 200;
-            nomMission = 'Magnat de l’Or (500 000 € en trésorerie & 200 pts de Prestige)';
+            const vipRes = await clientDb.query(`SELECT COUNT(*) AS cnt FROM vip_transactions WHERE user_id = $1 AND jetons_delta < 0`, [userId]);
+            let nbAchatsVip = parseInt(vipRes.rows.at(0).cnt, 10) || 0;
+            const coutRevExpress = parseInt(cfg.vipPrixRevisionExpressJetons, 10) || 35;
+            const soldeJetons = parseInt(mine.vip_tokens, 10) || 0;
+            if (nbAchatsVip === 0 && soldeJetons >= coutRevExpress) {
+                await clientDb.query(`UPDATE mines SET vip_tokens = vip_tokens - $1, usure = GREATEST(0, usure - 25) WHERE user_id = $2`, [coutRevExpress, userId]);
+                await clientDb.query(`INSERT INTO vip_transactions (user_id, type_tx, jetons_delta, details) VALUES ($1, 'SPEND', $2, '👑 Révision Express VIP (Mission 10)')`, [userId, -coutRevExpress]);
+                mine.vip_tokens = soldeJetons - coutRevExpress;
+                nbAchatsVip = 1;
+            }
+            ok = (parseFloat(mine.argent) || 0) >= 500000 && (parseInt(mine.prestige_points, 10) || 0) >= 200 && nbAchatsVip >= 1;
+            nomMission = 'Magnat & Privilège VIP (500 000 €, 200 pts Prestige & 1 achat Boutique VIP)';
         }
 
         if (!ok) break;
 
         const gain = Math.round(primeBaseTut * (multiplicateurs.at(step - 1) || 1));
         const gainPrestige = step >= 6 ? bonusPrestigeBase * (step - 5) : 0;
-        const gainJetons = step === 10 ? bonusJetonsFin : 0;
+        const gainJetons = step === 10 ? bonusJetonsFin : Math.round(bonusJetonsBase * (multJetons.at(step - 1) || 1));
 
         await clientDb.query(
             `UPDATE mines

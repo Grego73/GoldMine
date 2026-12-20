@@ -635,7 +635,8 @@ async function initDB() {
                 ('recompenseContratQuotidienBase', 4500, 'Prime de base d’un contrat quotidien (€, multipliée par le niveau)'),
                 ('bonusPrestigeContratQuotidien', 5, 'Points de Prestige gagnés par contrat quotidien validé'),
                 ('bonusPrestigeMissionCarriere', 25, 'Points de Prestige bonus sur les missions de carrière (étapes 6 à 10)'),
-                ('bonusJetonsMissionFinale', 50, 'Jetons VIP offerts à l’achèvement de la Mission 10 (Magnat de l’Or)')
+                ('bonusJetonsMissionBase', 5, 'Base de Jetons VIP gagnés sur les missions de carrière 1 à 9 (multipliée par palier)'),
+                ('bonusJetonsMissionFinale', 50, 'Jetons VIP offerts à l’achèvement de la Mission 10 (Magnat & Privilège VIP)')
             ON CONFLICT (key) DO NOTHING;
         `);
 

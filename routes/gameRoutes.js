@@ -191,6 +191,12 @@ router.get('/state', requireAuth, async (req, res) => {
         );
         const nbVentesValidees = parseInt(ventesTotalRes.rows.at(0).cnt, 10) || 0;
 
+        const vipShopRes = await pool.query(
+            `SELECT COUNT(*) AS cnt FROM vip_transactions WHERE user_id = $1 AND jetons_delta < 0`,
+            [req.session.userId]
+        );
+        const vipShopPurchases = parseInt(vipShopRes.rows.at(0).cnt, 10) || 0;
+
         const nivActuel = Math.max(1, parseInt(mine.niveau) || 1);
         const multNiv = 1; // Économie réaliste stable : la difficulté évolue par la profondeur (10m -> 1000m) et le mort-terrain
         const prestigePts = parseInt(mine.prestige_points) || 0;
@@ -295,6 +301,7 @@ router.get('/state', requireAuth, async (req, res) => {
                 turboActif,
                 turboUntil: turboActif ? mine.vip_turbo_until : null,
                 vipTokens: parseInt(mine.vip_tokens, 10) || 0,
+                vipShopPurchases,
                 orAujourdhui
             },
             market: {
@@ -1126,6 +1133,7 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
     const cfg = getGameConfig();
     const primeBase = parseFloat(cfg.recompenseTutorielEtape) || 2500;
     const bonusPrestigeBase = parseInt(cfg.bonusPrestigeMissionCarriere, 10) || 25;
+    const bonusJetonsBase = parseInt(cfg.bonusJetonsMissionBase, 10) || 5;
     const bonusJetonsFin = parseInt(cfg.bonusJetonsMissionFinale, 10) || 50;
 
     const client = await pool.connect();
@@ -1183,8 +1191,10 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
             conditionRemplie = conRes.rows.length > 0 && (parseFloat(conRes.rows.at(0).contribution_euros) || 0) >= 50000;
             nomMission = 'Alliance & Coopération (Membre d’un Consortium avec 50 000 € de contribution)';
         } else if (step === 10) {
-            conditionRemplie = (parseFloat(mine.argent) || 0) >= 500000 && (parseInt(mine.prestige_points, 10) || 0) >= 200;
-            nomMission = 'Magnat de l’Or (500 000 € en trésorerie & 200 pts de Prestige)';
+            const vipRes = await client.query(`SELECT COUNT(*) AS cnt FROM vip_transactions WHERE user_id = $1 AND jetons_delta < 0`, [userId]);
+            const nbAchatsVip = parseInt(vipRes.rows.at(0).cnt, 10) || 0;
+            conditionRemplie = (parseFloat(mine.argent) || 0) >= 500000 && (parseInt(mine.prestige_points, 10) || 0) >= 200 && nbAchatsVip >= 1;
+            nomMission = 'Magnat & Privilège VIP (500 000 €, 200 pts Prestige & 1 achat Boutique VIP)';
         }
 
         if (!conditionRemplie) {
@@ -1192,10 +1202,11 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Objectif de la mission non encore atteint !' });
         }
 
-        const multiplicateurs = [1, 1, 1.5, 1.5, 2.5, 5, 8, 12, 20, 40];
+        const multiplicateurs = new Array(1, 1, 1.5, 1.5, 2.5, 5, 8, 12, 20, 40);
+        const multJetons = new Array(1, 1, 2, 2, 3, 4, 5, 6, 8);
         const gain = Math.round(primeBase * (multiplicateurs.at(step - 1) || 1));
         const gainPrestige = step >= 6 ? bonusPrestigeBase * (step - 5) : 0;
-        const gainJetons = step === 10 ? bonusJetonsFin : 0;
+        const gainJetons = step === 10 ? bonusJetonsFin : Math.round(bonusJetonsBase * (multJetons.at(step - 1) || 1));
 
         await client.query(
             `UPDATE mines
