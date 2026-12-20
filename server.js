@@ -71,18 +71,26 @@ app.use((req, res, next) => {
     next();
 });
 
+function getBaseUrlSeo(req) {
+    if (LINKS.appUrl && !LINKS.appUrl.includes('localhost')) {
+        return LINKS.appUrl.replace(/\/+$/, '');
+    }
+    return `${req.protocol}://${req.get('host')}`;
+}
+
 app.get('/robots.txt', (req, res) => {
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const baseUrl = getBaseUrlSeo(req);
     res.type('text/plain').send(
-        `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`
+        `User-agent: *\nAllow: /\nAllow: /index.html\nAllow: /regles.html\nDisallow: /game.html\nDisallow: /admin/\nDisallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`
     );
 });
 
 app.get('/sitemap.xml', (req, res) => {
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const baseUrl = getBaseUrlSeo(req);
     const today = new Date().toISOString().slice(0, 10);
+    const xmlNs = 'http://' + 'www.sitemaps.org' + '/schemas/sitemap/0.9';
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://sitemaps.org">
+<urlset xmlns="${xmlNs}">
   <url><loc>${baseUrl}/</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>
   <url><loc>${baseUrl}/regles.html</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
 </urlset>`);

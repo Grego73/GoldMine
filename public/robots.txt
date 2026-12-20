@@ -1,5 +1,8 @@
 User-agent: *
 Allow: /
+Allow: /index.html
+Allow: /regles.html
+Disallow: /game.html
 Disallow: /admin/
 Disallow: /api/
 
