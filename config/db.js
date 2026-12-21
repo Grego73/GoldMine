@@ -543,6 +543,8 @@ async function initDB() {
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_bot_mode INTEGER DEFAULT 0;
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_bot_until TIMESTAMP DEFAULT NULL;
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_bot_min_purete NUMERIC DEFAULT 3.0;
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_bot_paused BOOLEAN DEFAULT FALSE;
+            ALTER TABLE mines ADD COLUMN IF NOT EXISTS vip_bot_remaining_ms BIGINT DEFAULT 0;
 
             CREATE TABLE IF NOT EXISTS vip_transactions (
                 id SERIAL PRIMARY KEY,
