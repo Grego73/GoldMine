@@ -1071,9 +1071,34 @@ function rendreMesLotsVip() {
         HOMOGENE: { label: '📦 Lot Homogène', color: 'purple' }
     };
 
-    const cartesLotsHtml = lotsMap.size === 0
-        ? `<div class="ui inverted segment" style="text-align:center; color:#a8a29e;">Aucun lot ou chaîne constitué pour le moment. Utilisez le créateur ci-dessus pour assembler votre première équipe !</div>`
-        : Array.from(lotsMap.values()).map(lot => {
+    const tousLesLots = Array.from(lotsMap.values());
+    const sousMenusLots = new Array(
+        { id: 'CHAINE_7', label: '⚙️ Chaînes 7/7', color: 'green' },
+        { id: 'DECAPAGE', label: '🚜 Décapage & Réhab', color: 'orange' },
+        { id: 'SONDAGE', label: '🧭 Sondage', color: 'blue' },
+        { id: 'HOMOGENE', label: '📦 Lots Homogènes', color: 'purple' }
+    );
+
+    if (!window._vipLotsSubTab) {
+        const premierNonVide = sousMenusLots.find(sm => tousLesLots.some(l => (l.lotType || 'HOMOGENE') === sm.id));
+        window._vipLotsSubTab = premierNonVide ? premierNonVide.id : 'CHAINE_7';
+    }
+
+    const barreSousMenusLotsHtml = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; margin-bottom:14px; padding:10px; background:#1c1917; border:1px solid #44403c; border-radius:8px;">
+            ${sousMenusLots.map(sm => {
+                const nbCat = tousLesLots.filter(l => (l.lotType || 'HOMOGENE') === sm.id).length;
+                const estActif = window._vipLotsSubTab === sm.id;
+                return `<button type="button" class="ui small ${estActif ? sm.color : 'basic'} button" style="margin:0; font-weight:800;" onclick="changerSousMenuLotsVip('${sm.id}')">${sm.label} (${nbCat})</button>`;
+            }).join('')}
+        </div>
+    `;
+
+    const lotsFiltresSousMenu = tousLesLots.filter(l => (l.lotType || 'HOMOGENE') === window._vipLotsSubTab);
+
+    const cartesLotsHtml = lotsFiltresSousMenu.length === 0
+        ? `<div class="ui inverted segment" style="text-align:center; color:#a8a29e;">Aucun lot actif dans ce sous-menu. Utilisez le créateur ci-dessus pour en assembler un !</div>`
+        : lotsFiltresSousMenu.map(lot => {
             const ref = lot.membres.at(0);
             const pIdx = parseInt(ref.parcelle_index, 10);
             const lieuActuel = pIdx < 0 ? '🅿️ Au dépôt' : `🗺️ ${listeParcelles.at(pIdx)?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`}`;
@@ -1275,9 +1300,15 @@ function rendreMesLotsVip() {
         </div>
 
         <h4 style="color:#fbbf24; margin-bottom:10px;">📦 Mes Lots &amp; Chaînes Actifs (${lotsMap.size})</h4>
+        ${barreSousMenusLotsHtml}
         ${cartesLotsHtml}
     `;
     majMaxQuantiteLotVip();
+}
+
+function changerSousMenuLotsVip(subTabId) {
+    window._vipLotsSubTab = subTabId;
+    rendreMesLotsVip();
 }
 
 function toggleDetailsLotVip(lotId) {
