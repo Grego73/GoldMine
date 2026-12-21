@@ -434,15 +434,19 @@ function majAffichage(logs = null) {
 
     const selSectOrp = document.getElementById('select-parcelle-orpailleurs');
     if (selSectOrp && Array.isArray(parcelles)) {
-        const ouvertes = parcelles.filter((p, idx) =>
-            p.estSondee &&
-            (p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || p.id === etat.parcelleActive)) &&
-            (parseFloat(p.reserveReelle) || 0) > 0
-        );
-        selSectOrp.innerHTML = ouvertes.map(p => {
+        const idxActifOrp = parseInt(etat.parcelleActive, 10) || 0;
+        const ouvertes = parcelles
+            .map((p, idx) => ({ p, idx }))
+            .filter(({ p, idx }) =>
+                p.estSondee &&
+                !p.enCoursRehab &&
+                (p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || idx === idxActifOrp)) &&
+                (parseFloat(p.reserveReelle) || 0) > 0
+            );
+        selSectOrp.innerHTML = ouvertes.map(({ p, idx }) => {
             const infoDecap = p.estDecapee === false ? ' [🚧 Décapage]' : ` (${p.pureteReelle} g/t)`;
-            const sel = p.id === etat.parcelleActive ? 'selected' : '';
-            return `<option value="${p.id}" ${sel}>${p.nom}${infoDecap}</option>`;
+            const sel = idx === idxActifOrp ? 'selected' : '';
+            return `<option value="${idx}" ${sel}>${p.nom}${infoDecap}</option>`;
         }).join('');
     }
     document.getElementById('coffre-grammes').innerText = Math.round(etat.stockOr).toLocaleString() + ' g';
@@ -975,7 +979,7 @@ function calculerStatsSecteur(idx) {
     const estEquilibre = debitChaine > 0 && debitChaine === debitMax;
 
     let debitMineurs = 0;
-    if (!estEnDecapage && p && p.id === etat.parcelleActive && (parseFloat(etat.moral) || 100) >= 25) {
+    if (!estEnDecapage && p && idx === (parseInt(etat.parcelleActive, 10) || 0) && (parseFloat(p.reserveReelle) || 0) > 0 && (parseFloat(etat.moral) || 100) >= 25) {
         const detNiv = parseInt(etat.detecteurNiveau) || 0;
         let multDet = 1.0;
         if (detNiv === 1) multDet += (parseFloat(CONFIG.bonusDetecteur1Pct) || 0);
@@ -1008,9 +1012,10 @@ function dessinerCarte() {
         : (Math.floor(Date.now() / 3600000) * 3600000);
     const heuresDejaEcoulees = Math.min(1, Math.max(0, (Date.now() - ancreHeureBaseMs) / 3600000));
 
+    const idxOrpailleursActif = parseInt(etat.parcelleActive, 10) || 0;
     parcelles.forEach((p, i) => {
         const div = document.createElement('div');
-        const estSecteurOrpailleurs = Number(p.id ?? i) === Number(etat.parcelleActive);
+        const estSecteurOrpailleurs = i === idxOrpailleursActif && p.estSondee && !p.enCoursRehab && (parseFloat(p.reserveReelle) || 0) > 0;
         div.className = 'pit-tile' + (estSecteurOrpailleurs ? ' active' : '');
 
         const prof = parseInt(p.profondeurMetres) || Math.min(60, 10 + Math.round((i * 50) / 11));
