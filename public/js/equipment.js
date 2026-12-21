@@ -1182,7 +1182,8 @@ function rendreMesLotsVip() {
                                 ${estDeplie ? '▲ Replier' : `▼ Détails (${nbMembresLot})`}
                             </button>
                             <span class="ui ${badge.color} mini label">${badge.label}</span>
-                            <strong style="color:#fbbf24; font-size:1.05em;">${titreLotAffiche}</strong>${badgeAlertesLot}
+                            <strong style="color:#fbbf24; font-size:1.05em;">${titreLotAffiche}</strong>
+                            <button type="button" class="ui mini basic grey button" style="margin:0; padding:3px 7px;" title="Renommer ce lot" onclick="renommerLotVip('${lot.lotId}', '${String(lot.lotNom).replace(/'/g, "\\'")}')">✏️</button>${badgeAlertesLot}
                             <span style="color:#a8a29e; font-size:0.86em;">(${lieuActuel} • Usure max ${usureMax}%)</span>
                         </div>
                         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
@@ -1417,6 +1418,20 @@ async function modifierLotVip(lotId, action) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    notifierEq(data);
+    await chargerModuleMateriel();
+    if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+}
+
+async function renommerLotVip(lotId, nomActuel) {
+    const nouveauNom = prompt('Nouveau nom pour ce lot / cette équipe VIP (80 caractères max) :', nomActuel || '');
+    if (!nouveauNom || !nouveauNom.trim() || nouveauNom.trim() === nomActuel) return;
+    const res = await fetch('/api/equipment/vip-lots/modify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lotId, action: 'RENAME', nouveauNom: nouveauNom.trim() })
     });
     const data = await res.json();
     notifierEq(data);
