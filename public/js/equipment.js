@@ -1101,12 +1101,48 @@ function rendreMesLotsVip() {
         : lotsFiltresSousMenu.map(lot => {
             const ref = lot.membres.at(0);
             const pIdx = parseInt(ref.parcelle_index, 10);
-            const lieuActuel = pIdx < 0 ? '🅿️ Au dépôt' : `🗺️ ${listeParcelles.at(pIdx)?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`}`;
+            const parcObj = pIdx >= 0 ? listeParcelles.at(pIdx) : null;
+            const lieuActuel = pIdx < 0 ? '🅿️ Au dépôt' : `🗺️ ${parcObj?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`}`;
             const badge = badgesTypes[lot.lotType] || badgesTypes.HOMOGENE;
             const usureMax = Math.max(...lot.membres.map(m => Math.round(parseFloat(m.usure_actuelle) || 0)));
             const nbPannesLot = lot.membres.filter(m => m.statut === 'EN_PANNE').length;
             const nbRepLot = lot.membres.filter(m => m.statut === 'EN_REPARATION').length;
             const tousActifs = lot.membres.every(m => m.statut === 'ACTIF');
+
+            let badgeArretMotif = '';
+            if (pIdx >= 0 && parcObj) {
+                const resRest = parseFloat(parcObj.reserveMinerai) || 0;
+                const sterRest = parseFloat(parcObj.sterilesRestants) || 0;
+                const rembRest = parseFloat(parcObj.remblaiRestant) || 0;
+                const estRehab = Boolean(parcObj.enRehabilitation || rembRest > 0);
+                const estDecap = Boolean(parcObj.estSondee && parcObj.estOuverte && !parcObj.estDecapee && sterRest > 0);
+
+                if (parcObj.enAttenteNouveauFilon) {
+                    badgeArretMotif = ` <span class="ui orange mini label">⏸️ À l'arrêt — En attente nouveau filon</span>`;
+                } else if (lot.lotType === 'SONDAGE') {
+                    if (parcObj.estSondee) {
+                        badgeArretMotif = ` <span class="ui teal mini label">⏸️ À l'arrêt — Carottage terminé</span>`;
+                    } else if (!parcObj.enCoursForage) {
+                        badgeArretMotif = ` <span class="ui grey mini label">⏸️ À l'arrêt — Carottage non lancé</span>`;
+                    }
+                } else if (lot.lotType === 'DECAPAGE') {
+                    if (parcObj.estRehabilitee && !estRehab) {
+                        badgeArretMotif = ` <span class="ui teal mini label">⏸️ À l'arrêt — Réhabilitation terminée</span>`;
+                    } else if (parcObj.estDecapee && !estRehab && !estDecap) {
+                        badgeArretMotif = ` <span class="ui teal mini label">⏸️ À l'arrêt — Décapage terminé</span>`;
+                    } else if (!parcObj.estSondee || !parcObj.estOuverte) {
+                        badgeArretMotif = ` <span class="ui grey mini label">⏸️ À l'arrêt — Fosse non ouverte</span>`;
+                    }
+                } else if (lot.lotType === 'CHAINE_7') {
+                    if (parcObj.estSondee && parcObj.estOuverte && resRest <= 0) {
+                        badgeArretMotif = ` <span class="ui red mini label">⏸️ À l'arrêt — Fosse épuisée</span>`;
+                    } else if (!parcObj.estSondee || !parcObj.estOuverte || !parcObj.estDecapee) {
+                        badgeArretMotif = ` <span class="ui grey mini label">⏸️ À l'arrêt — Extraction non démarrée</span>`;
+                    }
+                } else if (parcObj.estSondee && parcObj.estOuverte && resRest <= 0 && !estRehab) {
+                    badgeArretMotif = ` <span class="ui red mini label">⏸️ À l'arrêt — Fosse épuisée</span>`;
+                }
+            }
 
             const optsDest = `<option value="-1" ${pIdx === -1 ? 'selected' : ''}>🅿️ Au dépôt</option>` +
                 listeParcelles.map((sec, idx) => `<option value="${idx}" ${idx === pIdx ? 'selected' : ''}>🗺️ ${sec.nom}</option>`).join('');
@@ -1194,7 +1230,8 @@ function rendreMesLotsVip() {
                     : `${lot.lotNom} — ${nbEq}× Équipe${nbEq > 1 ? 's' : ''} 3/3 (${nbMembresLot} engins)`;
             }
 
-            const badgeAlertesLot = (nbPannesLot > 0 ? ` <span class="ui red mini label">🚨 ${nbPannesLot} panne(s)</span>` : '') +
+            const badgeAlertesLot = badgeArretMotif +
+                (nbPannesLot > 0 ? ` <span class="ui red mini label">🚨 ${nbPannesLot} panne(s)</span>` : '') +
                 (nbRepLot > 0 ? ` <span class="ui orange mini label">🔧 ${nbRepLot} en atelier</span>` : '');
             window._vipLotsOpenState = window._vipLotsOpenState || new Set();
             const estDeplie = window._vipLotsOpenState.has(String(lot.lotId));
