@@ -3219,9 +3219,10 @@ async function chargerMarcheOrPdg() {
                 const infoBidder = l.mode_vente === 'ENCHERE'
                     ? (l.bidder_name ? `<br><small style="color:#38bdf8;">Meneur : ${l.bidder_name}</small>` : '<br><small style="color:#a8a29e;">Aucune offre</small>')
                     : '';
+                const btnPub = `<button class="ui mini yellow button" style="margin-right:4px;" onclick="diffuserPubLotOr(${l.id}, ${Math.round(qte)}, '${prixGr}')">📣 Pub</button>`;
                 const btn = (l.mode_vente === 'ENCHERE' && l.highest_bidder_id)
-                    ? '<span style="color:#fbbf24; font-size:0.85em;">Enchère en cours</span>'
-                    : `<button class="ui mini red button" onclick="actionLotOrPdg(${l.id}, 'CANCEL')">↩️ Retirer</button>`;
+                    ? `${btnPub}<span style="color:#fbbf24; font-size:0.85em;">Enchère en cours</span>`
+                    : `${btnPub}<button class="ui mini red button" onclick="actionLotOrPdg(${l.id}, 'CANCEL')">↩️ Retirer</button>`;
                 return `
                     <tr>
                         <td>${badgeMode}</td>
@@ -3229,7 +3230,7 @@ async function chargerMarcheOrPdg() {
                         <td>${prixGr} €/g</td>
                         <td class="money-text"><strong>${Math.round(prix).toLocaleString()} €</strong>${infoBidder}</td>
                         <td style="font-size:0.86em; color:#a8a29e;">${finStr}</td>
-                        <td>${btn}</td>
+                        <td style="white-space:nowrap;">${btn}</td>
                     </tr>
                 `;
             }).join('');
@@ -3247,6 +3248,8 @@ async function chargerMarcheOrPdg() {
                 const finStr = new Date(l.expires_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
                 if (l.mode_vente === 'VENTE_DIRECTE') {
+                    const maxG = Math.max(1, Math.floor(qte));
+                    const defautG = Math.min(maxG, 50);
                     return `
                         <tr>
                             <td><strong>${l.seller_name}</strong></td>
@@ -3255,7 +3258,14 @@ async function chargerMarcheOrPdg() {
                             <td>${prixGr} €/g</td>
                             <td class="money-text"><strong>${Math.round(prix).toLocaleString()} €</strong></td>
                             <td style="font-size:0.86em; color:#a8a29e;">${finStr}</td>
-                            <td><button class="ui mini green button" onclick="actionLotOrPdg(${l.id}, 'BUY')">💶 Acheter (${Math.round(prix).toLocaleString()} €)</button></td>
+                            <td>
+                                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px;">
+                                    <input type="number" id="buy-part-qte-${l.id}" min="1" max="${maxG}" value="${defautG}" style="width:74px; padding:4px 6px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:4px; font-weight:700;" title="Quantité souhaitée (1 à ${maxG} g)">
+                                    <span style="color:#a8a29e; font-size:0.82em;">g</span>
+                                    <button class="ui mini green button" style="margin:0;" onclick="acheterOrPartiel(${l.id}, document.getElementById('buy-part-qte-${l.id}').value)">💶 Acheter</button>
+                                    <button class="ui mini basic green button" style="margin:0;" onclick="actionLotOrPdg(${l.id}, 'BUY')">Tout (${Math.round(prix).toLocaleString()} €)</button>
+                                </div>
+                            </td>
                         </tr>
                     `;
                 }
@@ -3314,8 +3324,131 @@ async function actionLotOrPdg(listingId, action, montantEnchere = null) {
         await chargerEtatJeu();
         await chargerMarcheOrPdg();
         await chargerHistoriqueVentes('PDG', 1);
+        await chargerBandeauPubsOr();
     }
 }
+
+async function acheterOrPartiel(listingId, quantiteGrammes) {
+    const qte = parseFloat(quantiteGrammes);
+    if (!qte || qte < 1) {
+        afficherToast('Indiquez une quantité valide (minimum 1 g).', true);
+        return;
+    }
+    const res = await fetch('/api/gold-ads/buy-partial', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ listingId, quantiteGrammes: qte })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerMarcheOrPdg();
+        await chargerHistoriqueVentes('PDG', 1);
+        await chargerBandeauPubsOr();
+    }
+}
+
+async function diffuserPubLotOr(listingId, qte, prixGr) {
+    const dureeStr = prompt('Durée d’affichage de la publicité sur le bandeau haut (1 à 24 heures — 500 €/h + 2 pts Notoriété) :', '4');
+    if (!dureeStr) return;
+    const dureeHeures = Math.max(1, Math.min(24, parseInt(dureeStr, 10) || 4));
+    const slogan = prompt('Slogan publicitaire affiché sous le menu (110 caractères max) :', `Lingots disponibles (${qte} g à ${prixGr} €/g) — Achat à la carte !`);
+    if (slogan === null) return;
+
+    const res = await fetch('/api/gold-ads/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ listingId, dureeHeures, slogan })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerBandeauPubsOr();
+    }
+}
+
+window._goldAdsList = [];
+window._goldAdsIndex = 0;
+
+function naviguerBandeauPubOr(delta) {
+    if (!Array.isArray(window._goldAdsList) || window._goldAdsList.length === 0) return;
+    const len = window._goldAdsList.length;
+    window._goldAdsIndex = (window._goldAdsIndex + delta + len) % len;
+    rendreBandeauPubsOr();
+}
+
+function rendreBandeauPubsOr() {
+    const wrap = document.getElementById('gold-ads-banner-wrap');
+    const content = document.getElementById('gold-ads-banner-content');
+    if (!wrap || !content) return;
+
+    const ads = Array.isArray(window._goldAdsList) ? window._goldAdsList : [];
+    if (ads.length === 0) {
+        wrap.style.display = 'none';
+        return;
+    }
+
+    if (window._goldAdsIndex >= ads.length) window._goldAdsIndex = 0;
+    const ad = ads.at(window._goldAdsIndex);
+    const myName = (document.getElementById('stat-username')?.innerText || '').trim();
+    const estMonAnnonce = myName && ad.seller_name === myName;
+    const maxG = Math.max(1, Math.floor(parseFloat(ad.quantite_grammes) || 0));
+    const defautG = Math.min(maxG, 50);
+
+    const navHtml = ads.length > 1
+        ? `<div style="display:inline-flex; align-items:center; gap:4px;">
+               <button type="button" class="ui mini basic yellow button" style="margin:0; padding:3px 7px;" onclick="naviguerBandeauPubOr(-1)">◀</button>
+               <span style="color:#a8a29e; font-size:0.8em; font-weight:700;">${window._goldAdsIndex + 1}/${ads.length}</span>
+               <button type="button" class="ui mini basic yellow button" style="margin:0; padding:3px 7px;" onclick="naviguerBandeauPubOr(1)">▶</button>
+           </div>`
+        : '';
+
+    const actionHtml = estMonAnnonce
+        ? `<span class="ui yellow mini label">Votre annonce en diffusion</span>`
+        : ad.mode_vente === 'VENTE_DIRECTE'
+        ? `<div style="display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap;">
+               <input type="number" id="banner-ad-qte-${ad.listing_id}" min="1" max="${maxG}" value="${defautG}" style="width:68px; padding:3px 6px; background:#141210; color:#fbbf24; border:1px solid #b45309; border-radius:4px; font-weight:800; text-align:center;">
+               <span style="color:#d6d3d1; font-size:0.82em;">g</span>
+               <button type="button" class="ui mini green button" style="margin:0; padding:4px 10px;" onclick="acheterOrPartiel(${ad.listing_id}, document.getElementById('banner-ad-qte-${ad.listing_id}').value)">🪙 Acheter</button>
+           </div>`
+        : `<button type="button" class="ui mini orange button" style="margin:0; padding:4px 10px;" onclick="allerVersMissionTutoriel('clients'); afficherSousOngletVentes('sub-vente-pdg');">🔨 Voir l'enchère</button>`;
+
+    wrap.style.display = 'block';
+    content.innerHTML = `
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; flex:1; min-width:240px;">
+            <span class="ui yellow mini label" style="margin:0;">📣 ANNONCE OR</span>
+            <strong style="color:#fbbf24;">${ad.seller_name}</strong>
+            <span style="color:#f5f5f4; font-size:0.9em;">« ${ad.slogan} »</span>
+            <span style="color:#34d399; font-weight:800; font-size:0.88em;">(${maxG.toLocaleString()} g dispo • ${Number(ad.prix_gramme).toFixed(2)} €/g)</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            ${actionHtml}
+            ${navHtml}
+        </div>
+    `;
+}
+
+async function chargerBandeauPubsOr() {
+    try {
+        const res = await fetch('/api/gold-ads');
+        if (!res.ok) return;
+        const data = await res.json();
+        window._goldAdsList = Array.isArray(data.ads) ? data.ads : [];
+        rendreBandeauPubsOr();
+    } catch (e) {}
+}
+
+setInterval(() => {
+    if (Array.isArray(window._goldAdsList) && window._goldAdsList.length > 1) {
+        naviguerBandeauPubOr(1);
+    }
+}, 6000);
+
+setInterval(() => {
+    if (document.visibilityState === 'visible') chargerBandeauPubsOr();
+}, 45000);
 
 function libelleStadeBail(l) {
     if (!l.est_sondee) return '<span class="ui grey mini label">⚪ Vierge (forage requis)</span>';
@@ -3475,7 +3608,7 @@ async function publierBailParcelle() {
     });
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
-    if (data.success) await chargerEtatJeu();
+    if (data.success) await chargerEtatJeu(); chargerBandeauPubsOr();
 }
 
 async function signerBailParcelle(leaseId) {
