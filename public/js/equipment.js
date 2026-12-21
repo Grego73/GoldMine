@@ -1153,6 +1153,22 @@ function rendreMesLotsVip() {
                        <button class="ui mini green button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'ADD_CHAINS')" ${maxChainesAjout <= 0 ? 'disabled' : ''}>➕ Ajouter</button>
                    </div>`;
 
+            const nbMembresLot = lot.membres.length;
+            let titreLotAffiche = lot.lotNom;
+            if (lot.lotType === 'CHAINE_7') {
+                const nbCh = Math.floor(nbMembresLot / 7);
+                const estNomAuto = /^Chaîne Extraction 7\/7/i.test(lot.lotNom);
+                titreLotAffiche = estNomAuto
+                    ? `${nbCh}× Chaîne${nbCh > 1 ? 's' : ''} complète${nbCh > 1 ? 's' : ''} 7/7 (${nbMembresLot} engins)`
+                    : `${lot.lotNom} — ${nbCh}× Chaîne${nbCh > 1 ? 's' : ''} 7/7 (${nbMembresLot} engins)`;
+            } else if (lot.lotType === 'DECAPAGE') {
+                const nbEq = Math.floor(nbMembresLot / 3);
+                const estNomAuto = /^Équipe Décapage/i.test(lot.lotNom);
+                titreLotAffiche = estNomAuto
+                    ? `${nbEq}× Équipe${nbEq > 1 ? 's' : ''} Décapage 3/3 (${nbMembresLot} engins)`
+                    : `${lot.lotNom} — ${nbEq}× Équipe${nbEq > 1 ? 's' : ''} 3/3 (${nbMembresLot} engins)`;
+            }
+
             const badgeAlertesLot = (nbPannesLot > 0 ? ` <span class="ui red mini label">🚨 ${nbPannesLot} panne(s)</span>` : '') +
                 (nbRepLot > 0 ? ` <span class="ui orange mini label">🔧 ${nbRepLot} en atelier</span>` : '');
             window._vipLotsOpenState = window._vipLotsOpenState || new Set();
@@ -1163,11 +1179,11 @@ function rendreMesLotsVip() {
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; ${estDeplie ? 'margin-bottom:10px; border-bottom:1px solid #44403c; padding-bottom:8px;' : ''}">
                         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
                             <button type="button" class="ui mini basic yellow button" style="margin:0; padding:4px 8px;" onclick="toggleDetailsLotVip('${lot.lotId}')">
-                                ${estDeplie ? '▲ Replier' : `▼ Détails (${lot.membres.length})`}
+                                ${estDeplie ? '▲ Replier' : `▼ Détails (${nbMembresLot})`}
                             </button>
                             <span class="ui ${badge.color} mini label">${badge.label}</span>
-                            <strong style="color:#fbbf24; font-size:1.05em;">${lot.lotNom}</strong>${badgeAlertesLot}
-                            <span style="color:#a8a29e; font-size:0.86em;">(${lot.membres.length} engin(s) • ${lieuActuel} • Usure max ${usureMax}%)</span>
+                            <strong style="color:#fbbf24; font-size:1.05em;">${titreLotAffiche}</strong>${badgeAlertesLot}
+                            <span style="color:#a8a29e; font-size:0.86em;">(${lieuActuel} • Usure max ${usureMax}%)</span>
                         </div>
                         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
                             <select id="lot-dest-${lot.lotId}" style="padding:4px 8px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">${optsDest}</select>
