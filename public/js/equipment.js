@@ -1163,9 +1163,14 @@ function rendreMesLotsVip() {
                 `<option value="${c.id}">#${c.id} — ${c.nom} (${Math.round(parseFloat(c.usure_actuelle) || 0)}% usure)</option>`
             ).join('');
 
-            const optsRetirer = lot.membres.map(m =>
-                `<option value="${m.id}">#${m.id} — ${m.nom} (${m.categorie} • ${Math.round(parseFloat(m.usure_actuelle) || 0)}%)</option>`
-            ).join('');
+            const membresTriesRetrait = [...lot.membres].sort((a, b) => {
+                const prio = (s) => (s === 'EN_PANNE' ? 0 : s === 'EN_REPARATION' ? 1 : 2);
+                return prio(a.statut) - prio(b.statut) || (a.id - b.id);
+            });
+            const optsRetirer = membresTriesRetrait.map(m => {
+                const tagSt = m.statut === 'EN_PANNE' ? ' 🚨 PANNE' : m.statut === 'EN_REPARATION' ? ' 🔧 ATELIER' : '';
+                return `<option value="${m.id}">#${m.id} — ${m.nom} (${m.categorie} • ${Math.round(parseFloat(m.usure_actuelle) || 0)}%${tagSt})</option>`;
+            }).join('');
 
             const listeDetails = lot.membres.map(m => {
                 const stTag = m.statut === 'EN_PANNE' ? ' 🚨 PANNE' : m.statut === 'EN_REPARATION' ? ' 🔧 ATELIER' : '';
@@ -1250,7 +1255,7 @@ function rendreMesLotsVip() {
                         </div>
                         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
                             <select id="lot-dest-${lot.lotId}" style="padding:4px 8px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">${optsDest}</select>
-                            <button class="ui mini yellow button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'MOVE', document.getElementById('lot-dest-${lot.lotId}').value)" ${!tousActifs ? 'disabled' : ''}>🚀 Déplacer le lot</button>
+                            <button class="ui mini yellow button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'MOVE', document.getElementById('lot-dest-${lot.lotId}').value)" ${lot.membres.every(m => m.statut !== 'ACTIF') ? 'disabled' : ''}>🚀 Déplacer le lot</button>
                             ${nbPannesLot > 0 ? `<button class="ui mini red button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'FIX_BREAKDOWN')">🚨 Réparer pannes (${nbPannesLot})</button>` : ''}
                             ${lot.lotType !== 'SONDAGE' ? `<button class="ui mini green button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'SYNC_SPEED')">⚡ Synchro t/h</button>` : ''}
                             <button class="ui mini blue button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'REPAIR')" ${usureMax <= 0 ? 'disabled' : ''}>🔧 Réviser tout</button>
