@@ -2755,15 +2755,18 @@ function rendreChantierSecteur(idx) {
     if (lotsBarSec) {
         if (estVipChantier && lotsSurSecteurMap.size > 0) {
             lotsBarSec.style.cssText = 'display:flex; flex-direction:column; gap:6px; background:rgba(168,85,247,0.12); border:1px solid #7e22ce; border-radius:6px; padding:8px 12px; margin-bottom:10px;';
-            lotsBarSec.innerHTML = Array.from(lotsSurSecteurMap.values()).map(l => `
+            lotsBarSec.innerHTML = Array.from(lotsSurSecteurMap.values()).map(l => {
+                const nomPropre = String(l.lotNom || 'Lot VIP').replace(/\s*\(\d+\s*engins?\)\s*$/i, '').trim();
+                return `
                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                    <span style="color:#e9d5ff; font-weight:800; font-size:0.88em;">📦 ${l.lotNom} (${l.count} engin(s))</span>
+                    <span style="color:#e9d5ff; font-weight:800; font-size:0.88em;">📦 ${nomPropre} (${l.count} engin(s))</span>
                     <div style="display:inline-flex; align-items:center; gap:6px;">
                         <select id="chantier-lot-dest-${l.lotId}" style="padding:4px 8px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">${optionsSecteurs}</select>
                         <button type="button" class="ui mini purple button" style="margin:0;" onclick="deplacerLotVipDepuisChantier('${l.lotId}', document.getElementById('chantier-lot-dest-${l.lotId}').value)">🚀 Déplacer tout le lot</button>
                     </div>
                 </div>
-            `).join('');
+            `;
+            }).join('');
         } else {
             lotsBarSec.style.display = 'none';
             lotsBarSec.innerHTML = '';
