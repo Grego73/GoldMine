@@ -1751,11 +1751,12 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
             }
             const prevIdx = parseInt(ref.parcelle_index, 10);
 
-            for (const e of membres) {
-                if (e.statut !== 'ACTIF') {
-                    await client.query('ROLLBACK');
-                    return res.status(400).json({ error: `Déplacement bloqué : ${e.nom} est actuellement ${e.statut}.` });
-                }
+            const membresActifsMove = membres.filter(e => e.statut === 'ACTIF');
+            if (membresActifsMove.length === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Aucun engin ACTIF dans ce lot à déplacer (tous sont en panne ou à l’atelier).' });
+            }
+            for (const e of membresActifsMove) {
                 const errFor = await verifierForeuseDisponiblePourRetrait(client, userId, e);
                 if (errFor) {
                     await client.query('ROLLBACK');
@@ -1791,15 +1792,18 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
                 }
             }
 
-            await client.query(`UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2 AND lot_id = $3`, [pIdx, userId, lotId]);
-            const aDesForeuses = membres.some(e => normaliserMaillonLot(e.categorie) === 'Forage');
+            const idsActifsMove = membresActifsMove.map(e => e.id);
+            const nbIgnoresMove = membres.length - membresActifsMove.length;
+            await client.query(`UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2 AND id = ANY($3::int[])`, [pIdx, userId, idsActifsMove]);
+            const aDesForeuses = membresActifsMove.some(e => normaliserMaillonLot(e.categorie) === 'Forage');
             await client.query('COMMIT');
             if (aDesForeuses) {
                 if (prevIdx >= 0 && prevIdx !== pIdx) await recalculerCarottageSecteur(userId, prevIdx);
                 if (pIdx >= 0) await recalculerCarottageSecteur(userId, pIdx);
             }
             const destNom = pIdx === -1 ? 'au Dépôt' : `sur ${mine.parcelles?.at(pIdx)?.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`}`;
-            return res.json({ success: true, message: `🚀 Lot "${ref.lot_nom}" (${membres.length} engin(s)) déployé ${destNom} !` });
+            const infoAtelier = nbIgnoresMove > 0 ? ` (${nbIgnoresMove} engin(s) en panne/atelier laissé(s) sur place)` : '';
+            return res.json({ success: true, message: `🚀 Lot "${ref.lot_nom}" (${idsActifsMove.length} engin(s)) déployé ${destNom}${infoAtelier} !` });
         }
 
         if (action === 'SYNC_SPEED') {
