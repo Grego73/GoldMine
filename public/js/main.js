@@ -2809,12 +2809,20 @@ function rendreChantierSecteur(idx) {
     const countAvEl = document.getElementById('sector-available-count');
     if (countAvEl) countAvEl.innerText = autres.length;
 
+    const typesLotsEtape = !p.estSondee
+        ? new Array('SONDAGE', 'HOMOGENE')
+        : (st.estEnDecapage || estEnRehab)
+            ? new Array('DECAPAGE', 'HOMOGENE')
+            : new Array('CHAINE_7', 'HOMOGENE');
+
     const lotsDepotMap = new Map();
     const autresLibresHorsLot = new Array();
     for (const e of autres) {
         if (estVipChantier && e.targetType === 'FLEET' && e.lot_id) {
+            const typeL = e.lot_type || 'HOMOGENE';
+            if (!typesLotsEtape.includes(typeL)) continue;
             if (!lotsDepotMap.has(e.lot_id)) {
-                lotsDepotMap.set(e.lot_id, { lotId: e.lot_id, lotNom: e.lot_nom || 'Lot VIP', count: 0 });
+                lotsDepotMap.set(e.lot_id, { lotId: e.lot_id, lotNom: e.lot_nom || 'Lot VIP', lotType: typeL, count: 0 });
             }
             lotsDepotMap.get(e.lot_id).count += 1;
         } else if (!e.lot_id) {
@@ -2823,40 +2831,42 @@ function rendreChantierSecteur(idx) {
     }
 
     const availEl = document.getElementById('sector-available-fleet');
-    const blocLotsDepotHtml = (estVipChantier && lotsDepotMap.size > 0) ? `
-        <div style="width:100%; display:flex; flex-direction:column; gap:6px; padding:8px 10px; margin-bottom:8px; background:rgba(168,85,247,0.14); border:1px solid #7e22ce; border-radius:6px;">
-            <div style="color:#e9d5ff; font-weight:800; font-size:0.86em;">📦 Déployer un Lot / Chaîne VIP complet sur ${p.nom} :</div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-                ${Array.from(lotsDepotMap.values()).map(l => `
-                    <button type="button" class="ui mini purple button" style="margin:0;" onclick="deplacerLotVipDepuisChantier('${l.lotId}', ${idx})">
-                        🚀 ${l.lotNom} (${l.count} engin(s))
-                    </button>
-                `).join('')}
-            </div>
-        </div>
-    ` : '';
+    const optsLotsEtape = Array.from(lotsDepotMap.values()).map(l =>
+        `<option value="${l.lotId}">📦 ${l.lotNom} (${l.count} engins)</option>`
+    ).join('');
+
+    const blocSelectLotLigneDoree = lotsDepotMap.size > 0
+        ? `<div style="display:inline-flex; align-items:center; gap:5px; background:#141210; padding:3px 6px; border-radius:4px; border:1px solid #7e22ce;">
+               <span style="color:#e9d5ff; font-size:0.84em; font-weight:700;">Lot étape :</span>
+               <select id="vip-depot-lot-select-${idx}" style="padding:3px 6px; background:#1c1917; color:#e9d5ff; border:1px solid #7e22ce; border-radius:3px; font-weight:700; max-width:230px;">${optsLotsEtape}</select>
+               <button type="button" class="ui mini purple button" style="margin:0; padding:4px 8px;" onclick="deplacerLotVipDepuisChantier(document.getElementById('vip-depot-lot-select-${idx}').value, ${idx})">🚀 Déployer lot</button>
+           </div>`
+        : `<span style="color:#a8a29e; font-size:0.82em;">(Aucun lot VIP au dépôt pour cette étape)</span>`;
 
     if (autresLibresHorsLot.length === 0 && lotsDepotMap.size === 0) {
         availEl.innerHTML = `<span style="color:#a8a29e; font-size:0.9em;">Aucun engin disponible au dépôt${etapeChantierFiltre !== 'TOUTES' ? ' pour l’étape ' + etapeChantierFiltre : ''} (désaffectez un engin d’un autre secteur pour le rapatrier au dépôt).</span>`;
     } else {
-        const barreVipDepot = (estVipChantier && autresLibresHorsLot.length > 0) ? `
+        const barreVipDepot = estVipChantier ? `
             <div style="width:100%; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; margin-bottom:8px; background:rgba(245,158,11,0.12); border:1px solid #b45309; border-radius:6px;">
                 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
-                    <label style="display:flex; align-items:center; gap:6px; color:#fbbf24; font-weight:700; cursor:pointer; margin:0;">
-                        <input type="checkbox" id="vip-check-all-depot" onchange="toggleToutesCasesVipDepot(this.checked)">
-                        <span>👑 Tout sélectionner au dépôt (<span id="vip-depot-selected-count">0</span> / ${autresLibresHorsLot.length})</span>
-                    </label>
-                    <div style="display:inline-flex; align-items:center; gap:4px; background:#141210; padding:3px 6px; border-radius:4px; border:1px solid #78350f;">
-                        <span style="color:#d6d3d1; font-size:0.84em;">Quantité :</span>
-                        <input type="number" id="vip-depot-qty-input" min="0" max="${autresLibresHorsLot.length}" placeholder="Nb" onkeydown="if(event.key==='Enter') selectionnerNombreVipDepot(this.value)" style="width:56px; padding:3px 5px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:3px; font-weight:700; text-align:center;">
-                        <button type="button" class="ui mini yellow button" style="margin:0; padding:4px 8px;" onclick="selectionnerNombreVipDepot(document.getElementById('vip-depot-qty-input').value)">Cocher</button>
-                    </div>
+                    ${autresLibresHorsLot.length > 0 ? `
+                        <label style="display:flex; align-items:center; gap:6px; color:#fbbf24; font-weight:700; cursor:pointer; margin:0;">
+                            <input type="checkbox" id="vip-check-all-depot" onchange="toggleToutesCasesVipDepot(this.checked)">
+                            <span>👑 Tout sélectionner (<span id="vip-depot-selected-count">0</span> / ${autresLibresHorsLot.length})</span>
+                        </label>
+                        <div style="display:inline-flex; align-items:center; gap:4px; background:#141210; padding:3px 6px; border-radius:4px; border:1px solid #78350f;">
+                            <span style="color:#d6d3d1; font-size:0.84em;">Quantité :</span>
+                            <input type="number" id="vip-depot-qty-input" min="0" max="${autresLibresHorsLot.length}" placeholder="Nb" onkeydown="if(event.key==='Enter') selectionnerNombreVipDepot(this.value)" style="width:56px; padding:3px 5px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:3px; font-weight:700; text-align:center;">
+                            <button type="button" class="ui mini yellow button" style="margin:0; padding:4px 8px;" onclick="selectionnerNombreVipDepot(document.getElementById('vip-depot-qty-input').value)">Cocher</button>
+                        </div>
+                    ` : ''}
+                    ${blocSelectLotLigneDoree}
                 </div>
-                <button class="ui mini green button" style="margin:0;" onclick="affecterSelectionVipDepot(${idx})">➕ Affecter la sélection à ${p.nom}</button>
+                ${autresLibresHorsLot.length > 0 ? `<button class="ui mini green button" style="margin:0;" onclick="affecterSelectionVipDepot(${idx})">➕ Affecter la sélection à ${p.nom}</button>` : ''}
             </div>
         ` : '';
 
-        availEl.innerHTML = blocLotsDepotHtml + barreVipDepot + autresLibresHorsLot.map(e => {
+        availEl.innerHTML = barreVipDepot + autresLibresHorsLot.map(e => {
             const estFor = (e.categorie || '').toLowerCase().includes('forag');
             const infoCap = estFor ? `Gabarit ${e.gabarit || 'Moyen'}` : `${e.vitesse_reglee_th} t/h`;
             if (estVipChantier) {
