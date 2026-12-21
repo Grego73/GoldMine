@@ -1115,14 +1115,19 @@ function rendreMesLotsVip() {
             const uniteSplit = (lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE') ? 'chaîne(s)' : 'engin(s)';
             const badgeAlertesLot = (nbPannesLot > 0 ? ` <span class="ui red mini label">🚨 ${nbPannesLot} panne(s)</span>` : '') +
                 (nbRepLot > 0 ? ` <span class="ui orange mini label">🔧 ${nbRepLot} en atelier</span>` : '');
+            window._vipLotsOpenState = window._vipLotsOpenState || new Set();
+            const estDeplie = window._vipLotsOpenState.has(String(lot.lotId));
 
             return `
-                <div class="ui inverted segment" style="border:1px solid #78350f; margin-bottom:14px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; border-bottom:1px solid #44403c; padding-bottom:8px;">
-                        <div>
+                <div class="ui inverted segment" style="border:1px solid #78350f; margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; ${estDeplie ? 'margin-bottom:10px; border-bottom:1px solid #44403c; padding-bottom:8px;' : ''}">
+                        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                            <button type="button" class="ui mini basic yellow button" style="margin:0; padding:4px 8px;" onclick="toggleDetailsLotVip('${lot.lotId}')">
+                                ${estDeplie ? '▲ Replier' : `▼ Détails (${lot.membres.length})`}
+                            </button>
                             <span class="ui ${badge.color} mini label">${badge.label}</span>
-                            <strong style="color:#fbbf24; font-size:1.05em; margin-left:6px;">${lot.lotNom}</strong>${badgeAlertesLot}
-                            <span style="color:#a8a29e; font-size:0.86em; margin-left:8px;">(${lot.membres.length} engin(s) • ${lieuActuel} • Usure max ${usureMax}%)</span>
+                            <strong style="color:#fbbf24; font-size:1.05em;">${lot.lotNom}</strong>${badgeAlertesLot}
+                            <span style="color:#a8a29e; font-size:0.86em;">(${lot.membres.length} engin(s) • ${lieuActuel} • Usure max ${usureMax}%)</span>
                         </div>
                         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
                             <select id="lot-dest-${lot.lotId}" style="padding:4px 8px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">${optsDest}</select>
@@ -1134,27 +1139,29 @@ function rendreMesLotsVip() {
                         </div>
                     </div>
 
-                    <div style="margin-bottom:10px;">${listeDetails}</div>
+                    <div id="lot-body-${lot.lotId}" style="display:${estDeplie ? 'block' : 'none'};">
+                        <div style="margin-bottom:10px;">${listeDetails}</div>
 
-                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:8px; background:#141210; padding:8px 10px; border-radius:6px; border:1px solid #292524;">
-                        <div style="display:flex; align-items:center; gap:6px;">
-                            <select id="lot-add-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
-                                ${optsAjout || '<option value="">Aucun engin compatible libre</option>'}
-                            </select>
-                            <button class="ui mini green button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'ADD')" ${!optsAjout ? 'disabled' : ''}>➕ Ajouter</button>
-                        </div>
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:8px; background:#141210; padding:8px 10px; border-radius:6px; border:1px solid #292524;">
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                <select id="lot-add-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                                    ${optsAjout || '<option value="">Aucun engin compatible libre</option>'}
+                                </select>
+                                <button class="ui mini green button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'ADD')" ${!optsAjout ? 'disabled' : ''}>➕ Ajouter</button>
+                            </div>
 
-                        <div style="display:flex; align-items:center; gap:6px;">
-                            <select id="lot-rem-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
-                                ${optsRetirer}
-                            </select>
-                            <button class="ui mini orange button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'REMOVE')">➖ Enlever</button>
-                        </div>
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                <select id="lot-rem-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                                    ${optsRetirer}
+                                </select>
+                                <button class="ui mini orange button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'REMOVE')">➖ Enlever</button>
+                            </div>
 
-                        <div style="display:flex; align-items:center; gap:6px;">
-                            <input type="number" id="lot-split-qty-${lot.lotId}" min="1" max="${Math.max(1, lot.membres.length - 1)}" value="1" style="width:58px; padding:4px 6px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:4px; text-align:center; font-weight:700;">
-                            <span style="color:#a8a29e; font-size:0.82em;">${uniteSplit}</span>
-                            <button class="ui mini purple button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'SPLIT')" ${lot.membres.length < 2 ? 'disabled' : ''}>✂️ Diviser</button>
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                <input type="number" id="lot-split-qty-${lot.lotId}" min="1" max="${Math.max(1, lot.membres.length - 1)}" value="1" style="width:58px; padding:4px 6px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:4px; text-align:center; font-weight:700;">
+                                <span style="color:#a8a29e; font-size:0.82em;">${uniteSplit}</span>
+                                <button class="ui mini purple button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'SPLIT')" ${lot.membres.length < 2 ? 'disabled' : ''}>✂️ Diviser</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1177,14 +1184,14 @@ function rendreMesLotsVip() {
 
                 <div>
                     <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Emplacement source</label>
-                    <select id="vip-lot-create-sector" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                    <select id="vip-lot-create-sector" onchange="majMaxQuantiteLotVip()" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
                         ${optsSecteurs}
                     </select>
                 </div>
 
                 <div id="vip-lot-create-gab-wrap">
                     <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Gabarit (optionnel)</label>
-                    <select id="vip-lot-create-gab" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                    <select id="vip-lot-create-gab" onchange="majMaxQuantiteLotVip()" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
                         <option value="">Tous gabarits</option>
                         <option value="Petit">Petit</option>
                         <option value="Moyen">Moyen</option>
@@ -1194,13 +1201,13 @@ function rendreMesLotsVip() {
 
                 <div id="vip-lot-create-model-wrap" style="display:none;">
                     <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Modèle homogène dispo</label>
-                    <select id="vip-lot-create-model" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                    <select id="vip-lot-create-model" onchange="majMaxQuantiteLotVip()" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
                         ${optsModelesHomogenes || '<option value="">Aucun doublon même usure</option>'}
                     </select>
                 </div>
 
                 <div>
-                    <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Quantité (chaînes ou engins)</label>
+                    <label id="vip-lot-create-qty-label" style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Quantité (chaînes ou engins)</label>
                     <input type="number" id="vip-lot-create-qty" min="1" max="50" value="1" style="width:100%; padding:7px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:4px; font-weight:800; text-align:center;">
                 </div>
 
@@ -1218,16 +1225,85 @@ function rendreMesLotsVip() {
         <h4 style="color:#fbbf24; margin-bottom:10px;">📦 Mes Lots &amp; Chaînes Actifs (${lotsMap.size})</h4>
         ${cartesLotsHtml}
     `;
+    majMaxQuantiteLotVip();
+}
+
+function toggleDetailsLotVip(lotId) {
+    window._vipLotsOpenState = window._vipLotsOpenState || new Set();
+    const key = String(lotId);
+    if (window._vipLotsOpenState.has(key)) window._vipLotsOpenState.delete(key);
+    else window._vipLotsOpenState.add(key);
+    rendreMesLotsVip();
+}
+
+function majMaxQuantiteLotVip() {
+    if (!eqData) return;
+
+    const type = document.getElementById('vip-lot-create-type')?.value || 'CHAINE_7';
+    const pSrc = parseInt(document.getElementById('vip-lot-create-sector')?.value ?? '-1', 10);
+    const gab = document.getElementById('vip-lot-create-gab')?.value || '';
+    const qtyInput = document.getElementById('vip-lot-create-qty');
+    const qtyLabel = document.getElementById('vip-lot-create-qty-label');
+    if (!qtyInput) return;
+
+    const flotte = Array.isArray(eqData.myFleet) ? eqData.myFleet : new Array();
+    const libres = flotte.filter(f => f.statut === 'ACTIF' && !f.lot_id && parseInt(f.parcelle_index, 10) === pSrc);
+    const normCat = (cat) => {
+        const c = (cat || '').toLowerCase();
+        if (c.includes('forag')) return 'Forage';
+        if (c.includes('décap') || c.includes('decap')) return 'Décapage';
+        if (c.includes('transport')) return 'Transport';
+        if (c.includes('charg')) return 'Chargement';
+        if (c.includes('trém') || c.includes('trem')) return 'Trémie';
+        if (c.includes('convoy')) return 'Convoyeur';
+        if (c.includes('traitement')) return 'Traitement';
+        if (c.includes('lavage')) return 'Lavage';
+        if (c.includes('excav') || c.includes('pelle')) return 'Excavation';
+        return cat || 'Autre';
+    };
+
+    let maxDispo = 0;
+    if (type === 'HOMOGENE') {
+        const modSel = document.getElementById('vip-lot-create-model');
+        const catId = parseInt(modSel?.value, 10) || 0;
+        const optSel = modSel?.options.item(modSel.selectedIndex);
+        const parcMod = optSel && optSel.getAttribute('data-parc') !== null ? parseInt(optSel.getAttribute('data-parc'), 10) : pSrc;
+        const candidats = flotte.filter(f => f.statut === 'ACTIF' && !f.lot_id && parseInt(f.parcelle_index, 10) === parcMod && parseInt(f.catalog_id, 10) === catId);
+        const parUsure = new Map();
+        for (const c of candidats) {
+            const u = Math.round(parseFloat(c.usure_actuelle) || 0);
+            parUsure.set(u, (parUsure.get(u) || 0) + 1);
+        }
+        maxDispo = parUsure.size > 0 ? Math.max(...parUsure.values()) : 0;
+    } else if (type === 'SONDAGE') {
+        maxDispo = libres.filter(f => normCat(f.categorie) === 'Forage' && (!gab || (f.gabarit || 'Moyen') === gab)).length;
+    } else {
+        const maillons = type === 'DECAPAGE'
+            ? new Array('Décapage', 'Excavation', 'Transport')
+            : new Array('Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage');
+        const comptes = maillons.map(m =>
+            libres.filter(f => normCat(f.categorie) === m && (!gab || (f.gabarit || 'Moyen') === gab)).length
+        );
+        maxDispo = comptes.length > 0 ? Math.min(...comptes) : 0;
+    }
+
+    const plafond = Math.min(50, Math.max(0, maxDispo));
+    qtyInput.max = String(Math.max(1, plafond));
+    qtyInput.value = String(plafond > 0 ? plafond : 1);
+    if (qtyLabel) {
+        qtyLabel.innerHTML = plafond > 0
+            ? `Quantité (<strong style="color:#34d399;">max ${plafond} dispo</strong>)`
+            : `Quantité (<span style="color:#f87171;">0 dispo</span>)`;
+    }
 }
 
 function basculerFormCreationLotVip() {
     const type = document.getElementById('vip-lot-create-type')?.value || 'CHAINE_7';
     const gabWrap = document.getElementById('vip-lot-create-gab-wrap');
     const modWrap = document.getElementById('vip-lot-create-model-wrap');
-    const qtyInput = document.getElementById('vip-lot-create-qty');
     if (gabWrap) gabWrap.style.display = type === 'HOMOGENE' ? 'none' : 'block';
     if (modWrap) modWrap.style.display = type === 'HOMOGENE' ? 'block' : 'none';
-    if (qtyInput && type === 'HOMOGENE' && (parseInt(qtyInput.value, 10) || 1) < 2) qtyInput.value = '2';
+    majMaxQuantiteLotVip();
 }
 
 async function creerLotVipAuto() {
