@@ -443,9 +443,12 @@ function majAffichage(logs = null) {
                 (p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || idx === idxActifOrp)) &&
                 (parseFloat(p.reserveReelle) || 0) > 0
             );
+        const idxSelectionne = ouvertes.some(o => o.idx === idxActifOrp)
+            ? idxActifOrp
+            : (ouvertes.at(0)?.idx ?? idxActifOrp);
         selSectOrp.innerHTML = ouvertes.map(({ p, idx }) => {
             const infoDecap = p.estDecapee === false ? ' [🚧 Décapage]' : ` (${p.pureteReelle} g/t)`;
-            const sel = idx === idxActifOrp ? 'selected' : '';
+            const sel = idx === idxSelectionne ? 'selected' : '';
             return `<option value="${idx}" ${sel}>${p.nom}${infoDecap}</option>`;
         }).join('');
     }
@@ -1012,11 +1015,26 @@ function dessinerCarte() {
         : (Math.floor(Date.now() / 3600000) * 3600000);
     const heuresDejaEcoulees = Math.min(1, Math.max(0, (Date.now() - ancreHeureBaseMs) / 3600000));
 
-    const idxOrpailleursActif = parseInt(etat.parcelleActive, 10) || 0;
+    const idxOrpRaw = parseInt(etat.parcelleActive, 10) || 0;
+    const pOrpRaw = parcelles.at(idxOrpRaw);
+    const estOrpRawValide = pOrpRaw && pOrpRaw.estSondee && !pOrpRaw.enCoursRehab && (parseFloat(pOrpRaw.reserveReelle) || 0) > 0;
+    const idxFallbackOrp = parcelles.findIndex((sec, sIdx) =>
+        sec && sec.estSondee && !sec.enCoursRehab &&
+        (sec.estOuverte !== undefined ? sec.estOuverte : (sIdx === 0)) &&
+        (parseFloat(sec.reserveReelle) || 0) > 0
+    );
+    const idxOrpailleursActif = estOrpRawValide ? idxOrpRaw : idxFallbackOrp;
+
     parcelles.forEach((p, i) => {
         const div = document.createElement('div');
-        const estSecteurOrpailleurs = i === idxOrpailleursActif && p.estSondee && !p.enCoursRehab && (parseFloat(p.reserveReelle) || 0) > 0;
+        const estSecteurOrpailleurs = idxOrpailleursActif >= 0 && i === idxOrpailleursActif;
+        const estSecteurInspecte = i === (parseInt(secteurInspecteIdx, 10) || 0);
         div.className = 'pit-tile' + (estSecteurOrpailleurs ? ' active' : '');
+        if (estSecteurInspecte) {
+            div.style.boxShadow = estSecteurOrpailleurs
+                ? '0 0 0 2px #10b981, 0 0 0 4px #fbbf24'
+                : '0 0 0 2px #fbbf24';
+        }
 
         const prof = parseInt(p.profondeurMetres) || Math.min(60, 10 + Math.round((i * 50) / 11));
         const palierProfCard = (Math.min(10, Math.max(1, parseInt(etat.niveau) || 1)) - 1) * (parseFloat(CONFIG.profondeurParNiveauMetres) || 100);
@@ -2328,6 +2346,7 @@ function correspondEtapeEngin(categorie, etapeKey) {
 function ouvrirChantierSecteur(idx) {
     if (secteurInspecteIdx !== idx) etapeChantierFiltre = 'TOUTES';
     secteurInspecteIdx = idx;
+    dessinerCarte();
     rendreChantierSecteur(idx);
 }
 
