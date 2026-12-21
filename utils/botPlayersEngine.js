@@ -1018,14 +1018,36 @@ async function executerContremaitresVip(clientDb) {
             }
         }
 
-        // MODE 3 : Prospection avec filtre teneur (< minPurete g/t refusée), achat engins 7/7 & vente d'or
+        // MODE 3 : Prospection avec filtre teneur (< minPurete g/t refusée), Permis d'eau, chaîne 7/7 selon niveau, synchro t/h & vente d'or
         if (mode >= 3) {
+            const nivJoueurVip = Math.max(1, parseInt(mine.niveau, 10) || 1);
+            const coeffTonnageVip = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0), nivJoueurVip - 1);
+            const dureeEauVipMs = (parseFloat(cfg.dureeValiditePermisEauHeures) || 72) * 3600 * 1000;
+            const tauxOuvReal = parseFloat(cfg.tauxOuvertureFossePct) || 0.12;
+            const aUnBullVip = flotte.some(e => (e.categorie || '').toLowerCase().includes('décap') || (e.categorie || '').toLowerCase().includes('decap'));
+
+            // 1. Renouveler automatiquement le Permis d'Eau des concessions ouvertes (B à L)
+            for (let pIdx = 1; pIdx < parcelles.length; pIdx++) {
+                const secEau = parcelles.at(pIdx);
+                if (secEau && secEau.estOuverte && !secEau.enCoursRehab && (parseFloat(secEau.reserveReelle) || 0) > 0) {
+                    const expMs = secEau.permisEauExpireAt ? new Date(secEau.permisEauExpireAt).getTime() : 0;
+                    if (expMs < Date.now() + 2 * 3600000 && argent >= 2000) {
+                        const coutPermis = (Array.isArray(mine.cadres) && mine.cadres.includes('RSE')) ? 1125 : 1500;
+                        argent -= coutPermis;
+                        secEau.permisEauStatut = 'ACCORDE';
+                        secEau.permisEauExpireAt = new Date(Date.now() + dureeEauVipMs).toISOString();
+                        actions.push(`💧 Permis eau renouvelé Secteur ${String.fromCharCode(65 + pIdx)} (-${coutPermis} €)`);
+                    }
+                }
+            }
+
+            // 2. Prospection & ouverture des filons >= minPurete g/t (sans toucher aux lots VIP manuels)
             const fosseAct = parcelles.at(parcelleActive);
             if (fosseAct && (!fosseAct.estOuverte || (parseFloat(fosseAct.reserveReelle) || 0) < 200)) {
                 const maintenant = Date.now();
                 for (let pIdx = 0; pIdx < parcelles.length; pIdx++) {
                     const sec = parcelles.at(pIdx);
-                    if (!sec || sec.estOuverte) continue;
+                    if (!sec || sec.estOuverte || sec.enCoursRehab || sec.enLocationPdg) continue;
                     const regenFin = sec.nouveauFilonAt ? Number(sec.nouveauFilonAt) : 0;
                     if (regenFin > maintenant) continue;
 
@@ -1040,44 +1062,84 @@ async function executerContremaitresVip(clientDb) {
                     }
 
                     const resEst = parseFloat(sec.reserveReelle) || 1000;
-                    const coutOuv = Math.max(2000, Math.round(resEst * pureteFosse * coursOr * tauxOuv));
-                    if (argent > coutOuv * 1.4) {
+                    const coutOuv = Math.max(1500, Math.round(resEst * pureteFosse * coursOr * tauxOuvReal));
+                    if (argent > coutOuv * 1.15) {
+                        const profM = parseInt(sec.profondeurMetres, 10) || 20;
+                        const ratioSt = (parseFloat(cfg.ratioSterilesDecapage) || 0.15) + (profM / 100) * (parseFloat(cfg.coeffSterilesPar100m) || 0.05);
+                        const sterilesCalc = aUnBullVip ? Math.round(resEst * ratioSt) : 0;
                         sec.estSondee = true;
                         sec.estOuverte = true;
-                        sec.estDecapee = true;
-                        sec.sterilesRestants = 0;
+                        sec.estDecapee = sterilesCalc <= 0;
+                        sec.sterilesTotal = sterilesCalc;
+                        sec.sterilesRestants = sterilesCalc;
+                        if (pIdx > 0) {
+                            sec.permisEauStatut = 'ACCORDE';
+                            sec.permisEauExpireAt = new Date(maintenant + dureeEauVipMs).toISOString();
+                        }
                         argent -= coutOuv;
                         parcelleActive = pIdx;
-                        await clientDb.query('UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2', [parcelleActive, mine.id]);
+                        await clientDb.query(`UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2 AND lot_id IS NULL AND statut = 'ACTIF'`, [parcelleActive, mine.id]);
                         actions.push(`Ouverture Secteur ${String.fromCharCode(65 + pIdx)} (${pureteFosse.toFixed(1)} g/t, -${coutOuv.toLocaleString()} €)`);
                         break;
                     }
                 }
             }
 
+            // 3. Compléter les maillons manquants de la chaîne 7/7 avec le tonnage exact du niveau actuel
             const maillonsPresents = new Set(flotte.map(e => normCat(e.categorie)));
             const maillonsManquants = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
-            if (catalogue.length > 0 && maillonsManquants.length > 0 && flotte.length < 21) {
+            if (catalogue.length > 0 && maillonsManquants.length > 0 && flotte.length < 300) {
                 for (const mManquant of maillonsManquants) {
-                    const candidat = catalogue.find(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf) * 1.25);
+                    const candidat = catalogue.find(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf));
                     if (candidat) {
                         const prixAchat = parseFloat(candidat.prix_neuf);
                         argent -= prixAchat;
-                        const vitesseInit = Math.round(((parseFloat(candidat.vitesse_min_th) || 30) + (parseFloat(candidat.vitesse_max_th) || 60)) / 2);
+                        const prodNiv = +(parseFloat(candidat.prod_tonnes || 0) * coeffTonnageVip).toFixed(1);
+                        const vMinNiv = Math.max(1, Math.round((parseFloat(candidat.vitesse_min_th) || 30) * coeffTonnageVip));
+                        const vMaxNiv = Math.max(2, Math.round((parseFloat(candidat.vitesse_max_th) || 60) * coeffTonnageVip));
+                        const vInitNiv = Math.round((vMinNiv + vMaxNiv) / 2);
                         await clientDb.query(
                             `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
                              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
-                            [mine.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Moyen', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
+                            [mine.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Moyen', prodNiv, vMinNiv, vMaxNiv, vInitNiv, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
                         );
+                        maillonsPresents.add(mManquant);
                         actions.push(`Achat ${candidat.nom} [${mManquant}] (-${Math.round(prixAchat).toLocaleString()} €)`);
-                        break;
                     }
                 }
             }
 
-            if (estFenetreVenteAvantCloture(cfg) && stockOr >= 30) {
-                const qteAVendre = Math.floor(stockOr * 0.75);
-                const clientCible = clientsDispos.find(c => parseFloat(c.demande_grammes) >= qteAVendre);
+            // 4. Auto-synchronisation des débits t/h de la chaîne active
+            const flSyncRes = await clientDb.query(
+                `SELECT id, categorie, vitesse_min_th, vitesse_max_th FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index = $2`,
+                [mine.id, parcelleActive]
+            );
+            const maxEtapeVip = {};
+            for (const e of flSyncRes.rows) {
+                const m = normCat(e.categorie);
+                if (!MAILLONS_CHAINE.includes(m)) continue;
+                maxEtapeVip[m] = (maxEtapeVip[m] || 0) + (parseFloat(e.vitesse_max_th) || 0);
+            }
+            const valsVip = MAILLONS_CHAINE.map(m => maxEtapeVip[m] || 0);
+            const cibleVipTh = valsVip.length === 7 && Math.min(...valsVip) > 0 ? Math.min(...valsVip) : 0;
+            if (cibleVipTh > 0) {
+                for (const m of MAILLONS_CHAINE) {
+                    const grp = flSyncRes.rows.filter(e => normCat(e.categorie) === m);
+                    const ratio = Math.min(1, cibleVipTh / (maxEtapeVip[m] || 1));
+                    for (const eng of grp) {
+                        const vMin = parseFloat(eng.vitesse_min_th) || 2;
+                        const vMax = parseFloat(eng.vitesse_max_th) || 5;
+                        const vReg = Math.max(vMin, Math.min(vMax, Math.round(vMax * ratio)));
+                        await clientDb.query('UPDATE player_fleet SET vitesse_reglee_th = $1 WHERE id = $2', [vReg, eng.id]);
+                    }
+                }
+            }
+
+            // 5. Vente d'or à la clôture 4h OU vente express si chaîne incomplète / trésorerie basse (< 3 000 €)
+            const besoinCashUrgent = (maillonsManquants.length > 0 || argent < 3000) && stockOr >= 20;
+            if ((estFenetreVenteAvantCloture(cfg) && stockOr >= 30) || besoinCashUrgent) {
+                const qteAVendre = besoinCashUrgent ? Math.floor(stockOr) : Math.floor(stockOr * 0.75);
+                const clientCible = !besoinCashUrgent ? clientsDispos.find(c => parseFloat(c.demande_grammes) >= qteAVendre) : null;
                 if (clientCible) {
                     const prixBase = parseFloat(clientCible.prix_base_gramme) || coursOr;
                     const prixU = +(prixBase * 1.02).toFixed(2);
@@ -1090,15 +1152,16 @@ async function executerContremaitresVip(clientDb) {
                     actions.push(`Offre ${qteAVendre}g à ${clientCible.nom} (${prixU} €/g)`);
                 } else {
                     const prixPromo = +(coursOr * tauxPromo).toFixed(2);
-                    const net = +(qteAVendre * prixPromo * (1 - taxeBase)).toFixed(2);
+                    const hasDafVip = Array.isArray(mine.cadres) && mine.cadres.includes('DAF');
+                    const taxeEff = hasDafVip ? Math.max(0, taxeBase - 0.02) : taxeBase;
+                    const net = +(qteAVendre * prixPromo * (1 - taxeEff)).toFixed(2);
                     stockOr -= qteAVendre;
                     argent += net;
                     actions.push(`Vente Promoteur ${qteAVendre}g (+${Math.round(net).toLocaleString()} €)`);
                 }
             }
         }
-
-        await clientDb.query(
+await clientDb.query(
             `UPDATE mines SET argent = $1, stock_or = $2, conducteurs = $3, mecaniciens = $4, chefs_equipe = $5, moral = $6, parcelles = $7::jsonb, parcelle_active = $8, facture_en_attente = $9, updated_at = NOW()
              WHERE user_id = $10`,
             [+argent.toFixed(2), +stockOr.toFixed(2), conducteurs, mecaniciens, chefsEquipe, moral, JSON.stringify(parcelles), parcelleActive, +factureAttente.toFixed(2), mine.id]
@@ -1555,6 +1618,48 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                 } else {
                     rangEntreprise += 1;
                     niveauUpLog = `👑 Passage au Rang d'Entreprise ${rangEntreprise}`;
+                }
+            }
+
+            // 6 bis. Sonder rapidement une 2e concession si nécessaire (débloque les primes de missions 1 -> 6)
+            const nbSondeesBot = parcelles.filter(p => p && p.estSondee).length;
+            const coutCarotBot = parseFloat(cfg.coutCarottage) || 800;
+            if (nbSondeesBot < 2 && argent >= coutCarotBot + 1500) {
+                const idxVierge = parcelles.findIndex((p, i) => i > 0 && p && !p.estSondee && !p.enCoursForage);
+                if (idxVierge >= 0) {
+                    const secV = parcelles.at(idxVierge);
+                    argent -= coutCarotBot;
+                    secV.estSondee = true;
+                    secV.enCoursForage = false;
+                    actionsBot.push(`Carottage Secteur ${String.fromCharCode(65 + idxVierge)} (-${coutCarotBot.toLocaleString()} €)`);
+                }
+            }
+
+            // 7 bis. Vente express au Promoteur si chaîne 7/7 incomplète et besoin de trésorerie pour finir la chaîne
+            const manquantsCheck = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
+            if (manquantsCheck.length > 0 && stockOr >= 20) {
+                const qteUrgence = Math.floor(stockOr);
+                const prixPromoUrg = +(coursOr * tauxPromo).toFixed(2);
+                const netUrgence = +(qteUrgence * prixPromoUrg * (1 - taxeBase)).toFixed(2);
+                stockOr -= qteUrgence;
+                argent += netUrgence;
+                actionsBot.push(`Vente express Promoteur ${qteUrgence}g (+${Math.round(netUrgence).toLocaleString()} €)`);
+
+                for (const mManquant of manquantsCheck) {
+                    const candidat = catalogue.find(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf));
+                    if (candidat) {
+                        const prixAchat = parseFloat(candidat.prix_neuf);
+                        argent -= prixAchat;
+                        maillonsPresents.add(mManquant);
+                        const vitesseInit = Math.round(((parseFloat(candidat.vitesse_min_th) || 3) + (parseFloat(candidat.vitesse_max_th) || 5)) / 2);
+                        await clientDb.query(
+                            `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
+                             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
+                            [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Petit', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
+                        );
+                        flotte.push({ categorie: candidat.categorie, nom: candidat.nom });
+                        actionsBot.push(`Achat ${candidat.nom} [${mManquant}] (-${Math.round(prixAchat).toLocaleString()} €)`);
+                    }
                 }
             }
 
