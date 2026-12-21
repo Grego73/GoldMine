@@ -461,7 +461,8 @@ async function executerSynchronisationHorloge() {
             WHERE u.is_banned = FALSE
               AND EXISTS (
                   SELECT 1 FROM jsonb_array_elements(m.parcelles) AS elem
-                  WHERE (elem->>'enCoursRehab')::boolean IS TRUE
+                  WHERE COALESCE((elem->>'enCoursRehab')::boolean, FALSE) IS TRUE
+                     OR COALESCE((elem->>'enRehabilitation')::boolean, FALSE) IS TRUE
                      OR ((elem->>'estSondee')::boolean IS TRUE AND (elem->>'estDecapee')::boolean IS FALSE AND COALESCE((elem->>'sterilesRestants')::numeric, 0) > 0)
               )
             FOR UPDATE OF m
@@ -506,12 +507,12 @@ async function executerSynchronisationHorloge() {
                 }
                 const debitTrioInstant = Math.min(dDec, dExc, dTra) * multChefR;
 
-                if (p.enCoursRehab) {
+                if (p.enCoursRehab || p.enRehabilitation) {
                     const finRehabMs = p.rehabFinAt ? new Date(p.rehabFinAt).getTime() : 0;
                     const remblaiRest = parseFloat(p.remblaiRestant) || 0;
                     const remblaiEstimeMaintenant = Math.max(0, remblaiRest - debitTrioInstant * heuresFracDepuisTick);
 
-                    if ((finRehabMs > 0 && Date.now() >= finRehabMs) || remblaiEstimeMaintenant <= 0.05) {
+                    if ((finRehabMs > 0 && Date.now() >= finRehabMs) || remblaiRest <= 0 || remblaiEstimeMaintenant <= 0.05) {
                         const prof = parseInt(p.profondeurMetres, 10) || 20;
                         const gainMoral = parseFloat(cfg.bonusMoralRehabilitation) || 10;
                         const gainMktBase = parseFloat(cfg.bonusMarketingRehabilitation) || 8;
@@ -532,6 +533,7 @@ async function executerSynchronisationHorloge() {
                             forageFinAt: null,
                             forageTotalMs: null,
                             enCoursRehab: false,
+                            enRehabilitation: false,
                             rehabFinAt: null,
                             rehabTotalMs: null,
                             remblaiTotal: 0,
