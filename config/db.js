@@ -693,6 +693,23 @@ async function initDB() {
             ON CONFLICT (key) DO NOTHING;
 
             UPDATE game_settings SET value = 0.12 WHERE key = 'tauxOuvertureFossePct' AND value = 0.30;
+
+            UPDATE player_fleet f
+            SET prod_tonnes = ROUND((c.prod_tonnes * POWER(GREATEST(1, COALESCE((SELECT value FROM game_settings WHERE key = 'multTonnageEnginParNiveau'), 2.0)), GREATEST(1, COALESCE(m.niveau, 1)) - 1))::numeric, 1),
+                vitesse_min_th = GREATEST(1, ROUND(c.vitesse_min_th * POWER(GREATEST(1, COALESCE((SELECT value FROM game_settings WHERE key = 'multTonnageEnginParNiveau'), 2.0)), GREATEST(1, COALESCE(m.niveau, 1)) - 1))),
+                vitesse_max_th = GREATEST(2, ROUND(c.vitesse_max_th * POWER(GREATEST(1, COALESCE((SELECT value FROM game_settings WHERE key = 'multTonnageEnginParNiveau'), 2.0)), GREATEST(1, COALESCE(m.niveau, 1)) - 1))),
+                vitesse_reglee_th = LEAST(
+                    GREATEST(2, ROUND(c.vitesse_max_th * POWER(GREATEST(1, COALESCE((SELECT value FROM game_settings WHERE key = 'multTonnageEnginParNiveau'), 2.0)), GREATEST(1, COALESCE(m.niveau, 1)) - 1))),
+                    GREATEST(
+                        GREATEST(1, ROUND(c.vitesse_min_th * POWER(GREATEST(1, COALESCE((SELECT value FROM game_settings WHERE key = 'multTonnageEnginParNiveau'), 2.0)), GREATEST(1, COALESCE(m.niveau, 1)) - 1))),
+                        ROUND(f.vitesse_reglee_th * (GREATEST(2, ROUND(c.vitesse_max_th * POWER(GREATEST(1, COALESCE((SELECT value FROM game_settings WHERE key = 'multTonnageEnginParNiveau'), 2.0)), GREATEST(1, COALESCE(m.niveau, 1)) - 1))) / GREATEST(1.0, f.vitesse_max_th)))
+                    )
+                )
+            FROM equipment_catalog c, mines m
+            WHERE f.catalog_id = c.id
+              AND f.owner_id = m.user_id
+              AND COALESCE(m.niveau, 1) > 1
+              AND f.vitesse_max_th < GREATEST(2, ROUND(c.vitesse_max_th * POWER(GREATEST(1, COALESCE((SELECT value FROM game_settings WHERE key = 'multTonnageEnginParNiveau'), 2.0)), GREATEST(1, COALESCE(m.niveau, 1)) - 1)));
         `);
 
         // 22. Tchat Natif Intégré (Général, Alliance Consortium & Messages Privés)
