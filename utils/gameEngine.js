@@ -938,7 +938,7 @@ async function executerSynchronisationHorloge() {
                     const d = debitsSecteur[idx] || { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
 
                     // PHASE 0 : RÉHABILITATION ÉCOLOGIQUE EN COURS (Bulldozer + Excavatrice + Camion benne ou chrono)
-                    if (p.enCoursRehab && (parseFloat(p.remblaiRestant) || 0) > 0) {
+                    if (p.enCoursRehab) {
                         const finRMs = p.rehabFinAt ? new Date(p.rehabFinAt).getTime() : 0;
                         const totRMs = Math.max(1000, parseInt(p.rehabTotalMs, 10) || 0);
                         const remblaiTot = parseFloat(p.remblaiTotal) || parseFloat(p.remblaiRestant) || 0;
@@ -949,9 +949,11 @@ async function executerSynchronisationHorloge() {
                             const deltaChrono = Math.max(0, (parseFloat(p.remblaiRestant) || 0) - cibleRestantChrono);
                             debitRehab = Math.max(debitRehab, deltaChrono);
                         }
-                        if (debitRehab > 0) {
+                        if (debitRehab > 0 || (parseFloat(p.remblaiRestant) || 0) <= 0 || (finRMs > 0 && Date.now() >= finRMs)) {
                             const remblaiEvacue = Math.min(parseFloat(p.remblaiRestant) || 0, debitRehab);
-                            p.remblaiRestant = Math.max(0, +(parseFloat(p.remblaiRestant) - remblaiEvacue).toFixed(1));
+                            p.remblaiRestant = (finRMs > 0 && Date.now() >= finRMs)
+                                ? 0
+                                : Math.max(0, +(parseFloat(p.remblaiRestant) - remblaiEvacue).toFixed(1));
                             if (p.remblaiRestant <= 0) {
                                 const prof = parseInt(p.profondeurMetres) || 20;
                                 const gainMoral = parseFloat(cfg.bonusMoralRehabilitation) || 10;
