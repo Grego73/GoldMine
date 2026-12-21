@@ -1112,7 +1112,47 @@ function rendreMesLotsVip() {
                 return `<span class="ui mini ${stColor} label" style="margin:2px;">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%${stTag})</span>`;
             }).join('');
 
+            const normCatLot = (cat) => {
+                const c = (cat || '').toLowerCase();
+                if (c.includes('forag')) return 'Forage';
+                if (c.includes('décap') || c.includes('decap')) return 'Décapage';
+                if (c.includes('transport')) return 'Transport';
+                if (c.includes('charg')) return 'Chargement';
+                if (c.includes('trém') || c.includes('trem')) return 'Trémie';
+                if (c.includes('convoy')) return 'Convoyeur';
+                if (c.includes('traitement')) return 'Traitement';
+                if (c.includes('lavage')) return 'Lavage';
+                if (c.includes('excav') || c.includes('pelle')) return 'Excavation';
+                return cat || 'Autre';
+            };
+            const libresPoolAjout = libres.filter(c => {
+                const cp = parseInt(c.parcelle_index, 10);
+                return pIdx === -1 ? cp === -1 : (cp === pIdx || cp === -1);
+            });
+            let maxChainesAjout = 0;
+            if (lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE') {
+                const modMaillons = lot.lotType === 'CHAINE_7'
+                    ? new Array('Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage')
+                    : new Array('Décapage', 'Excavation', 'Transport');
+                maxChainesAjout = Math.min(...modMaillons.map(m => libresPoolAjout.filter(c => normCatLot(c.categorie) === m).length));
+            } else if (lot.lotType === 'SONDAGE') {
+                maxChainesAjout = libresPoolAjout.filter(c => normCatLot(c.categorie) === 'Forage').length;
+            }
+
             const uniteSplit = (lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE') ? 'chaîne(s)' : 'engin(s)';
+            const blocAjoutHtml = lot.lotType === 'HOMOGENE'
+                ? `<div style="display:flex; align-items:center; gap:6px;">
+                       <select id="lot-add-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                           ${optsAjout || '<option value="">Aucun engin compatible libre</option>'}
+                       </select>
+                       <button class="ui mini green button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'ADD')" ${!optsAjout ? 'disabled' : ''}>➕ Ajouter</button>
+                   </div>`
+                : `<div style="display:flex; align-items:center; gap:6px;">
+                       <input type="number" id="lot-add-chains-${lot.lotId}" min="1" max="${Math.max(1, maxChainesAjout)}" value="${maxChainesAjout > 0 ? Math.min(3, maxChainesAjout) : 1}" style="width:58px; padding:4px 6px; background:#1c1917; color:#34d399; border:1px solid #57534e; border-radius:4px; text-align:center; font-weight:700;" ${maxChainesAjout <= 0 ? 'disabled' : ''}>
+                       <span style="color:#a8a29e; font-size:0.82em;">${uniteSplit} (max ${maxChainesAjout})</span>
+                       <button class="ui mini green button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'ADD_CHAINS')" ${maxChainesAjout <= 0 ? 'disabled' : ''}>➕ Ajouter</button>
+                   </div>`;
+
             const badgeAlertesLot = (nbPannesLot > 0 ? ` <span class="ui red mini label">🚨 ${nbPannesLot} panne(s)</span>` : '') +
                 (nbRepLot > 0 ? ` <span class="ui orange mini label">🔧 ${nbRepLot} en atelier</span>` : '');
             window._vipLotsOpenState = window._vipLotsOpenState || new Set();
@@ -1143,12 +1183,7 @@ function rendreMesLotsVip() {
                         <div style="margin-bottom:10px;">${listeDetails}</div>
 
                         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:8px; background:#141210; padding:8px 10px; border-radius:6px; border:1px solid #292524;">
-                            <div style="display:flex; align-items:center; gap:6px;">
-                                <select id="lot-add-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
-                                    ${optsAjout || '<option value="">Aucun engin compatible libre</option>'}
-                                </select>
-                                <button class="ui mini green button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'ADD')" ${!optsAjout ? 'disabled' : ''}>➕ Ajouter</button>
-                            </div>
+                            ${blocAjoutHtml}
 
                             <div style="display:flex; align-items:center; gap:6px;">
                                 <select id="lot-rem-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
@@ -1352,6 +1387,8 @@ async function modifierLotVip(lotId, action) {
         const idAdd = parseInt(document.getElementById(`lot-add-sel-${lotId}`)?.value, 10);
         if (!idAdd) return;
         payload.fleetIds = new Array(idAdd);
+    } else if (action === 'ADD_CHAINS') {
+        payload.chainCount = parseInt(document.getElementById(`lot-add-chains-${lotId}`)?.value, 10) || 1;
     } else if (action === 'REMOVE') {
         const idRem = parseInt(document.getElementById(`lot-rem-sel-${lotId}`)?.value, 10);
         if (!idRem) return;

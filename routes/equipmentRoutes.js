@@ -1584,6 +1584,60 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
             return res.json({ success: true, message: `➕ +${idsAjouter.length} engin(s) ajouté(s) au lot "${ref.lot_nom}".` });
         }
 
+        if (action === 'ADD_CHAINS') {
+            const nbChainesAjouter = Math.max(1, Math.min(50, parseInt(req.body.chainCount, 10) || 1));
+            const refParc = parseInt(ref.parcelle_index, 10);
+            const emplacementsAutorises = refParc === -1 ? new Array(-1) : new Array(refParc, -1);
+
+            const dispoRes = await client.query(
+                `SELECT * FROM player_fleet
+                 WHERE owner_id = $1 AND statut = 'ACTIF' AND lot_id IS NULL AND parcelle_index = ANY($2::int[])
+                 ORDER BY CASE WHEN parcelle_index = $3 THEN 0 ELSE 1 END, usure_actuelle ASC, id ASC
+                 FOR UPDATE`,
+                [userId, emplacementsAutorises, refParc]
+            );
+            const libres = dispoRes.rows;
+            const idsAjouter = new Array();
+
+            if (ref.lot_type === 'CHAINE_7' || ref.lot_type === 'DECAPAGE') {
+                const modele = ref.lot_type === 'CHAINE_7' ? MAILLONS_CHAINE_7 : MAILLONS_DECAPAGE_3;
+                for (let n = 0; n < nbChainesAjouter; n++) {
+                    const tour = new Array();
+                    for (const m of modele) {
+                        const cand = libres.find(e => !idsAjouter.includes(e.id) && !tour.includes(e.id) && normaliserMaillonLot(e.categorie) === m);
+                        if (!cand) {
+                            await client.query('ROLLBACK');
+                            return res.status(400).json({ error: `Matériel libre insuffisant (dépôt + secteur) pour ajouter ${nbChainesAjouter}× chaîne(s) complète(s) (manque : ${m}).` });
+                        }
+                        tour.push(cand.id);
+                    }
+                    idsAjouter.push(...tour);
+                }
+            } else if (ref.lot_type === 'SONDAGE') {
+                const foreusesLibres = libres.filter(e => normaliserMaillonLot(e.categorie) === 'Forage');
+                if (foreusesLibres.length < nbChainesAjouter) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: `Seulement ${foreusesLibres.length} foreuse(s) libre(s) disponible(s) (dépôt + secteur).` });
+                }
+                idsAjouter.push(...foreusesLibres.slice(0, nbChainesAjouter).map(e => e.id));
+            } else {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Ajout groupé réservé aux chaînes 7/7, équipes de décapage ou équipes de sondage.' });
+            }
+
+            if (membres.length + idsAjouter.length > maxEnginsLot) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Taille maximale dépassée (${maxEnginsLot} engins max par lot).` });
+            }
+
+            await client.query(
+                `UPDATE player_fleet SET lot_id = $1, lot_nom = $2, lot_type = $3, parcelle_index = $4 WHERE owner_id = $5 AND id = ANY($6::int[])`,
+                [lotId, ref.lot_nom, ref.lot_type, refParc, userId, idsAjouter]
+            );
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `➕ +${nbChainesAjouter}× équipe(s) (${idsAjouter.length} engin(s)) ajoutée(s) au lot "${ref.lot_nom}" !` });
+        }
+
         if (action === 'REMOVE') {
             const idsRetirer = Array.isArray(fleetIds)
                 ? fleetIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id) && id > 0)
