@@ -1638,6 +1638,59 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
             return res.json({ success: true, message: `➕ +${nbChainesAjouter}× équipe(s) (${idsAjouter.length} engin(s)) ajoutée(s) au lot "${ref.lot_nom}" !` });
         }
 
+        if (action === 'REPLACE_DEFECTIVE') {
+            const targetId = Array.isArray(fleetIds) ? parseInt(fleetIds.at(0), 10) : parseInt(req.body.fleetId, 10);
+            const defectueux = membres.find(m => Number(m.id) === targetId);
+            if (!defectueux) {
+                await client.query('ROLLBACK');
+                return res.status(404).json({ error: 'Engin à remplacer introuvable dans ce lot.' });
+            }
+            if (defectueux.statut === 'ACTIF') {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `${defectueux.nom} est ACTIF : utilisez "Enlever" si vous souhaitez simplement le retirer.` });
+            }
+
+            const membreActifRef = membres.find(m => m.statut === 'ACTIF') || ref;
+            const refParc = parseInt(membreActifRef.parcelle_index, 10);
+            const emplacementsAutorises = refParc === -1 ? new Array(-1) : new Array(refParc, -1);
+            const maillonCible = normaliserMaillonLot(defectueux.categorie);
+
+            const dispoRes = await client.query(
+                `SELECT * FROM player_fleet
+                 WHERE owner_id = $1 AND statut = 'ACTIF' AND lot_id IS NULL AND parcelle_index = ANY($2::int[])
+                 ORDER BY CASE WHEN catalog_id = $3 THEN 0 ELSE 1 END,
+                          CASE WHEN parcelle_index = $4 THEN 0 ELSE 1 END,
+                          usure_actuelle ASC, id ASC
+                 FOR UPDATE`,
+                [userId, emplacementsAutorises, parseInt(defectueux.catalog_id, 10) || 0, refParc]
+            );
+
+            const remplacant = dispoRes.rows.find(c => {
+                if (ref.lot_type === 'HOMOGENE') {
+                    return parseInt(c.catalog_id, 10) === parseInt(defectueux.catalog_id, 10) &&
+                        Math.round(parseFloat(c.usure_actuelle) || 0) === Math.round(parseFloat(membreActifRef.usure_actuelle) || 0);
+                }
+                return normaliserMaillonLot(c.categorie) === maillonCible;
+            });
+
+            if (!remplacant) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Aucun engin libre compatible (${maillonCible}) disponible au dépôt ou sur ce secteur pour remplacer ${defectueux.nom}.` });
+            }
+
+            await client.query(
+                `UPDATE player_fleet SET lot_id = NULL, lot_nom = NULL, lot_type = NULL WHERE owner_id = $1 AND id = $2`,
+                [userId, defectueux.id]
+            );
+            await client.query(
+                `UPDATE player_fleet SET lot_id = $1, lot_nom = $2, lot_type = $3, parcelle_index = $4 WHERE owner_id = $5 AND id = $6`,
+                [lotId, ref.lot_nom, ref.lot_type, refParc, userId, remplacant.id]
+            );
+            await logEquipement(client, userId, `🔄 Remplacement dans le lot "${ref.lot_nom}" : #${defectueux.id} ${defectueux.nom} (${defectueux.statut}) remplacé par #${remplacant.id} ${remplacant.nom}.`);
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `🔄 #${defectueux.id} ${defectueux.nom} retiré du lot et remplacé par #${remplacant.id} ${remplacant.nom} !` });
+        }
+
         if (action === 'REMOVE') {
             const idsRetirer = Array.isArray(fleetIds)
                 ? fleetIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id) && id > 0)

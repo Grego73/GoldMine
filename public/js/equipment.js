@@ -1269,11 +1269,12 @@ function rendreMesLotsVip() {
                         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:8px; background:#141210; padding:8px 10px; border-radius:6px; border:1px solid #292524;">
                             ${blocAjoutHtml}
 
-                            <div style="display:flex; align-items:center; gap:6px;">
-                                <select id="lot-rem-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                                <select id="lot-rem-sel-${lot.lotId}" style="flex:1; min-width:140px; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
                                     ${optsRetirer}
                                 </select>
-                                <button class="ui mini orange button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'REMOVE')">➖ Enlever</button>
+                                <button type="button" class="ui mini orange button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'REMOVE')">➖ Enlever</button>
+                                ${(nbPannesLot + nbRepLot) > 0 ? `<button type="button" class="ui mini teal button" style="margin:0;" title="Sortir l'engin sélectionné (panne/atelier) et le remplacer par un engin libre équivalent" onclick="modifierLotVip('${lot.lotId}', 'REPLACE_DEFECTIVE')">🔄 Remplacer</button>` : ''}
                             </div>
 
                             <div style="display:flex; align-items:center; gap:6px;">
@@ -1479,7 +1480,7 @@ async function modifierLotVip(lotId, action) {
         payload.fleetIds = new Array(idAdd);
     } else if (action === 'ADD_CHAINS') {
         payload.chainCount = parseInt(document.getElementById(`lot-add-chains-${lotId}`)?.value, 10) || 1;
-    } else if (action === 'REMOVE') {
+    } else if (action === 'REMOVE' || action === 'REPLACE_DEFECTIVE') {
         const idRem = parseInt(document.getElementById(`lot-rem-sel-${lotId}`)?.value, 10);
         if (!idRem) return;
         payload.fleetIds = new Array(idRem);
