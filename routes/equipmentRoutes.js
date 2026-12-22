@@ -1648,14 +1648,14 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
             const nbChainesAjouter = Math.max(1, parseInt(req.body.chainCount, 10) || 1);
             const membreSurTerrain = membres.find(m => m.statut === 'ACTIF' && parseInt(m.parcelle_index, 10) >= 0) || ref;
             const refParc = parseInt(membreSurTerrain.parcelle_index, 10);
-            const emplacementsAutorises = refParc === -1 ? new Array(-1) : new Array(refParc, -1);
 
             const dispoRes = await client.query(
                 `SELECT * FROM player_fleet
-                 WHERE owner_id = $1 AND statut = 'ACTIF' AND lot_id IS NULL AND parcelle_index = ANY($2::int[])
-                 ORDER BY CASE WHEN parcelle_index = $3 THEN 0 ELSE 1 END, usure_actuelle ASC, id ASC
+                 WHERE owner_id = $1 AND statut = 'ACTIF' AND lot_id IS NULL
+                   AND (parcelle_index = -1 OR parcelle_index = $2)
+                 ORDER BY CASE WHEN parcelle_index = $2 THEN 0 ELSE 1 END, usure_actuelle ASC, id ASC
                  FOR UPDATE`,
-                [userId, emplacementsAutorises, refParc]
+                [userId, refParc]
             );
             const libres = dispoRes.rows;
             const idsAjouter = new Array();
@@ -1678,7 +1678,7 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
                 const foreusesLibres = libres.filter(e => normaliserMaillonLot(e.categorie) === 'Forage');
                 if (foreusesLibres.length < nbChainesAjouter) {
                     await client.query('ROLLBACK');
-                    return res.status(400).json({ error: `Seulement ${foreusesLibres.length} foreuse(s) libre(s) disponible(s) (dépôt + secteur).` });
+                    return res.status(400).json({ error: `Seulement ${foreusesLibres.length} foreuse(s) libre(s) disponible(s).` });
                 }
                 idsAjouter.push(...foreusesLibres.slice(0, nbChainesAjouter).map(e => e.id));
             } else {

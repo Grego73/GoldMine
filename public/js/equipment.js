@@ -1111,11 +1111,11 @@ function rendreMesLotsVip() {
 
             let badgeArretMotif = '';
             if (pIdx >= 0 && parcObj) {
-                const resRest = parseFloat(parcObj.reserveMinerai) || 0;
+                const resRest = parseFloat(parcObj.reserveReelle ?? parcObj.reserveMinerai) || 0;
                 const sterRest = parseFloat(parcObj.sterilesRestants) || 0;
                 const rembRest = parseFloat(parcObj.remblaiRestant) || 0;
-                const estRehab = Boolean(parcObj.enRehabilitation || rembRest > 0);
-                const estDecap = Boolean(parcObj.estSondee && parcObj.estOuverte && !parcObj.estDecapee && sterRest > 0);
+                const estRehab = Boolean(parcObj.enCoursRehab || parcObj.enRehabilitation || rembRest > 0);
+                const estDecap = Boolean(parcObj.estSondee && parcObj.estOuverte && parcObj.estDecapee === false && sterRest > 0);
 
                 if (parcObj.enAttenteNouveauFilon) {
                     badgeArretMotif = ` <span class="ui orange mini label">⏸️ À l'arrêt — En attente nouveau filon</span>`;
