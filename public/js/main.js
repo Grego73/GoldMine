@@ -1152,7 +1152,7 @@ function dessinerCarte() {
                 }
 
                 const debitLiveSec = (st.estEnDecapage || !permisEauValide) ? 0 : +(st.totalTerreTh * multChefCarte).toFixed(2);
-                const resLiveInit = Math.max(0, (parseFloat(p.reserveReelle) || 0) - debitLiveSec * heuresDejaEcoulees);
+                const resLiveInit = Math.max(0, parseFloat(p.reserveReelle) || 0);
                 const estEpuiseLive = !p.enCoursRehab && resLiveInit <= 0.05;
 
                 if (estEpuiseLive && (parseFloat(p.reserveReelle) || 0) > 0 && !window._reloadSecteurFinEnCours) {
@@ -1242,12 +1242,12 @@ function dessinerCarte() {
                     const pctRest = resRest <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((resRest / resInit) * 100)));
                     const barColor = pctRest <= 20 ? '#ef4444' : pctRest <= 50 ? '#f59e0b' : '#10b981';
 
-                    const debitExtractReel = +(st.totalTerreTh * multChefCarte).toFixed(2);
+                    const debitExtractReel = permisEauValide ? +(st.totalTerreTh * multChefCarte).toFixed(2) : 0;
                     const secRest = (resRest > 0 && debitExtractReel > 0) ? Math.ceil((resRest / debitExtractReel) * 3600) : 0;
                     const finMs = (resRest > 0 && debitExtractReel > 0) ? (Date.now() + secRest * 1000) : 0;
                     const totMs = debitExtractReel > 0 ? Math.max(1000, (resInit / debitExtractReel) * 3600 * 1000) : 1;
 
-                    let finFosseStr = 'À l’arrêt';
+                    let finFosseStr = !permisEauValide ? '⏸️ Permis eau requis' : 'À l’arrêt';
                     if (resRest <= 0) {
                         finFosseStr = 'Fosse épuisée';
                     } else if (debitExtractReel > 0) {
@@ -1257,15 +1257,19 @@ function dessinerCarte() {
                         finFosseStr = `⏳ Fin dans ${hh}h ${mm}m ${ss}s`;
                     }
 
+                    const badgeStatutReel = !permisEauValide
+                        ? `<span style="color:#f87171;">⏸️ Lavage bloqué (sans permis eau)</span>`
+                        : badgeEquilibre;
+
                     blocEtat = `
                         <div style="color:#fbbf24; font-weight:700;">⚙️ Débit : ${debitExtractReel} t/h</div>
-                        <div>${badgeEquilibre}</div>
+                        <div>${badgeStatutReel}</div>
                         ${alertesTuile}
                         <div style="margin-top:5px;">
                             <div style="background:#292524; height:6px; border-radius:3px; overflow:hidden; margin-bottom:3px;">
                                 <div class="secteur-live-bar" style="background:${barColor}; width:${pctRest}%; height:100%; transition:width 0.5s linear;"></div>
                             </div>
-                            <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:#38bdf8; font-size:0.88em; font-weight:700;">${finFosseStr}</div>
+                            <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:${permisEauValide ? '#38bdf8' : '#f87171'}; font-size:0.88em; font-weight:700;">${finFosseStr}</div>
                             <div style="font-size:0.82em; color:#a8a29e;">${formaterDateFinPrecise(finMs)}</div>
                         </div>
                     `;
@@ -2595,12 +2599,15 @@ function rendreChantierSecteur(idx) {
             ? `<span class="ui red label">⚠️ Débit à 0 t/h : vérifiez que vos engins ont bien leurs conducteurs dans RH & Direction !</span>`
             : `<span class="ui green label">✅ Équipe de réhabilitation prête (${st.debitDecapage} t/h) ! Cliquez sur « 🌱 Réhabiliter » sur la tuile de ${p.nom} pour lancer le nivellement.</span>`;
     } else {
+        const expEauChantierTitreMs = p.permisEauExpireAt ? new Date(p.permisEauExpireAt).getTime() : 0;
+        const permisEauChantierTitreOk = (p.permisEauStatut === 'ACCORDE' && expEauChantierTitreMs > Date.now()) || (idx === 0 && !p.permisEauStatut);
+        const debitChantierAffiche = permisEauChantierTitreOk ? st.totalTerreTh : 0;
         const resRestante = Math.max(0, parseFloat(p.reserveReelle) || 0);
-        let tempsFinStr = 'À l’arrêt';
+        let tempsFinStr = !permisEauChantierTitreOk ? '⏸️ En attente du permis d’eau' : 'À l’arrêt';
         if (resRestante <= 0) {
             tempsFinStr = 'Fosse épuisée';
-        } else if (st.totalTerreTh > 0) {
-            const hRest = resRestante / st.totalTerreTh;
+        } else if (debitChantierAffiche > 0) {
+            const hRest = resRestante / debitChantierAffiche;
             const dateFin = new Date(Date.now() + hRest * 3600 * 1000);
             const heureFin = dateFin.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
             const jourStr = dateFin.toDateString() === new Date().toDateString()
@@ -2635,8 +2642,8 @@ function rendreChantierSecteur(idx) {
         const debitMaxParcelleUi = Math.max(plancherUnEnginUi, Math.round(resRestante / heuresMinChantierUi));
 
         document.getElementById('sector-chantier-title').innerHTML = `
-            <div>🏗️ Chantier — ${p.nom} | Débit : ${st.totalTerreTh} / ${debitMaxParcelleUi.toLocaleString()} t/h max | Pureté : ${pureteAffichee} | Réserve : ${reserveAffichee}</div>
-            <div style="font-size:0.86em; color:#38bdf8; margin-top:4px;">⏳ Fin estimée : ${tempsFinStr}</div>
+            <div>🏗️ Chantier — ${p.nom} | Débit : ${debitChantierAffiche} / ${debitMaxParcelleUi.toLocaleString()} t/h max | Pureté : ${pureteAffichee} | Réserve : ${reserveAffichee}</div>
+            <div style="font-size:0.86em; color:${permisEauChantierTitreOk ? '#38bdf8' : '#f87171'}; margin-top:4px;">⏳ Fin estimée : ${tempsFinStr}</div>
         `;
 
         const maillons = [
