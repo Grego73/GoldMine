@@ -977,8 +977,21 @@ async function executerContremaitresVip(clientDb) {
             }
         }
 
-        // MODE 2+ : Embauche RH manquante & bascule sur secteur déjà ouvert à épuisement
+        // MODE 2+ : Déploiement des engins hors-lot restés au dépôt, embauche RH & bascule sur secteur déjà ouvert
         if (mode >= 2) {
+            const fosseActiveInit = parcelles.at(parcelleActive);
+            if (fosseActiveInit && fosseActiveInit.estOuverte && (parseFloat(fosseActiveInit.reserveReelle) || 0) >= 50) {
+                const auDepotHorsLot = flotte.filter(e => e.statut === 'ACTIF' && !e.lot_id && parseInt(e.parcelle_index, 10) < 0 && !(e.categorie || '').toLowerCase().includes('forag'));
+                if (auDepotHorsLot.length > 0) {
+                    await clientDb.query(
+                        `UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2 AND statut = 'ACTIF' AND lot_id IS NULL AND parcelle_index < 0 AND LOWER(categorie) NOT LIKE '%forag%'`,
+                        [parcelleActive, mine.id]
+                    );
+                    auDepotHorsLot.forEach(e => { e.parcelle_index = parcelleActive; });
+                    actions.push(`Déploiement de ${auDepotHorsLot.length} engin(s) du dépôt sur Secteur ${String.fromCharCode(65 + parcelleActive)}`);
+                }
+            }
+
             const estFixeVip = (cat) => {
                 const c = (cat || '').toLowerCase();
                 return c.includes('trém') || c.includes('trem') || c.includes('convoy') || c.includes('traitement') || c.includes('lavage');
@@ -1194,7 +1207,7 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
     try {
         if (ownsClient) await clientDb.query('BEGIN');
 
-        const vipBotsProcessed = toutExecuter ? await executerContremaitresVip(clientDb) : 0;
+        const vipBotsProcessed = (toutExecuter || (minuteSlot % 5 === 0)) ? await executerContremaitresVip(clientDb) : 0;
 
         let superBotProcessed = 0;
         if (Number(cfg.botSuperTestActif) === 1 && (toutExecuter || (minuteSlot % 15 === 0))) {
@@ -1455,6 +1468,13 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
             const maillonsPresents = new Set(flotte.map(e => normCat(e.categorie)));
             const maillonsManquants = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
 
+            const coeffTonnageBot = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0), niveau - 1);
+            const fosseActiveBot = parcelles.at(parcelleActive);
+            const masseChantierBot = (fosseActiveBot && fosseActiveBot.estDecapee === false && (parseFloat(fosseActiveBot.sterilesRestants) || 0) > 0)
+                ? (parseFloat(fosseActiveBot.sterilesRestants) || 1000)
+                : (parseFloat(fosseActiveBot?.reserveReelle) || 1500);
+            const plafondDebitBotTh = Math.max(Math.round(60 * coeffTonnageBot), Math.round(masseChantierBot / 0.5));
+
             if (catalogue.length > 0) {
                 if (maillonsManquants.length > 0) {
                     for (const mManquant of maillonsManquants) {
@@ -1463,13 +1483,16 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                             const prixAchat = parseFloat(candidat.prix_neuf);
                             argent -= prixAchat;
                             maillonsPresents.add(mManquant);
-                            const vitesseInit = Math.round(((parseFloat(candidat.vitesse_min_th) || 3) + (parseFloat(candidat.vitesse_max_th) || 5)) / 2);
+                            const prodNiv = +(parseFloat(candidat.prod_tonnes || 0) * coeffTonnageBot).toFixed(1);
+                            const vMinNiv = +(Math.max(1, (parseFloat(candidat.vitesse_min_th) || 3) * coeffTonnageBot)).toFixed(1);
+                            const vMaxNiv = +(Math.max(2, (parseFloat(candidat.vitesse_max_th) || 5) * coeffTonnageBot)).toFixed(1);
+                            const vitesseInit = +((vMinNiv + vMaxNiv) / 2).toFixed(1);
                             await clientDb.query(
                                 `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
                                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
-                                [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Petit', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
+                                [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Petit', prodNiv, vMinNiv, vMaxNiv, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
                             );
-                            flotte.push({ categorie: candidat.categorie, nom: candidat.nom });
+                            flotte.push({ categorie: candidat.categorie, nom: candidat.nom, vitesse_max_th: vMaxNiv });
                             actionsBot.push(`Achat ${candidat.nom} [${mManquant}] (-${Math.round(prixAchat).toLocaleString()} €)`);
                         }
                     }
@@ -1480,16 +1503,14 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                         candidat = catalogue.find(c => ((c.categorie || '').toLowerCase().includes('décap') || (c.categorie || '').toLowerCase().includes('decap')) && argent >= parseFloat(c.prix_neuf) * 1.15);
                     } else {
                         const debitParMaillon = {};
-                        const nbParMaillon = {};
                         for (const m of MAILLONS_CHAINE) {
                             const grp = flotte.filter(e => normCat(e.categorie) === m);
-                            nbParMaillon[m] = grp.length;
                             debitParMaillon[m] = grp.reduce((s, e) => s + (parseFloat(e.vitesse_max_th) || 0), 0);
                         }
                         const maillonFaible = [...MAILLONS_CHAINE]
                             .sort((a, b) => (debitParMaillon[a] || 0) - (debitParMaillon[b] || 0))
                             .at(0);
-                        if (maillonFaible) {
+                        if (maillonFaible && (debitParMaillon[maillonFaible] || 0) < plafondDebitBotTh * 0.85) {
                             const offresMaillon = catalogue.filter(c => normCat(c.categorie) === maillonFaible && argent > parseFloat(c.prix_neuf) * 2.5);
                             candidat = offresMaillon.at(-1) || null;
                         }
@@ -1498,13 +1519,16 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                     if (candidat) {
                         const prixAchat = parseFloat(candidat.prix_neuf);
                         argent -= prixAchat;
-                        const vitesseInit = Math.round(((parseFloat(candidat.vitesse_min_th) || 3) + (parseFloat(candidat.vitesse_max_th) || 5)) / 2);
+                        const prodNiv = +(parseFloat(candidat.prod_tonnes || 0) * coeffTonnageBot).toFixed(1);
+                        const vMinNiv = +(Math.max(1, (parseFloat(candidat.vitesse_min_th) || 3) * coeffTonnageBot)).toFixed(1);
+                        const vMaxNiv = +(Math.max(2, (parseFloat(candidat.vitesse_max_th) || 5) * coeffTonnageBot)).toFixed(1);
+                        const vitesseInit = +((vMinNiv + vMaxNiv) / 2).toFixed(1);
                         await clientDb.query(
                             `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, parcelle_index, statut)
                              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ACTIF')`,
-                            [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Petit', candidat.prod_tonnes, candidat.vitesse_min_th, candidat.vitesse_max_th, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
+                            [bot.id, candidat.id, candidat.nom, candidat.categorie, candidat.gabarit || 'Petit', prodNiv, vMinNiv, vMaxNiv, vitesseInit, candidat.carburant_jour, candidat.usure_jour, candidat.pieces_panne || 1, parcelleActive]
                         );
-                        flotte.push({ categorie: candidat.categorie, nom: candidat.nom });
+                        flotte.push({ categorie: candidat.categorie, nom: candidat.nom, vitesse_max_th: vMaxNiv });
                         actionsBot.push(`Achat ${candidat.nom} [${normCat(candidat.categorie)}] (-${Math.round(prixAchat).toLocaleString()} €)`);
                     }
                 }
@@ -1663,7 +1687,7 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                         const nMin = +(parseFloat(fEng.vitesse_min_th) * coeffEng).toFixed(1);
                         const nMax = +(parseFloat(fEng.vitesse_max_th) * coeffEng).toFixed(1);
                         await clientDb.query(
-                            `UPDATE player_fleet SET parcelle_index = -1, prod_tonnes = $1, vitesse_min_th = $2, vitesse_max_th = $3, vitesse_reglee_th = $3 WHERE id = $4`,
+                            `UPDATE player_fleet SET parcelle_index = 0, prod_tonnes = $1, vitesse_min_th = $2, vitesse_max_th = $3, vitesse_reglee_th = $3 WHERE id = $4`,
                             [nProd, nMin, nMax, fEng.id]
                         );
                     }
