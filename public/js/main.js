@@ -1026,6 +1026,7 @@ function dessinerCarte() {
     const idxOrpailleursActif = estOrpRawValide ? idxOrpRaw : idxFallbackOrp;
 
     parcelles.forEach((p, i) => {
+        try {
         const div = document.createElement('div');
         const estSecteurOrpailleurs = idxOrpailleursActif >= 0 && i === idxOrpailleursActif;
         const estSecteurInspecte = i === (parseInt(secteurInspecteIdx, 10) || 0);
@@ -1404,6 +1405,9 @@ function dessinerCarte() {
             ouvrirChantierSecteur(i);
         };
         grid.appendChild(div);
+        } catch (errTile) {
+            console.error(`Erreur rendu tuile secteur ${i} :`, errTile);
+        }
     });
 
     const tabBaux = document.getElementById('tab-baux');
