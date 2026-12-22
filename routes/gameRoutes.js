@@ -530,8 +530,9 @@ router.post('/action', requireAuth, async (req, res) => {
 
                 const bonusRdForage = calculerBonusRecherche(mine.research_levels, cfg);
                 const hasGeologue = Array.isArray(mine.cadres) && mine.cadres.includes('GEOLOGUE');
-                const coutCarottageBase = hasGeologue ? Math.round(cfg.coutCarottage * 0.7) : cfg.coutCarottage;
-                const coutCarottageReel = Math.round(coutCarottageBase * bonusRdForage.multForage * multNiv);
+                const coutCarottageDynamique = (parseFloat(cfg.coutCarottage) || 400) * nivJoueur + (profondeur * 15);
+                const coutCarottageBase = hasGeologue ? Math.round(coutCarottageDynamique * 0.7) : coutCarottageDynamique;
+                const coutCarottageReel = Math.round(coutCarottageBase * bonusRdForage.multForage);
                 if (argent < coutCarottageReel) {
                     await client.query('ROLLBACK');
                     return res.status(400).json({ error: 'Trésorerie insuffisante' });
@@ -1673,7 +1674,7 @@ router.post('/request-water-permit', requireAuth, async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const mineRes = await client.query('SELECT argent, parcelles, cadres FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const mineRes = await client.query('SELECT argent, parcelles, cadres, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
         const userRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         const mine = mineRes.rows.at(0);
         const username = userRes.rows.at(0).username;
@@ -1699,7 +1700,9 @@ router.post('/request-water-permit', requireAuth, async (req, res) => {
         }
 
         const hasRse = Array.isArray(mine.cadres) && mine.cadres.includes('RSE');
-        const coutBase = parseFloat(cfg.coutDossierPermisEau) || 1500;
+        const nivEau = Math.max(1, parseInt(mine.niveau, 10) || 1);
+        const reserveEau = Math.max(0, parseFloat(p.reserveReelle) || 0);
+        const coutBase = (parseFloat(cfg.coutDossierPermisEau) || 1500) * nivEau + Math.round(reserveEau * 0.25);
         const coutDossier = hasRse ? Math.round(coutBase * 0.75) : Math.round(coutBase);
         const argent = parseFloat(mine.argent) || 0;
 

@@ -1104,7 +1104,9 @@ function dessinerCarte() {
                 const multChefCarte = (parseInt(etat.chefsEquipe) || 0) < chefsReqCarte ? (1 - (parseFloat(CONFIG.malusManqueChefPct) || 0.20)) : 1.0;
 
                 const hasRseEau = Array.isArray(etat.cadres) && etat.cadres.includes('RSE');
-                const coutEauBase = parseFloat(CONFIG.coutDossierPermisEau) || 1500;
+                const nivEauTuile = Math.max(1, parseInt(etat.niveau, 10) || 1);
+                const resEauTuile = Math.max(0, parseFloat(p.reserveReelle) || 0);
+                const coutEauBase = (parseFloat(CONFIG.coutDossierPermisEau) || 1500) * nivEauTuile + Math.round(resEauTuile * 0.25);
                 const coutPermisEau = hasRseEau ? Math.round(coutEauBase * 0.75) : Math.round(coutEauBase);
                 const expEauMs = p.permisEauExpireAt ? new Date(p.permisEauExpireAt).getTime() : 0;
                 const instEauMs = p.permisEauInstructionFinAt ? new Date(p.permisEauInstructionFinAt).getTime() : 0;
@@ -1394,12 +1396,16 @@ function dessinerCarte() {
             const diviseurFor = Math.max(1, puissTuile);
             let dureeH = Math.max(1, +(((prof / vitForage) * multVipForage * (hasGeo ? 0.7 : 1)) / diviseurFor).toFixed(1));
 
+            const nivCarTuile = Math.max(1, parseInt(etat.niveau, 10) || 1);
+            const coutCarBrutTuile = (parseFloat(CONFIG.coutCarottage) || 400) * nivCarTuile + (prof * 15);
+            const coutCarAfficheTuile = hasGeo ? Math.round(coutCarBrutTuile * 0.7) : coutCarBrutTuile;
+
             div.innerHTML = `
                 ${badgeBailLocataire}
                 <div class="ui label">VIERGE • ${prof} m</div>
                 <h4 style="margin:4px 0; color:#a8a29e;">${p.nom}</h4>
                 <div style="font-size:0.82em; color:#fbbf24; margin-bottom:2px;">🛢️ Requis : ${badgeForeuse}${foreusesSurTuile > 0 ? ` (${foreusesSurTuile} affectée${foreusesSurTuile > 1 ? 's' : ''})` : ''}</div>
-                <div style="font-size:0.82em; color:#a8a29e;">Sonder : ${CONFIG.coutCarottage}€ (⏳ ~${dureeH}h${estVipCarte ? ' 👑' : ''})</div>
+                <div style="font-size:0.82em; color:#a8a29e;">Sonder : ${coutCarAfficheTuile.toLocaleString()} € (⏳ ~${dureeH}h${estVipCarte ? ' 👑' : ''})</div>
                 <button class="ui mini orange button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🛢️ Sonder</button>
             `;
         }
@@ -2484,6 +2490,10 @@ function rendreChantierSecteur(idx) {
             <div style="font-size:0.86em; color:#fb923c; margin-top:4px;">${statutForageTxt}</div>
         `;
 
+        const nivCarChantier = Math.max(1, parseInt(etat.niveau, 10) || 1);
+        const coutCarBrutChantier = (parseFloat(CONFIG.coutCarottage) || 400) * nivCarChantier + (prof * 15);
+        const coutCarAfficheChantier = hasGeo ? Math.round(coutCarBrutChantier * 0.7) : coutCarBrutChantier;
+
         gridEl.innerHTML = `
             <div style="background:#1c1917; padding:10px; border-radius:6px; border:1px solid #44403c; border-bottom:3px solid #38bdf8; text-align:center;">
                 <div style="font-size:0.8em; color:#a8a29e;">📏 Profondeur & Gabarit</div>
@@ -2498,7 +2508,7 @@ function rendreChantierSecteur(idx) {
             <div style="background:#1c1917; padding:10px; border-radius:6px; border:1px solid #44403c; border-bottom:3px solid #fbbf24; text-align:center;">
                 <div style="font-size:0.8em; color:#a8a29e;">⏳ Durée estimée</div>
                 <div style="font-size:1.1em; font-weight:800; color:#fbbf24; margin:2px 0;">~${dureeEstH} h</div>
-                <div style="font-size:0.78em; color:#d6d3d1;">Coût : ${CONFIG.coutCarottage} €</div>
+                <div style="font-size:0.78em; color:#d6d3d1;">Coût : ${coutCarAfficheChantier.toLocaleString()} €</div>
             </div>
         `;
 
@@ -2509,7 +2519,7 @@ function rendreChantierSecteur(idx) {
         } else {
             alertEl.innerHTML = `
                 <span class="ui green label">✅ ${foreusesCompat.length} foreuse(s) prête(s) sur ${p.nom} (durée estimée : ~${dureeEstH}h)</span>
-                <button class="ui mini orange button" onclick="actionMine('parcelle', ${p.id})">🛢️ Lancer le carottage (${CONFIG.coutCarottage} €)</button>
+                <button class="ui mini orange button" onclick="actionMine('parcelle', ${p.id})">🛢️ Lancer le carottage (${coutCarAfficheChantier.toLocaleString()} €)</button>
             `;
         }
     } else if (st.estEnDecapage) {
@@ -2671,7 +2681,9 @@ function rendreChantierSecteur(idx) {
         }).join('');
 
         const hasRseChantier = Array.isArray(etat.cadres) && etat.cadres.includes('RSE');
-        const coutEauChantierBase = parseFloat(CONFIG.coutDossierPermisEau) || 1500;
+        const nivEauChantier = Math.max(1, parseInt(etat.niveau, 10) || 1);
+        const resEauChantier = Math.max(0, parseFloat(p.reserveReelle) || 0);
+        const coutEauChantierBase = (parseFloat(CONFIG.coutDossierPermisEau) || 1500) * nivEauChantier + Math.round(resEauChantier * 0.25);
         const coutPermisChantier = hasRseChantier ? Math.round(coutEauChantierBase * 0.75) : Math.round(coutEauChantierBase);
         const expEauChantierMs = p.permisEauExpireAt ? new Date(p.permisEauExpireAt).getTime() : 0;
         const instEauChantierMs = p.permisEauInstructionFinAt ? new Date(p.permisEauInstructionFinAt).getTime() : 0;

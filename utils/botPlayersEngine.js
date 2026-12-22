@@ -673,8 +673,11 @@ async function executerSuperRobotOmnipotent(clientDb, userId, username, cfg, opt
         if (!sec) continue;
         if (sec.estOuverte && (parseFloat(sec.reserveReelle) || 0) > 0) {
             const expMs = sec.permisEauExpireAt ? new Date(sec.permisEauExpireAt).getTime() : 0;
-            if (i > 0 && expMs < Date.now() + 6 * 3600000 && argent > 3000) {
-                argent -= 1500;
+            const resEauOmega = Math.max(0, parseFloat(sec.reserveReelle) || 0);
+            const coutEauOmegaBrut = (parseFloat(cfg.coutDossierPermisEau) || 1500) * niveau + Math.round(resEauOmega * 0.25);
+            const coutEauOmega = cadres.includes('RSE') ? Math.round(coutEauOmegaBrut * 0.75) : coutEauOmegaBrut;
+            if (i > 0 && expMs < Date.now() + 6 * 3600000 && argent > coutEauOmega * 1.5) {
+                argent -= coutEauOmega;
                 sec.permisEauStatut = 'ACCORDE';
                 sec.permisEauExpireAt = new Date(Date.now() + dureeEauMs).toISOString();
             }
@@ -1044,12 +1047,14 @@ async function executerContremaitresVip(clientDb) {
                 const secEau = parcelles.at(pIdx);
                 if (secEau && secEau.estOuverte && !secEau.enCoursRehab && (parseFloat(secEau.reserveReelle) || 0) > 0) {
                     const expMs = secEau.permisEauExpireAt ? new Date(secEau.permisEauExpireAt).getTime() : 0;
-                    if (expMs < Date.now() + 2 * 3600000 && argent >= 2000) {
-                        const coutPermis = (Array.isArray(mine.cadres) && mine.cadres.includes('RSE')) ? 1125 : 1500;
+                    const resEauVip = Math.max(0, parseFloat(secEau.reserveReelle) || 0);
+                    const coutEauVipBrut = (parseFloat(cfg.coutDossierPermisEau) || 1500) * nivJoueurVip + Math.round(resEauVip * 0.25);
+                    const coutPermis = (Array.isArray(mine.cadres) && mine.cadres.includes('RSE')) ? Math.round(coutEauVipBrut * 0.75) : coutEauVipBrut;
+                    if (expMs < Date.now() + 2 * 3600000 && argent >= coutPermis + 500) {
                         argent -= coutPermis;
                         secEau.permisEauStatut = 'ACCORDE';
                         secEau.permisEauExpireAt = new Date(Date.now() + dureeEauVipMs).toISOString();
-                        actions.push(`💧 Permis eau renouvelé Secteur ${String.fromCharCode(65 + pIdx)} (-${coutPermis} €)`);
+                        actions.push(`💧 Permis eau renouvelé Secteur ${String.fromCharCode(65 + pIdx)} (-${coutPermis.toLocaleString()} €)`);
                     }
                 }
             }
@@ -1700,15 +1705,19 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
 
             // 6 bis. Sonder rapidement une 2e concession si nécessaire (débloque les primes de missions 1 -> 6)
             const nbSondeesBot = parcelles.filter(p => p && p.estSondee).length;
-            const coutCarotBot = parseFloat(cfg.coutCarottage) || 800;
-            if (nbSondeesBot < 2 && argent >= coutCarotBot + 1500) {
+            if (nbSondeesBot < 2) {
                 const idxVierge = parcelles.findIndex((p, i) => i > 0 && p && !p.estSondee && !p.enCoursForage);
                 if (idxVierge >= 0) {
                     const secV = parcelles.at(idxVierge);
-                    argent -= coutCarotBot;
-                    secV.estSondee = true;
-                    secV.enCoursForage = false;
-                    actionsBot.push(`Carottage Secteur ${String.fromCharCode(65 + idxVierge)} (-${coutCarotBot.toLocaleString()} €)`);
+                    const profCarBot = parseInt(secV.profondeurMetres, 10) || 20;
+                    const coutCarBotBrut = (parseFloat(cfg.coutCarottage) || 400) * niveau + (profCarBot * 15);
+                    const coutCarotBot = cadresBot.includes('GEOLOGUE') ? Math.round(coutCarBotBrut * 0.7) : coutCarBotBrut;
+                    if (argent >= coutCarotBot + 1500) {
+                        argent -= coutCarotBot;
+                        secV.estSondee = true;
+                        secV.enCoursForage = false;
+                        actionsBot.push(`Carottage Secteur ${String.fromCharCode(65 + idxVierge)} (-${coutCarotBot.toLocaleString()} €)`);
+                    }
                 }
             }
 
