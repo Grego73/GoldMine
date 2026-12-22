@@ -185,7 +185,7 @@ router.post('/buy-partial', requireAuth, async (req, res) => {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Vous ne pouvez pas acheter votre propre or.' });
         }
-        if (lot.mode_vente !== 'BROCANTE') {
+        if (!['VENTE_DIRECTE', 'BROCANTE'].includes(lot.mode_vente)) {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'L’achat partiel au gramme s’applique uniquement aux ventes directes (prix fixe).' });
         }
