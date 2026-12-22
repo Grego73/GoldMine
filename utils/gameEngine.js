@@ -951,11 +951,12 @@ async function executerSynchronisationHorloge() {
                             const deltaChrono = Math.max(0, (parseFloat(p.remblaiRestant) || 0) - cibleRestantChrono);
                             debitRehab = Math.max(debitRehab, deltaChrono);
                         }
-                        if (debitRehab > 0 || (parseFloat(p.remblaiRestant) || 0) <= 0 || (finRMs > 0 && Date.now() >= finRMs)) {
+                        if (debitRehab > 0 || (parseFloat(p.remblaiRestant) || 0) < 1 || (finRMs > 0 && Date.now() >= finRMs)) {
                             const remblaiEvacue = Math.min(parseFloat(p.remblaiRestant) || 0, debitRehab);
-                            p.remblaiRestant = (finRMs > 0 && Date.now() >= finRMs)
+                            const remblaiCalc = (finRMs > 0 && Date.now() >= finRMs)
                                 ? 0
                                 : Math.max(0, +(parseFloat(p.remblaiRestant) - remblaiEvacue).toFixed(1));
+                            p.remblaiRestant = remblaiCalc < 1 ? 0 : remblaiCalc;
                             if (p.remblaiRestant <= 0) {
                                 const prof = parseInt(p.profondeurMetres) || 20;
                                 const gainMoral = parseFloat(cfg.bonusMoralRehabilitation) || 10;
@@ -994,9 +995,10 @@ async function executerSynchronisationHorloge() {
                     // PHASE 1 : DÉCAPAGE DES TERRES STÉRILES (Bulldozer + Excavatrice + Camion benne)
                     if (p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0) {
                         const debitDecapage = Math.min(d.Decapage, d.Excavation, d.Transport) * multProdChef;
-                        if (debitDecapage > 0) {
+                        if (debitDecapage > 0 || (parseFloat(p.sterilesRestants) || 0) < 1) {
                             const sterilesEvacues = Math.min(parseFloat(p.sterilesRestants), debitDecapage);
-                            p.sterilesRestants = Math.max(0, +(parseFloat(p.sterilesRestants) - sterilesEvacues).toFixed(1));
+                            const sterilesCalc = Math.max(0, +(parseFloat(p.sterilesRestants) - sterilesEvacues).toFixed(1));
+                            p.sterilesRestants = sterilesCalc < 1 ? 0 : sterilesCalc;
                             if (p.sterilesRestants <= 0) {
                                 p.estDecapee = true;
                             }
@@ -1026,7 +1028,8 @@ async function executerSynchronisationHorloge() {
                         const roche = Math.min(p.reserveReelle, extractionSecteur);
                         const partIndustrielle = extractionSecteur > 0 ? (debitChaine / (debitChaine + prodManuelle)) : 0;
                         rocheLaveeIndustrielle += roche * partIndustrielle;
-                        p.reserveReelle = Math.max(0, +(p.reserveReelle - roche).toFixed(1));
+                        const reserveCalc = Math.max(0, +(p.reserveReelle - roche).toFixed(1));
+                        p.reserveReelle = reserveCalc < 1 ? 0 : reserveCalc;
                         rocheExtraiteTotale += roche;
                         const orSecteur = roche * p.pureteReelle * multOr;
 

@@ -1088,9 +1088,10 @@ function dessinerCarte() {
                     ? `<div style="color:${nbOrp > 0 ? '#34d399' : '#fbbf24'}; font-size:0.82em; margin-top:2px; font-weight:700;">👷 Orpailleurs affectés : ${nbOrp}/10 (${st.debitMineurs} t/h)</div>`
                     : '';
 
+                const estEpuiseBadge = (parseFloat(p.reserveReelle) || 0) <= 0 || (!p.enCoursRehab && !st.estEnDecapage && permisEauValide && ((parseFloat(p.reserveReelle) || 0) - (+(st.totalTerreTh * multChefCarte).toFixed(2)) * heuresDejaEcoulees) <= 0.05);
                 let badgeTop = `<div class="ui green label">ACTIF • ${prof}m</div>`;
                 if (p.enCoursRehab) badgeTop = `<div class="ui teal label">🌱 RÉHAB • ${prof}m</div>`;
-                else if (p.reserveReelle <= 0) badgeTop = `<div class="ui red label">ÉPUISÉ • ${prof}m</div>`;
+                else if (estEpuiseBadge) badgeTop = `<div class="ui red label">ÉPUISÉ • ${prof}m</div>`;
                 else if (st.estEnDecapage) badgeTop = `<div class="ui orange label">🚧 DÉCAPAGE • ${prof}m</div>`;
 
                 const totOuvCarte = (parseInt(etat.conducteurs) || 0) + (parseInt(etat.mecaniciens) || 0);
@@ -1141,11 +1142,21 @@ function dessinerCarte() {
 
                 const debitLiveSec = (st.estEnDecapage || !permisEauValide) ? 0 : +(st.totalTerreTh * multChefCarte).toFixed(2);
                 const resLiveInit = Math.max(0, (parseFloat(p.reserveReelle) || 0) - debitLiveSec * heuresDejaEcoulees);
+                const estEpuiseLive = !p.enCoursRehab && resLiveInit <= 0.05;
+
+                if (estEpuiseLive && (parseFloat(p.reserveReelle) || 0) > 0 && !window._reloadSecteurFinEnCours) {
+                    window._reloadSecteurFinEnCours = true;
+                    setTimeout(() => {
+                        chargerEtatJeu().finally(() => {
+                            setTimeout(() => { window._reloadSecteurFinEnCours = false; }, 5000);
+                        });
+                    }, 800);
+                }
 
                 let blocEtat = '';
                 let infoTeneurHtml = p.enCoursRehab
                     ? `<div style="font-size:0.86em; color:#34d399;">Remise en état écologique</div>`
-                    : `<div style="font-size:0.88em;"><span class="secteur-live-tonnes" data-tonnes="${parseFloat(p.reserveReelle) || 0}" data-debit="${debitLiveSec}" data-start="${ancreHeureBaseMs}">${Math.round(resLiveInit).toLocaleString()}</span> t (${p.pureteReelle} g/t)</div>`;
+                    : `<div style="font-size:0.88em;"><span class="secteur-live-tonnes" data-tonnes="${resLiveInit}" data-debit="${debitLiveSec}" data-start="${Date.now()}">${Math.round(resLiveInit).toLocaleString()}</span> t (${p.pureteReelle} g/t)</div>`;
 
                 if (p.enCoursRehab) {
                     const rest = Math.max(0, parseFloat(p.remblaiRestant) || 0);
@@ -1222,8 +1233,8 @@ function dessinerCarte() {
                         ? `<span style="color:#34d399;">⚖️ Rendement synchro</span>`
                         : `<span style="color:#fbbf24;">⚠️ Débits déséquilibrés</span>`;
 
-                    const resRest = Math.max(0, parseFloat(p.reserveReelle) || 0);
-                    const resInit = Math.max(resRest, parseFloat(p.reserveInitiale) || parseFloat(CONFIG.reserveParcelleMax) || 2500);
+                    const resRest = resLiveInit;
+                    const resInit = Math.max(parseFloat(p.reserveReelle) || 0, parseFloat(p.reserveInitiale) || parseFloat(CONFIG.reserveParcelleMax) || 2500);
                     const pctRest = resRest <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((resRest / resInit) * 100)));
                     const barColor = pctRest <= 20 ? '#ef4444' : pctRest <= 50 ? '#f59e0b' : '#10b981';
 
@@ -1260,7 +1271,7 @@ function dessinerCarte() {
 
                 const btnChantier = p.enCoursRehab
                     ? `<button class="ui mini teal button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le chantier</button>`
-                    : p.reserveReelle <= 0
+                    : estEpuiseLive
                     ? (() => {
 
                         const hasRse = Array.isArray(etat.cadres) && etat.cadres.includes('RSE');
@@ -2243,11 +2254,14 @@ setInterval(() => {
         if (finMs <= 0) return;
         const totMs = Math.max(1000, Number(el.getAttribute('data-tot')) || 3600000);
         const restMs = Math.max(0, finMs - Date.now());
-        if (restMs <= 0 && !window._reloadSecteurFinEnCours) {
-            window._reloadSecteurFinEnCours = true;
-            chargerEtatJeu().finally(() => {
-                setTimeout(() => { window._reloadSecteurFinEnCours = false; }, 3000);
-            });
+        if (restMs <= 0) {
+            el.innerText = '✅ Étape terminée';
+            if (!window._reloadSecteurFinEnCours) {
+                window._reloadSecteurFinEnCours = true;
+                chargerEtatJeu().finally(() => {
+                    setTimeout(() => { window._reloadSecteurFinEnCours = false; }, 4000);
+                });
+            }
             return;
         }
         const secRest = Math.ceil(restMs / 1000);
