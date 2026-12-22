@@ -334,20 +334,26 @@ function majAffichage(logs = null) {
             vipKpiActif ? `👑+${Math.round((parseFloat(CONFIG.vipBonusOrPct) || 0.10) * 100)}%` : '',
             turboKpiActif ? `⚡+${Math.round((parseFloat(CONFIG.vipBonusTurboPct) || 0.20) * 100)}%` : ''
         ].filter(Boolean).join(' ');
+        const prodTotaleStr = prodTotaleGh >= 10000
+            ? `${(prodTotaleGh / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg/h`
+            : `${prodTotaleGh.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} g/h`;
         elProdTot.innerHTML = bonusBadges
-            ? `<div>${prodTotaleGh.toFixed(1)} g/h</div><div style="color:#fbbf24; font-size:0.65em; margin-top:2px;">(${bonusBadges})</div>`
-            : `${prodTotaleGh.toFixed(1)} g/h`;
+            ? `<div title="${Math.round(prodTotaleGh).toLocaleString('fr-FR')} g/h">${prodTotaleStr}</div><div style="color:#fbbf24; font-size:0.65em; margin-top:2px;">(${bonusBadges})</div>`
+            : `<span title="${Math.round(prodTotaleGh).toLocaleString('fr-FR')} g/h">${prodTotaleStr}</span>`;
     }
     const elConc = document.getElementById('kpi-concessions');
     if (elConc) elConc.innerText = `${nbFossesOuvertes} / ${maxFosses}`;
-    document.getElementById('kpi-engins').innerText = etat.foreuses;
+    document.getElementById('kpi-engins').innerText = (parseInt(etat.foreuses, 10) || 0).toLocaleString('fr-FR');
     document.getElementById('kpi-moral').innerText = Math.round(etat.moral) + '%';
     document.getElementById('kpi-usure').innerText = Math.round(etat.usure) + '%';
 
     document.getElementById('exp-mineurs').innerText = etat.mineurs;
 
     const elOrJour = document.getElementById('stat-or-jour');
-    if (elOrJour) elOrJour.innerText = `+${(parseFloat(etat.orAujourdhui) || 0).toLocaleString()} g`;
+    if (elOrJour) {
+        const orAujVal = parseFloat(etat.orAujourdhui) || 0;
+        elOrJour.innerHTML = `+${htmlNombreCompact(orAujVal, 'g', 0)}`;
+    }
 
     const nbMineurs = parseInt(etat.mineurs) || 0;
     const totalTonnesMineurs = +(nbMineurs * (parseFloat(CONFIG.prodMineurTonnes) || 1.5)).toFixed(1);
@@ -469,7 +475,11 @@ function majAffichage(logs = null) {
     } else if (etat.usure > 60) {
         document.getElementById('conseil-assistante').innerText = `« 🔧 Nos engins sont usés à ${Math.round(etat.usure)}%. Une révision préventive évitera une panne lors du prochain relevé horaire. »`;
     } else {
-        document.getElementById('conseil-assistante').innerText = `« ✅ Exploitation en régime continu : extraction calculée toutes les heures piles (${prodTotaleGh.toFixed(1)} g/h, soit ~${Math.round(prodTotaleGh * 24).toLocaleString()} g/j). »`;
+        const prodAssistStr = prodTotaleGh >= 10000
+            ? `${(prodTotaleGh / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg/h`
+            : `${prodTotaleGh.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} g/h`;
+        const prodJourAssistStr = formaterNombreCompact(Math.round(prodTotaleGh * 24), 'g', 0);
+        document.getElementById('conseil-assistante').innerText = `« ✅ Exploitation en régime continu : extraction calculée toutes les heures piles (${prodAssistStr}, soit ~${prodJourAssistStr}/j). »`;
     }
 
     if (logs) {
@@ -485,7 +495,7 @@ function majAffichage(logs = null) {
     const btnFacture = document.getElementById('btn-payer-facture');
     const montantFact = Math.round(etat.factureEnAttente || 0);
     const majPct = Math.round((parseFloat(CONFIG.penaliteRetardFacturePct) || 0.20) * 100);
-    if (elFraisSem) elFraisSem.innerText = `${Math.round(etat.fraisSemaine || 0).toLocaleString()} €`;
+    if (elFraisSem) elFraisSem.innerHTML = htmlNombreCompact(Math.round(etat.fraisSemaine || 0), '€', 0);
     if (elFacture) {
         if (montantFact > 0 && etat.factureEcheanceAt) {
             const restMs = Math.max(0, new Date(etat.factureEcheanceAt).getTime() - Date.now());
