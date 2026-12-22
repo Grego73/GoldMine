@@ -36,8 +36,8 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                 <strong style="color:#38bdf8; font-size:1.05em;">☁️ Quota Render Gratuit (750 h/mois UTC) vs Temps Restant du Mois</strong>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                    <input type="number" step="0.01" id="input-render-heures" placeholder="Ex: 447.82" style="width:105px; padding:4px 8px; background:#141210; color:#fbbf24; border:1px solid #44403c; border-radius:4px; font-weight:700;">
-                    <button class="ui mini yellow button" onclick="calibrerQuotaRender()">📌 Recaler</button>
+                    <input type="number" step="0.01" id="input-render-heures" class="admin-only" placeholder="Ex: 447.82" style="width:105px; padding:4px 8px; background:#141210; color:#fbbf24; border:1px solid #44403c; border-radius:4px; font-weight:700;">
+                    <button class="ui mini yellow button admin-only" onclick="calibrerQuotaRender()">📌 Recaler</button>
                     <span id="render-quota-verdict" class="ui blue label">Calcul en cours...</span>
                 </div>
             </div>
@@ -150,6 +150,7 @@
 </div>
 
 <script src="/js/version.js"></script>
+<script src="/js/admin-common.js"></script>
 <script>
 let allAdminAndCronLogs = [];
 

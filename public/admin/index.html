@@ -25,7 +25,7 @@
 <div class="ui container" style="margin-top: 25px;">
     <div id="admin-notif" class="ui message" style="display:none;"></div>
 
-    <div class="ui segment mine-card" style="border-left: 4px solid #fbbf24;">
+    <div class="ui segment mine-card admin-only" style="border-left: 4px solid #fbbf24;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div>
                 <h3 class="ui header mine-header" style="margin:0;">⚡ Moteur Marché & Clôture 4h</h3>
@@ -161,6 +161,7 @@
 </div>
 
 <script src="/js/version.js"></script>
+<script src="/js/admin-common.js"></script>
 <script>
 function notifAdmin(msg, isError = false) {
     const box = document.getElementById('admin-notif');
@@ -203,10 +204,17 @@ function filtrerJoueursAdmin() {
 
     document.getElementById('admin-users-tbody').innerHTML = liste.map(u => {
         const estVip = u.vip_until && new Date(u.vip_until).getTime() > Date.now();
+        const badgeRole = u.role === 'super_admin'
+            ? '<span class="ui purple label">SUPER ADMIN</span>'
+            : u.role === 'admin'
+            ? '<span class="ui orange label">ADMIN</span>'
+            : u.role === 'moderator'
+            ? '<span class="ui blue label">MODO</span>'
+            : '';
         return `
         <tr style="${selectedAdminUserId === u.id ? 'background:rgba(251,191,36,0.12);' : ''}">
             <td>#${u.id}</td>
-            <td><strong>${u.username}</strong> ${estVip ? '<span class="ui yellow mini label">👑 VIP</span>' : ''} ${u.role === 'admin' ? '<span class="ui orange label">ADMIN</span>' : (u.role === 'moderator' ? '<span class="ui blue label">MODO</span>' : '')}</td>
+            <td><strong>${u.username}</strong> ${estVip ? '<span class="ui yellow mini label">👑 VIP</span>' : ''} ${badgeRole}</td>
             <td>${u.is_banned ? '<span class="ui red label">Banni</span>' : '<span class="ui green label">Actif</span>'}</td>
             <td><button class="ui mini yellow button" onclick="afficherFicheJoueurAdmin(${u.id})">🔍 Inspecter</button></td>
         </tr>
@@ -252,19 +260,28 @@ function afficherFicheJoueurAdmin(userId) {
         </div>
 
         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:12px;">
-            <select onchange="changerRole(${u.id}, '${safeName}', this.value)" style="padding:6px 8px; border-radius:4px; background:#141210; color:#f5f5f4; border:1px solid #57534e;">
-                <option value="player" ${u.role === 'player' ? 'selected' : ''}>👤 Joueur</option>
-                <option value="moderator" ${u.role === 'moderator' ? 'selected' : ''}>🛡️ Modérateur</option>
-                <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>👑 Admin</option>
-            </select>
-            <button class="ui mini green button" onclick="donnerArgent(${u.id})">+/- €</button>
-            <button class="ui mini yellow button" onclick="donnerOr(${u.id})">+/- Or</button>
-            <button class="ui mini orange button" onclick="razCompte(${u.id}, '${safeName}')">🔄 RAZ</button>
-            <button class="ui mini red button" onclick="basculerBan(${u.id})">${u.is_banned ? 'Débannir' : 'Bannir'}</button>
-            ${u.role !== 'admin' ? `<button class="ui mini red button" onclick="supprimerCompte(${u.id}, '${safeName}')">🗑️ Supprimer</button>` : ''}
+            ${window.currentAdminRole === 'super_admin' ? `
+                <select onchange="changerRole(${u.id}, '${safeName}', this.value)" style="padding:6px 8px; border-radius:4px; background:#141210; color:#f5f5f4; border:1px solid #57534e;">
+                    <option value="player" ${u.role === 'player' ? 'selected' : ''}>👤 Joueur</option>
+                    <option value="moderator" ${u.role === 'moderator' ? 'selected' : ''}>🛡️ Modérateur</option>
+                    <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>👑 Admin</option>
+                    <option value="super_admin" ${u.role === 'super_admin' ? 'selected' : ''}>⚡ Super Admin</option>
+                </select>
+            ` : ''}
+            ${['admin', 'super_admin'].includes(window.currentAdminRole) ? `
+                <button class="ui mini green button" onclick="donnerArgent(${u.id})">+/- €</button>
+                <button class="ui mini yellow button" onclick="donnerOr(${u.id})">+/- Or</button>
+                <button class="ui mini orange button" onclick="razCompte(${u.id}, '${safeName}')">🔄 RAZ</button>
+            ` : ''}
+            ${(u.role === 'player' || window.currentAdminRole === 'super_admin') && u.role !== 'super_admin' ? `
+                <button class="ui mini red button" onclick="basculerBan(${u.id})">${u.is_banned ? 'Débannir' : 'Bannir'}</button>
+            ` : ''}
+            ${window.currentAdminRole === 'super_admin' && !['admin', 'super_admin'].includes(u.role) ? `
+                <button class="ui mini red button" onclick="supprimerCompte(${u.id}, '${safeName}')">🗑️ Supprimer</button>
+            ` : ''}
         </div>
 
-        <div style="background:#141210; border:1px solid #78350f; border-radius:6px; padding:10px;">
+        <div style="display:${['admin', 'super_admin'].includes(window.currentAdminRole) ? 'block' : 'none'}; background:#141210; border:1px solid #78350f; border-radius:6px; padding:10px;">
             <div style="font-size:0.86em; font-weight:800; color:#fbbf24; margin-bottom:8px;">👑 Attribution Manuelle VIP & Bonus Boutique (Tarifs/Bonus configurables dans ⚙️ Variables)</div>
             <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
                 <button class="ui mini yellow button" onclick="adminVipPrompt(${u.id}, 'ADD_TOKENS', 'Jetons VIP à ajouter ou retirer (ex: 100 ou -50) :', '100')">🪙 +/- Jetons</button>
@@ -332,7 +349,7 @@ async function executerAdminVip(userId, action, valeur) {
 }
 
 async function changerRole(userId, username, newRole) {
-    const labels = { player: 'Joueur', moderator: 'Modérateur', admin: 'Administrateur' };
+    const labels = { player: 'Joueur', moderator: 'Modérateur', admin: 'Administrateur', super_admin: 'Super Administrateur' };
     if (!confirm(`Attribuer le rôle "${labels[newRole] || newRole}" à "${username}" (#${userId}) ?`)) {
         chargerJoueurs();
         return;
@@ -550,7 +567,7 @@ async function chargerConsortiumsAdmin() {
                 <td><span class="ui yellow mini label">Niv. ${c.niveau_alliance || 1}</span> (${c.prestige_alliance || 0} pts)</td>
                 <td><strong>${c.nb_membres}</strong> PDG</td>
                 <td class="money-text">${Math.round(parseFloat(c.tresorerie) || 0).toLocaleString()} €</td>
-                <td><button class="ui mini red button" onclick="supprimerConsortiumAdmin(${c.id}, '${tagEsc}', '${nomEsc}')">🗑️ Supprimer</button></td>
+                <td>${['admin', 'super_admin'].includes(window.currentAdminRole) ? `<button class="ui mini red button" onclick="supprimerConsortiumAdmin(${c.id}, '${tagEsc}', '${nomEsc}')">🗑️ Supprimer</button>` : '<span style="color:#78716c;">Lecture seule</span>'}</td>
             </tr>
         `;
     }).join('');
@@ -583,10 +600,14 @@ function toggleTousTiroirsAdmin(ouvrir) {
     ['users', 'multi', 'vip', 'consortiums'].forEach(cle => toggleTiroirAdmin(cle, ouvrir));
 }
 
-chargerJoueurs();
-chargerHistoriqueVipAdmin();
-chargerMultiComptesAdmin();
-chargerConsortiumsAdmin();
+(async () => {
+    const me = await window._adminStaffReady;
+    if (!me) return;
+    chargerJoueurs();
+    chargerHistoriqueVipAdmin();
+    chargerMultiComptesAdmin();
+    chargerConsortiumsAdmin();
+})();
 </script>
 
 

@@ -10,8 +10,8 @@ async function requireAdmin(req, res, next) {
 
     const resUser = await pool.query('SELECT username, role FROM users WHERE id = $1', [uid]);
     const role = resUser.rows.at(0)?.role;
-    if (resUser.rows.length === 0 || (role !== 'admin' && role !== 'moderator')) {
-        return res.status(403).json({ error: 'Accès réservé au staff (Admin / Modérateur)' });
+    if (resUser.rows.length === 0 || !['super_admin', 'admin', 'moderator'].includes(role)) {
+        return res.status(403).json({ error: 'Accès réservé au staff (Super Admin / Admin / Modérateur)' });
     }
     req.adminUsername = resUser.rows.at(0).username;
     req.adminRole = role;
@@ -19,8 +19,15 @@ async function requireAdmin(req, res, next) {
 }
 
 function requireStrictAdmin(req, res, next) {
-    if (req.adminRole !== 'admin') {
-        return res.status(403).json({ error: 'Action réservée uniquement aux Administrateurs.' });
+    if (!['super_admin', 'admin'].includes(req.adminRole)) {
+        return res.status(403).json({ error: 'Action réservée aux Administrateurs et Super Administrateurs.' });
+    }
+    next();
+}
+
+function requireSuperAdmin(req, res, next) {
+    if (req.adminRole !== 'super_admin') {
+        return res.status(403).json({ error: 'Action réservée exclusivement au Super Administrateur.' });
     }
     next();
 }
@@ -192,9 +199,15 @@ router.post('/vip-grant', requireAdmin, requireStrictAdmin, async (req, res) => 
     }
 });
 
-router.post('/toggle-ban', requireAdmin, requireStrictAdmin, async (req, res) => {
+router.post('/toggle-ban', requireAdmin, async (req, res) => {
     const uid = parseInt(req.body.userId, 10);
     if (isNaN(uid) || uid <= 0) return res.status(400).json({ error: 'ID joueur invalide.' });
+    const targetRes = await pool.query('SELECT role FROM users WHERE id = $1', [uid]);
+    const targetRole = targetRes.rows.at(0)?.role;
+    if (!targetRole) return res.status(404).json({ error: 'Compte introuvable.' });
+    if (targetRole === 'super_admin' || (targetRole !== 'player' && req.adminRole !== 'super_admin')) {
+        return res.status(403).json({ error: 'Impossible de bannir un membre du staff.' });
+    }
     const upd = await pool.query('UPDATE users SET is_banned = NOT is_banned, last_active_at = NULL WHERE id = $1 RETURNING is_banned', [uid]);
     if (upd.rows.at(0)?.is_banned) {
         await pool.query(`DELETE FROM user_sessions WHERE (sess->>'userId')::int = $1`, [uid]).catch(() => {});
@@ -204,15 +217,15 @@ router.post('/toggle-ban', requireAdmin, requireStrictAdmin, async (req, res) =>
 });
 
 
-router.post('/users/:id/role', requireAdmin, requireStrictAdmin, async (req, res) => {
+router.post('/users/:id/role', requireAdmin, requireSuperAdmin, async (req, res) => {
     const uid = parseInt(req.params.id, 10);
     const { role } = req.body;
-    const rolesValides = ['player', 'moderator', 'admin'];
+    const rolesValides = ['player', 'moderator', 'admin', 'super_admin'];
     if (isNaN(uid) || uid <= 0 || !rolesValides.includes(role)) {
         return res.status(400).json({ error: 'ID joueur ou rôle invalide.' });
     }
-    if (uid === req.session.userId && role !== 'admin') {
-        return res.status(400).json({ error: 'Vous ne pouvez pas retirer votre propre rôle Administrateur.' });
+    if (uid === req.session.userId && role !== 'super_admin') {
+        return res.status(400).json({ error: 'Vous ne pouvez pas retirer votre propre rôle Super Administrateur.' });
     }
 
     const userRes = await pool.query('SELECT username FROM users WHERE id = $1', [uid]);
@@ -297,7 +310,7 @@ router.post('/users/:id/reset', requireAdmin, requireStrictAdmin, async (req, re
     }
 });
 
-router.delete('/users/:id', requireAdmin, requireStrictAdmin, async (req, res) => {
+router.delete('/users/:id', requireAdmin, requireSuperAdmin, async (req, res) => {
     const uid = parseInt(req.params.id, 10);
     if (isNaN(uid) || uid <= 0) return res.status(400).json({ error: 'ID joueur invalide.' });
 
@@ -310,9 +323,9 @@ router.delete('/users/:id', requireAdmin, requireStrictAdmin, async (req, res) =
             return res.status(404).json({ error: 'Compte introuvable.' });
         }
         const target = checkUser.rows.at(0);
-        if (target.role === 'admin') {
+        if (['admin', 'super_admin'].includes(target.role)) {
             await client.query('ROLLBACK');
-            return res.status(403).json({ error: 'Impossible de supprimer un compte administrateur.' });
+            return res.status(403).json({ error: 'Impossible de supprimer un compte administrateur ou super administrateur.' });
         }
 
         await client.query('DELETE FROM market_sell_orders WHERE user_id = $1', [uid]);
@@ -403,7 +416,7 @@ router.get('/equipment-catalog', requireAdmin, async (req, res) => {
     res.json(result.rows);
 });
 
-router.post('/equipment-catalog', requireAdmin, async (req, res) => {
+router.post('/equipment-catalog', requireAdmin, requireStrictAdmin, async (req, res) => {
     const { nom, categorie, gabarit, prix_neuf, vitesse_min_th, vitesse_max_th, carburant_jour, usure_jour, pieces_panne } = req.body;
     if (!nom || !categorie) return res.status(400).json({ error: 'Nom et catégorie requis' });
 
@@ -422,7 +435,7 @@ router.post('/equipment-catalog', requireAdmin, async (req, res) => {
     res.json({ success: true });
 });
 
-router.post('/equipment-catalog-bulk', requireAdmin, async (req, res) => {
+router.post('/equipment-catalog-bulk', requireAdmin, requireStrictAdmin, async (req, res) => {
     const { items } = req.body;
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'Aucune donnée à importer.' });
@@ -457,7 +470,7 @@ router.post('/equipment-catalog-bulk', requireAdmin, async (req, res) => {
     }
 });
 
-router.delete('/equipment-catalog/:id', requireAdmin, async (req, res) => {
+router.delete('/equipment-catalog/:id', requireAdmin, requireStrictAdmin, async (req, res) => {
     await pool.query('DELETE FROM equipment_catalog WHERE id = $1', [req.params.id]);
     await logAdmin(req.adminUsername, `Suppression engin catalogue #${req.params.id}`);
     res.json({ success: true });
@@ -477,7 +490,7 @@ function normaliserBonusClient(val, defaut = 0) {
     return Math.max(-0.5, Math.min(0.5, ratio));
 }
 
-router.post('/clients-catalog', requireAdmin, async (req, res) => {
+router.post('/clients-catalog', requireAdmin, requireStrictAdmin, async (req, res) => {
     const { id, nom, type_client, secteur, min_gr, max_gr, bonus_min, bonus_max, poids_apparition, actif } = req.body;
     const minG = Math.max(1, parseFloat(min_gr) || 10);
     const maxG = Math.max(minG, parseFloat(max_gr) || minG);
@@ -504,7 +517,7 @@ router.post('/clients-catalog', requireAdmin, async (req, res) => {
     res.json({ success: true });
 });
 
-router.post('/clients-catalog-bulk', requireAdmin, async (req, res) => {
+router.post('/clients-catalog-bulk', requireAdmin, requireStrictAdmin, async (req, res) => {
     const { items } = req.body;
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'Aucune donnée client valide à importer.' });
@@ -550,7 +563,7 @@ router.post('/clients-catalog-bulk', requireAdmin, async (req, res) => {
     }
 });
 
-router.delete('/clients-catalog/:id', requireAdmin, async (req, res) => {
+router.delete('/clients-catalog/:id', requireAdmin, requireStrictAdmin, async (req, res) => {
     await pool.query('DELETE FROM clients_catalog WHERE id = $1', [req.params.id]);
     await logAdmin(req.adminUsername, `Suppression client catalogue #${req.params.id}`);
     res.json({ success: true });

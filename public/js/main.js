@@ -194,7 +194,7 @@ async function chargerEtatJeu() {
         };
 
         setTxt('stat-username', data.user.username);
-        if (data.user.role === 'admin' || data.user.role === 'moderator') {
+        if (['super_admin', 'admin', 'moderator'].includes(data.user.role)) {
             const btnAdm = document.getElementById('btn-admin-link');
             if (btnAdm) btnAdm.style.display = 'inline-flex';
         }
