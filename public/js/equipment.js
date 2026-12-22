@@ -1479,7 +1479,8 @@ async function modifierLotVip(lotId, action) {
         if (!idAdd) return;
         payload.fleetIds = new Array(idAdd);
     } else if (action === 'ADD_CHAINS') {
-        payload.chainCount = parseInt(document.getElementById(`lot-add-chains-${lotId}`)?.value, 10) || 1;
+        const elChains = document.getElementById(`lot-add-chains-${lotId}`);
+        payload.chainCount = elChains ? (parseInt(elChains.value, 10) || 1) : 1;
     } else if (action === 'REMOVE' || action === 'REPLACE_DEFECTIVE') {
         const idRem = parseInt(document.getElementById(`lot-rem-sel-${lotId}`)?.value, 10);
         if (!idRem) return;

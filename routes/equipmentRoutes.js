@@ -1645,8 +1645,9 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
         }
 
         if (action === 'ADD_CHAINS') {
-            const nbChainesAjouter = Math.max(1, Math.min(50, parseInt(req.body.chainCount, 10) || 1));
-            const refParc = parseInt(ref.parcelle_index, 10);
+            const nbChainesAjouter = Math.max(1, parseInt(req.body.chainCount, 10) || 1);
+            const membreSurTerrain = membres.find(m => m.statut === 'ACTIF' && parseInt(m.parcelle_index, 10) >= 0) || ref;
+            const refParc = parseInt(membreSurTerrain.parcelle_index, 10);
             const emplacementsAutorises = refParc === -1 ? new Array(-1) : new Array(refParc, -1);
 
             const dispoRes = await client.query(
@@ -1683,6 +1684,16 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
             } else {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Ajout groupé réservé aux chaînes 7/7, équipes de décapage ou équipes de sondage.' });
+            }
+
+            if (refParc >= 0) {
+                const { mine } = await verifierPassVipActif(client, userId);
+                const enginsAjoutRes = await client.query(`SELECT categorie, vitesse_reglee_th, vitesse_max_th FROM player_fleet WHERE id = ANY($1::int[])`, [idsAjouter]);
+                const errPlafondAjout = await verifierPlafondDebitParcelle(client, userId, mine, refParc, enginsAjoutRes.rows);
+                if (errPlafondAjout) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: errPlafondAjout });
+                }
             }
 
             await client.query(
