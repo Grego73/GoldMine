@@ -1128,6 +1128,8 @@ function rendreMesLotsVip() {
                 } else if (lot.lotType === 'DECAPAGE') {
                     if (parcObj.estRehabilitee && !estRehab) {
                         badgeArretMotif = ` <span class="ui teal mini label">⏸️ À l'arrêt — Réhabilitation terminée</span>`;
+                    } else if (parcObj.estSondee && parcObj.estOuverte && resRest <= 0 && !estRehab) {
+                        badgeArretMotif = ` <span class="ui orange mini label">⏸️ À l'arrêt — Fosse épuisée (cliquez sur Réhabiliter)</span>`;
                     } else if (parcObj.estDecapee && !estRehab && !estDecap) {
                         badgeArretMotif = ` <span class="ui teal mini label">⏸️ À l'arrêt — Décapage terminé</span>`;
                     } else if (!parcObj.estSondee || !parcObj.estOuverte) {
@@ -1237,6 +1239,18 @@ function rendreMesLotsVip() {
                     : `${lot.lotNom} — ${nbEq}× Équipe${nbEq > 1 ? 's' : ''} 3/3 (${nbMembresLot} engins)`;
             }
 
+            let btnRehabLotHtml = '';
+            if (lot.lotType === 'DECAPAGE' && pIdx >= 0 && parcObj && parcObj.estSondee && parcObj.estOuverte && (parseFloat(parcObj.reserveReelle ?? parcObj.reserveMinerai) || 0) <= 0 && !parcObj.enCoursRehab && !parcObj.enRehabilitation) {
+                const profLot = parseInt(parcObj.profondeurMetres, 10) || 20;
+                const cfgObjLot = (typeof CONFIG !== 'undefined' && CONFIG) ? CONFIG : {};
+                const etatObjLot = (typeof etat !== 'undefined' && etat) ? etat : {};
+                const hasRseLot = Array.isArray(etatObjLot.cadres) && etatObjLot.cadres.includes('RSE');
+                const multRehabLot = parseFloat(etatObjLot.multNiveau) || 1;
+                const coutBrutLot = Math.round(((parseFloat(cfgObjLot.coutRehabilitationBase) || 3500) + profLot * (parseFloat(cfgObjLot.coutRehabilitationParMetre) || 150)) * multRehabLot);
+                const coutRehabLot = hasRseLot ? Math.round(coutBrutLot * 0.75) : coutBrutLot;
+                btnRehabLotHtml = `<button type="button" class="ui mini green button" style="margin:0;" onclick="lancerRehabDepuisLotVip(${parcObj.id})">🌱 Réhabiliter (${coutRehabLot.toLocaleString()} €)</button>`;
+            }
+
             const badgeAlertesLot = badgeArretMotif +
                 (nbPannesLot > 0 ? ` <span class="ui red mini label">🚨 ${nbPannesLot} panne(s)</span>` : '') +
                 (nbRepLot > 0 ? ` <span class="ui orange mini label">🔧 ${nbRepLot} en atelier</span>` : '');
@@ -1256,6 +1270,7 @@ function rendreMesLotsVip() {
                             <span style="color:#a8a29e; font-size:0.86em;">(${lieuActuel} • Usure max ${usureMax}%)</span>
                         </div>
                         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                            ${btnRehabLotHtml}
                             <select id="lot-dest-${lot.lotId}" style="padding:4px 8px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">${optsDest}</select>
                             <button class="ui mini yellow button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'MOVE', document.getElementById('lot-dest-${lot.lotId}').value)" ${lot.membres.every(m => m.statut !== 'ACTIF') ? 'disabled' : ''}>🚀 Déplacer le lot</button>
                             ${nbPannesLot > 0 ? `<button class="ui mini red button" style="margin:0;" onclick="actionLotVip('${lot.lotId}', 'FIX_BREAKDOWN')">🚨 Réparer pannes (${nbPannesLot})</button>` : ''}
@@ -1524,6 +1539,13 @@ async function renommerLotVip(lotId, nomActuel) {
     notifierEq(data);
     await chargerModuleMateriel();
     if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+}
+
+async function lancerRehabDepuisLotVip(parcelleId) {
+    if (typeof actionMine === 'function') {
+        await actionMine('rehabiliter', parcelleId);
+        await chargerModuleMateriel();
+    }
 }
 
 async function dissoudreLotVip(lotId, lotNom) {
