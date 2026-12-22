@@ -2493,7 +2493,11 @@ function rendreChantierSecteur(idx) {
         const pct = Math.min(100, Math.round(((tot - rest) / tot) * 100));
         const heuresEst = st.debitDecapage > 0 ? `~${Math.ceil(rest / st.debitDecapage)}h restantes` : 'À l’arrêt';
 
-        document.getElementById('sector-chantier-title').innerText = `🚧 Décapage — ${p.nom} | Stériles restants : ${rest} / ${tot} t (${pct}%) | Vitesse : ${st.debitDecapage} t/h (${heuresEst})`;
+        const heuresMinDecapUi = Math.max(0.25, parseFloat(CONFIG.dureeMinChantierHeures) || 0.5);
+        const nivDecapUi = Math.max(1, parseInt(etat.niveau, 10) || 1);
+        const coeffDecapUi = Math.pow(Math.max(1, parseFloat(CONFIG.multTonnageEnginParNiveau) || 2.0), nivDecapUi - 1);
+        const debitMaxDecapUi = Math.max(Math.round(60 * coeffDecapUi), Math.round(rest / heuresMinDecapUi));
+        document.getElementById('sector-chantier-title').innerText = `🚧 Décapage — ${p.nom} | Stériles restants : ${rest} / ${tot} t (${pct}%) | Vitesse : ${st.debitDecapage} / ${debitMaxDecapUi.toLocaleString()} t/h max (${heuresEst})`;
 
         const maillonsDecap = [
             { key: 'Decapage', nom: '1. 🚜 Bulldozer', val: st.debits.Decapage, nb: st.counts.Decapage },
@@ -2518,7 +2522,6 @@ function rendreChantierSecteur(idx) {
             `;
         }).join('');
 
-
         if (st.debitDecapage <= 0) {
             alertEl.innerHTML = `<span class="ui red label">🚧 Décapage bloqué (0 t/h) : affectez 1 Bulldozer (Décapage) + 1 Excavatrice + 1 Camion benne avec leurs conducteurs pour évacuer les ${rest} t de terre stérile !</span>`;
         } else {
@@ -2527,8 +2530,12 @@ function rendreChantierSecteur(idx) {
     } else if (estEnRehab) {
         const rest = Math.round(parseFloat(p.remblaiRestant) || 0);
         const tot = Math.max(1, Math.round(parseFloat(p.remblaiTotal) || rest));
+        const heuresMinRehabUi = Math.max(0.25, parseFloat(CONFIG.dureeMinChantierHeures) || 0.5);
+        const nivRehabUi = Math.max(1, parseInt(etat.niveau, 10) || 1);
+        const coeffRehabUi = Math.pow(Math.max(1, parseFloat(CONFIG.multTonnageEnginParNiveau) || 2.0), nivRehabUi - 1);
+        const debitMaxRehabUi = Math.max(Math.round(60 * coeffRehabUi), Math.round(rest / heuresMinRehabUi));
         const titrePhase = p.enCoursRehab
-            ? `🌱 Réhabilitation en cours — ${p.nom} | Remblai : ${rest} / ${tot} t | Vitesse : ${st.debitDecapage} t/h (${st.debitDecapage > 0 ? '~' + Math.ceil(rest / st.debitDecapage) + 'h' : 'À l’arrêt'})`
+            ? `🌱 Réhabilitation en cours — ${p.nom} | Remblai : ${rest} / ${tot} t | Vitesse : ${st.debitDecapage} / ${debitMaxRehabUi.toLocaleString()} t/h max (${st.debitDecapage > 0 ? '~' + Math.ceil(rest / st.debitDecapage) + 'h' : 'À l’arrêt'})`
             : `🌱 Préparation réhabilitation — ${p.nom} (Fosse épuisée)`;
         document.getElementById('sector-chantier-title').innerText = titrePhase;
 
@@ -2600,8 +2607,14 @@ function rendreChantierSecteur(idx) {
             ? `${Math.round(resRestante).toLocaleString()} t`
             : `~${Math.round(parseFloat(p.estimationReserve) || resRestante).toLocaleString()} t <small style="color:#a8a29e;">(estimée)</small>`;
 
+        const heuresMinChantierUi = Math.max(0.25, parseFloat(CONFIG.dureeMinChantierHeures) || 0.5);
+        const nivUi = Math.max(1, parseInt(etat.niveau, 10) || 1);
+        const coeffNivUi = Math.pow(Math.max(1, parseFloat(CONFIG.multTonnageEnginParNiveau) || 2.0), nivUi - 1);
+        const plancherUnEnginUi = Math.max(60, Math.round(60 * coeffNivUi));
+        const debitMaxParcelleUi = Math.max(plancherUnEnginUi, Math.round(resRestante / heuresMinChantierUi));
+
         document.getElementById('sector-chantier-title').innerHTML = `
-            <div>🏗️ Chantier — ${p.nom} | Débit : ${st.totalTerreTh} t/h | Pureté : ${pureteAffichee} | Réserve : ${reserveAffichee}</div>
+            <div>🏗️ Chantier — ${p.nom} | Débit : ${st.totalTerreTh} / ${debitMaxParcelleUi.toLocaleString()} t/h max | Pureté : ${pureteAffichee} | Réserve : ${reserveAffichee}</div>
             <div style="font-size:0.86em; color:#38bdf8; margin-top:4px;">⏳ Fin estimée : ${tempsFinStr}</div>
         `;
 

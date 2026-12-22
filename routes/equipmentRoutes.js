@@ -1205,7 +1205,7 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
     if (!pCible) return null;
 
     const cfg = getGameConfig();
-    const heuresMinChantier = Math.max(0.5, parseFloat(cfg.dureeMinChantierHeures) || 2.0);
+    const heuresMinChantier = Math.max(0.25, parseFloat(cfg.dureeMinChantierHeures) || 0.5);
     const niv = Math.max(1, parseInt(mine.niveau, 10) || 1);
     const coeffNiv = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0), niv - 1);
 
@@ -1246,7 +1246,8 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
         debitParEtape[et] = (debitParEtape[et] || 0) + (parseFloat(eng.vitesse_reglee_th) || parseFloat(eng.vitesse_max_th) || 0);
         if (debitParEtape[et] > plafondDebitTh) {
             const nomSec = pCible.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
-            return `🚧 Capacité maximale atteinte sur ${nomSec} : le débit sur le maillon ${et} (${Math.round(debitParEtape[et]).toLocaleString()} t/h) dépasserait le plafond de ${plafondDebitTh.toLocaleString()} t/h (calculé pour ${Math.round(masseRestante).toLocaleString()} t sur ${heuresMinChantier}h min au Niv. ${niv}).`;
+            const dureeMinLabel = heuresMinChantier < 1 ? `${Math.round(heuresMinChantier * 60)} min` : `${heuresMinChantier}h`;
+            return `🚧 Capacité maximale atteinte sur ${nomSec} : le débit sur le maillon ${et} (${Math.round(debitParEtape[et]).toLocaleString()} t/h) dépasserait le plafond de ${plafondDebitTh.toLocaleString()} t/h (calculé pour ${Math.round(masseRestante).toLocaleString()} t sur ${dureeMinLabel} min au Niv. ${niv}).`;
         }
     }
     return null;
