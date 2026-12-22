@@ -1089,20 +1089,9 @@ function dessinerCarte() {
                     ? `<div style="color:${nbOrp > 0 ? '#34d399' : '#fbbf24'}; font-size:0.82em; margin-top:2px; font-weight:700;">👷 Orpailleurs affectés : ${nbOrp}/10 (${st.debitMineurs} t/h)</div>`
                     : '';
 
-                const estEpuiseBadge = (parseFloat(p.reserveReelle) || 0) <= 0 || (!p.enCoursRehab && !st.estEnDecapage && permisEauValide && ((parseFloat(p.reserveReelle) || 0) - (+(st.totalTerreTh * multChefCarte).toFixed(2)) * heuresDejaEcoulees) <= 0.05);
-                let badgeTop = `<div class="ui green label">ACTIF • ${prof}m</div>`;
-                if (p.enCoursRehab) badgeTop = `<div class="ui teal label">🌱 RÉHAB • ${prof}m</div>`;
-                else if (estEpuiseBadge) badgeTop = `<div class="ui red label">ÉPUISÉ • ${prof}m</div>`;
-                else if (st.estEnDecapage) badgeTop = `<div class="ui orange label">🚧 DÉCAPAGE • ${prof}m</div>`;
-
                 const totOuvCarte = (parseInt(etat.conducteurs) || 0) + (parseInt(etat.mecaniciens) || 0);
                 const chefsReqCarte = totOuvCarte > 0 ? Math.ceil(totOuvCarte / (parseInt(CONFIG.ouvriersParChef) || 8)) : 0;
                 const multChefCarte = (parseInt(etat.chefsEquipe) || 0) < chefsReqCarte ? (1 - (parseFloat(CONFIG.malusManqueChefPct) || 0.20)) : 1.0;
-
-                const alertesTuile = [
-                    st.nbPannesSecteur > 0 ? `<div style="color:#f87171; font-weight:700; margin-top:2px;">🚨 ${st.nbPannesSecteur} engin(s) en panne</div>` : '',
-                    st.manqueEmployesSecteur ? `<div style="color:#fb923c; font-weight:700; margin-top:2px;">⚠️ Manque d'employés</div>` : ''
-                ].join('');
 
                 const hasRseEau = Array.isArray(etat.cadres) && etat.cadres.includes('RSE');
                 const coutEauBase = parseFloat(CONFIG.coutDossierPermisEau) || 1500;
@@ -1111,6 +1100,17 @@ function dessinerCarte() {
                 const instEauMs = p.permisEauInstructionFinAt ? new Date(p.permisEauInstructionFinAt).getTime() : 0;
                 const carenceEauMs = p.permisEauProchaineDemandeAt ? new Date(p.permisEauProchaineDemandeAt).getTime() : 0;
                 const permisEauValide = (p.permisEauStatut === 'ACCORDE' && expEauMs > Date.now()) || (i === 0 && !p.permisEauStatut);
+
+                const estEpuiseBadge = (parseFloat(p.reserveReelle) || 0) <= 0 || (!p.enCoursRehab && !st.estEnDecapage && permisEauValide && ((parseFloat(p.reserveReelle) || 0) - (+(st.totalTerreTh * multChefCarte).toFixed(2)) * heuresDejaEcoulees) <= 0.05);
+                let badgeTop = `<div class="ui green label">ACTIF • ${prof}m</div>`;
+                if (p.enCoursRehab) badgeTop = `<div class="ui teal label">🌱 RÉHAB • ${prof}m</div>`;
+                else if (estEpuiseBadge) badgeTop = `<div class="ui red label">ÉPUISÉ • ${prof}m</div>`;
+                else if (st.estEnDecapage) badgeTop = `<div class="ui orange label">🚧 DÉCAPAGE • ${prof}m</div>`;
+
+                const alertesTuile = [
+                    st.nbPannesSecteur > 0 ? `<div style="color:#f87171; font-weight:700; margin-top:2px;">🚨 ${st.nbPannesSecteur} engin(s) en panne</div>` : '',
+                    st.manqueEmployesSecteur ? `<div style="color:#fb923c; font-weight:700; margin-top:2px;">⚠️ Manque d'employés</div>` : ''
+                ].join('');
 
                 let blocPermisEauTuile = '';
                 if (!p.enCoursRehab && (parseFloat(p.reserveReelle) || 0) > 0) {
