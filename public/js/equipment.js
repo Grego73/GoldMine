@@ -1477,14 +1477,14 @@ async function modifierLotVip(lotId, action) {
     if (action === 'ADD') {
         const idAdd = parseInt(document.getElementById(`lot-add-sel-${lotId}`)?.value, 10);
         if (!idAdd) return;
-        payload.fleetIds = new Array(idAdd);
+        payload.fleetIds = Array.of(idAdd);
     } else if (action === 'ADD_CHAINS') {
         const elChains = document.getElementById(`lot-add-chains-${lotId}`);
         payload.chainCount = elChains ? (parseInt(elChains.value, 10) || 1) : 1;
     } else if (action === 'REMOVE' || action === 'REPLACE_DEFECTIVE') {
         const idRem = parseInt(document.getElementById(`lot-rem-sel-${lotId}`)?.value, 10);
         if (!idRem) return;
-        payload.fleetIds = new Array(idRem);
+        payload.fleetIds = Array.of(idRem);
     } else if (action === 'SPLIT') {
         payload.splitCount = parseInt(document.getElementById(`lot-split-qty-${lotId}`)?.value, 10) || 1;
     }
