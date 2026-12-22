@@ -1870,10 +1870,10 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
             }
             const prevIdx = parseInt(ref.parcelle_index, 10);
 
-            const membresActifsMove = membres.filter(e => e.statut === 'ACTIF');
+            const membresActifsMove = pIdx === -1 ? membres : membres.filter(e => e.statut === 'ACTIF');
             if (membresActifsMove.length === 0) {
                 await client.query('ROLLBACK');
-                return res.status(400).json({ error: 'Aucun engin ACTIF dans ce lot à déplacer (tous sont en panne ou à l’atelier).' });
+                return res.status(400).json({ error: 'Aucun engin ACTIF dans ce lot à déployer (tous sont en panne ou à l’atelier).' });
             }
             for (const e of membresActifsMove) {
                 const errFor = await verifierForeuseDisponiblePourRetrait(client, userId, e);
