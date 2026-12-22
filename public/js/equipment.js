@@ -1172,10 +1172,12 @@ function rendreMesLotsVip() {
                 return `<option value="${m.id}">#${m.id} — ${m.nom} (${m.categorie} • ${Math.round(parseFloat(m.usure_actuelle) || 0)}%${tagSt})</option>`;
             }).join('');
 
+            const idPreselect = membresTriesRetrait.at(0)?.id || '';
             const listeDetails = lot.membres.map(m => {
                 const stTag = m.statut === 'EN_PANNE' ? ' 🚨 PANNE' : m.statut === 'EN_REPARATION' ? ' 🔧 ATELIER' : '';
                 const stColor = m.statut === 'EN_PANNE' ? 'red' : m.statut === 'EN_REPARATION' ? 'orange' : 'basic';
-                return `<span class="ui mini ${stColor} label" style="margin:2px;">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%${stTag})</span>`;
+                const estPreselect = Number(m.id) === Number(idPreselect);
+                return `<span class="ui mini ${stColor} label lot-member-badge-${lot.lotId}" data-mid="${m.id}" onclick="selectionnerEnginDansLot('${lot.lotId}', ${m.id})" title="Cliquer pour sélectionner #${m.id} dans la liste Enlever / Remplacer" style="margin:2px; cursor:pointer; ${estPreselect ? 'outline:2px solid #fbbf24;' : ''}">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%${stTag})</span>`;
             }).join('');
 
             const normCatLot = (cat) => {
@@ -1266,21 +1268,23 @@ function rendreMesLotsVip() {
                     <div id="lot-body-${lot.lotId}" style="display:${estDeplie ? 'block' : 'none'};">
                         <div style="margin-bottom:10px;">${listeDetails}</div>
 
-                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:8px; background:#141210; padding:8px 10px; border-radius:6px; border:1px solid #292524;">
-                            ${blocAjoutHtml}
+                        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:#141210; padding:8px 10px; border-radius:6px; border:1px solid #292524;">
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                ${blocAjoutHtml}
+                            </div>
 
-                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-                                <select id="lot-rem-sel-${lot.lotId}" style="flex:1; min-width:140px; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                            <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; flex:1; min-width:260px;">
+                                <select id="lot-rem-sel-${lot.lotId}" onchange="selectionnerEnginDansLot('${lot.lotId}', this.value)" style="max-width:260px; min-width:150px; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
                                     ${optsRetirer}
                                 </select>
                                 <button type="button" class="ui mini orange button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'REMOVE')">➖ Enlever</button>
                                 ${(nbPannesLot + nbRepLot) > 0 ? `<button type="button" class="ui mini teal button" style="margin:0;" title="Sortir l'engin sélectionné (panne/atelier) et le remplacer par un engin libre équivalent" onclick="modifierLotVip('${lot.lotId}', 'REPLACE_DEFECTIVE')">🔄 Remplacer</button>` : ''}
                             </div>
 
-                            <div style="display:flex; align-items:center; gap:6px;">
+                            <div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; margin-left:auto;">
                                 <input type="number" id="lot-split-qty-${lot.lotId}" min="1" max="${Math.max(1, lot.membres.length - 1)}" value="1" style="width:58px; padding:4px 6px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:4px; text-align:center; font-weight:700;">
                                 <span style="color:#a8a29e; font-size:0.82em;">${uniteSplit}</span>
-                                <button class="ui mini purple button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'SPLIT')" ${lot.membres.length < 2 ? 'disabled' : ''}>✂️ Diviser</button>
+                                <button type="button" class="ui mini purple button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'SPLIT')" ${lot.membres.length < 2 ? 'disabled' : ''}>✂️ Diviser</button>
                             </div>
                         </div>
                     </div>
@@ -1360,6 +1364,14 @@ function toggleDetailsLotVip(lotId) {
     if (window._vipLotsOpenState.has(key)) window._vipLotsOpenState.delete(key);
     else window._vipLotsOpenState.add(key);
     rendreMesLotsVip();
+}
+
+function selectionnerEnginDansLot(lotId, fleetId) {
+    const sel = document.getElementById(`lot-rem-sel-${lotId}`);
+    if (sel) sel.value = String(fleetId);
+    document.querySelectorAll(`.lot-member-badge-${CSS.escape(String(lotId))}`).forEach(el => {
+        el.style.outline = String(el.getAttribute('data-mid')) === String(fleetId) ? '2px solid #fbbf24' : 'none';
+    });
 }
 
 function majMaxQuantiteLotVip() {
