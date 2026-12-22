@@ -1438,9 +1438,26 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                     }
                 } else {
                     const aBullStd = flotte.some(e => (e.categorie || '').toLowerCase().includes('décap') || (e.categorie || '').toLowerCase().includes('decap'));
-                    const candidat = !aBullStd
-                        ? catalogue.find(c => ((c.categorie || '').toLowerCase().includes('décap') || (c.categorie || '').toLowerCase().includes('decap')) && argent >= parseFloat(c.prix_neuf) * 1.15)
-                        : catalogue.find(c => MAILLONS_CHAINE.includes(normCat(c.categorie)) && argent > parseFloat(c.prix_neuf) * 2.2);
+                    let candidat = null;
+                    if (!aBullStd) {
+                        candidat = catalogue.find(c => ((c.categorie || '').toLowerCase().includes('décap') || (c.categorie || '').toLowerCase().includes('decap')) && argent >= parseFloat(c.prix_neuf) * 1.15);
+                    } else {
+                        const debitParMaillon = {};
+                        const nbParMaillon = {};
+                        for (const m of MAILLONS_CHAINE) {
+                            const grp = flotte.filter(e => normCat(e.categorie) === m);
+                            nbParMaillon[m] = grp.length;
+                            debitParMaillon[m] = grp.reduce((s, e) => s + (parseFloat(e.vitesse_max_th) || 0), 0);
+                        }
+                        const maillonFaible = MAILLONS_CHAINE
+                            .filter(m => (nbParMaillon[m] || 0) < 2)
+                            .sort((a, b) => (debitParMaillon[a] || 0) - (debitParMaillon[b] || 0))
+                            .at(0);
+                        if (maillonFaible) {
+                            const offresMaillon = catalogue.filter(c => normCat(c.categorie) === maillonFaible && argent > parseFloat(c.prix_neuf) * 2.5);
+                            candidat = offresMaillon.at(-1) || null;
+                        }
+                    }
 
                     if (candidat) {
                         const prixAchat = parseFloat(candidat.prix_neuf);
@@ -1542,8 +1559,8 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                 }
             }
 
-            // 7. Vente d'or sur le marché réel uniquement dans la fenêtre :55 avant la clôture 4h
-            if (participerMarche && estFenetreVenteAvantCloture(cfg) && stockOr >= 25) {
+            // 7. Vente d'or sur le marché réel à :55 avant la clôture 4h (ou vente partielle si coffre > 800 g)
+            if (participerMarche && ((estFenetreVenteAvantCloture(cfg) && stockOr >= 25) || stockOr >= 800)) {
                 const qteAVendre = Math.floor(stockOr * 0.75);
                 if (qteAVendre >= 10) {
                     const clientCible = clientsDispos.at(bIdx % Math.max(1, clientsDispos.length));
