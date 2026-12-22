@@ -1312,9 +1312,47 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                 }
             }
 
-            // 3. Maintenance de la flotte existante (révision préventive & réparation pannes)
-            const fleetRes = await clientDb.query('SELECT * FROM player_fleet WHERE owner_id = $1', [bot.id]);
-            const flotte = fleetRes.rows;
+            // 3. Purge des doublons accumulés (max 2 engins par maillon) & maintenance de la flotte existante
+            const fleetRes = await clientDb.query('SELECT * FROM player_fleet WHERE owner_id = $1 ORDER BY vitesse_max_th DESC, id ASC', [bot.id]);
+            const flotteBrute = fleetRes.rows;
+            const compteurCatBot = {};
+            const idsAPurger = new Array();
+            const flotte = new Array();
+
+            const MAILLONS_PURGE = new Array('Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage');
+            const getCleCatBot = (cat) => {
+                const cLow = (cat || '').toLowerCase();
+                if (cLow.includes('décap') || cLow.includes('decap')) return 'Décapage';
+                if (cLow.includes('forag')) return 'Forage';
+                if (cLow.includes('transport')) return 'Transport';
+                if (cLow.includes('charg')) return 'Chargement';
+                if (cLow.includes('trém') || cLow.includes('trem')) return 'Trémie';
+                if (cLow.includes('convoy')) return 'Convoyeur';
+                if (cLow.includes('traitement')) return 'Traitement';
+                if (cLow.includes('lavage')) return 'Lavage';
+                if (cLow.includes('excav') || cLow.includes('pelle')) return 'Excavation';
+                return 'Autre';
+            };
+            const nbActuelsParMaillon = MAILLONS_PURGE.map(m => flotteBrute.filter(e => getCleCatBot(e.categorie) === m).length);
+            const minChaineActuel = Math.max(1, Math.min(...nbActuelsParMaillon));
+
+            for (const eng of flotteBrute) {
+                const cleCat = getCleCatBot(eng.categorie);
+                const maxAutoriseCat = (cleCat === 'Décapage' || cleCat === 'Forage')
+                    ? 1
+                    : (MAILLONS_PURGE.includes(cleCat) ? (minChaineActuel + 1) : 2);
+                compteurCatBot[cleCat] = (compteurCatBot[cleCat] || 0) + 1;
+                if (compteurCatBot[cleCat] > maxAutoriseCat) {
+                    idsAPurger.push(eng.id);
+                } else {
+                    flotte.push(eng);
+                }
+            }
+
+            if (idsAPurger.length > 0) {
+                await clientDb.query(`DELETE FROM player_fleet WHERE owner_id = $1 AND id = ANY($2::int[])`, [bot.id, idsAPurger]);
+                actionsBot.push(`Purge ${idsAPurger.length} engin(s) en surplus`);
+            }
 
             for (let fIdx = 0; fIdx < flotte.length; fIdx++) {
                 const engin = flotte.at(fIdx);
@@ -1417,8 +1455,7 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
             const maillonsPresents = new Set(flotte.map(e => normCat(e.categorie)));
             const maillonsManquants = MAILLONS_CHAINE.filter(m => !maillonsPresents.has(m));
 
-            const plafondFlotteBot = profil.cibleFlotteMax || 18;
-            if (catalogue.length > 0 && flotte.length < plafondFlotteBot) {
+            if (catalogue.length > 0) {
                 if (maillonsManquants.length > 0) {
                     for (const mManquant of maillonsManquants) {
                         const candidat = catalogue.find(c => normCat(c.categorie) === mManquant && argent >= parseFloat(c.prix_neuf));
@@ -1449,8 +1486,7 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                             nbParMaillon[m] = grp.length;
                             debitParMaillon[m] = grp.reduce((s, e) => s + (parseFloat(e.vitesse_max_th) || 0), 0);
                         }
-                        const maillonFaible = MAILLONS_CHAINE
-                            .filter(m => (nbParMaillon[m] || 0) < 2)
+                        const maillonFaible = [...MAILLONS_CHAINE]
                             .sort((a, b) => (debitParMaillon[a] || 0) - (debitParMaillon[b] || 0))
                             .at(0);
                         if (maillonFaible) {
