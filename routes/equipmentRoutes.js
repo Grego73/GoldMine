@@ -1198,6 +1198,60 @@ async function recalculerCarottageSecteur(userId, pIdx) {
     await pool.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(mine.parcelles), userId]);
 }
 
+async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoutes, lotIdExclu = null) {
+    if (pIdx < 0) return null;
+    const parcelles = Array.isArray(mine.parcelles) ? mine.parcelles : [];
+    const pCible = parcelles.at(pIdx);
+    if (!pCible) return null;
+
+    const cfg = getGameConfig();
+    const heuresMinChantier = Math.max(0.5, parseFloat(cfg.dureeMinChantierHeures) || 2.0);
+    const niv = Math.max(1, parseInt(mine.niveau, 10) || 1);
+    const coeffNiv = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0), niv - 1);
+
+    const masseRestante = pCible.enCoursRehab
+        ? (parseFloat(pCible.remblaiRestant) || parseFloat(pCible.remblaiTotal) || 1000)
+        : (pCible.estDecapee === false && (parseFloat(pCible.sterilesRestants) || 0) > 0)
+            ? (parseFloat(pCible.sterilesRestants) || 1000)
+            : (parseFloat(pCible.reserveReelle) || parseFloat(pCible.reserveInitiale) || 1000);
+
+    const catMaxRes = await db.query(`SELECT COALESCE(MAX(vitesse_max_th), 60) AS max_v FROM equipment_catalog WHERE actif = TRUE`);
+    const plancherUnEnginTh = Math.max(60, Math.round((parseFloat(catMaxRes.rows.at(0)?.max_v) || 60) * coeffNiv));
+    const plafondDebitTh = Math.max(plancherUnEnginTh, Math.round(masseRestante / heuresMinChantier));
+
+    const existFleetRes = await db.query(
+        `SELECT categorie, COALESCE(vitesse_reglee_th, vitesse_max_th, 0) AS vit
+         FROM player_fleet
+         WHERE owner_id = $1 AND parcelle_index = $2 AND statut IN ('ACTIF', 'EN_PANNE')
+           AND ($3::text IS NULL OR lot_id IS NULL OR lot_id <> $3)`,
+        [userId, pIdx, lotIdExclu]
+    );
+    const existRentRes = await db.query(
+        `SELECT categorie, COALESCE(vitesse_reglee_th, vitesse_max_th, 0) AS vit
+         FROM active_rentals
+         WHERE renter_id = $1 AND parcelle_index = $2 AND statut = 'EN_COURS'`,
+        [userId, pIdx]
+    );
+
+    const debitParEtape = {};
+    for (const row of [...existFleetRes.rows, ...existRentRes.rows]) {
+        const et = detecterEtapeCategorie(row.categorie);
+        if (!et) continue;
+        debitParEtape[et] = (debitParEtape[et] || 0) + (parseFloat(row.vit) || 0);
+    }
+
+    for (const eng of enginsAjoutes) {
+        const et = detecterEtapeCategorie(eng.categorie);
+        if (!et) continue;
+        debitParEtape[et] = (debitParEtape[et] || 0) + (parseFloat(eng.vitesse_reglee_th) || parseFloat(eng.vitesse_max_th) || 0);
+        if (debitParEtape[et] > plafondDebitTh) {
+            const nomSec = pCible.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
+            return `🚧 Capacité maximale atteinte sur ${nomSec} : le débit sur le maillon ${et} (${Math.round(debitParEtape[et]).toLocaleString()} t/h) dépasserait le plafond de ${plafondDebitTh.toLocaleString()} t/h (calculé pour ${Math.round(masseRestante).toLocaleString()} t sur ${heuresMinChantier}h min au Niv. ${niv}).`;
+        }
+    }
+    return null;
+}
+
 router.post('/assign-sector', requireAuth, async (req, res) => {
     const { targetType, targetId, parcelleIndex } = req.body;
     const userId = req.session.userId;
@@ -1231,6 +1285,15 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
 
         if (pCible && pCible.enAttenteNouveauFilon && pCible.nouveauFilonAt && Date.now() < Number(pCible.nouveauFilonAt)) {
             return res.status(400).json({ error: `⏳ ${nomSecteur} est gelé en attente d'un nouveau filon : impossible d'y affecter du matériel.` });
+        }
+
+        if (prevIdx !== pIdx) {
+            const engVitRes = await pool.query(
+                `SELECT categorie, vitesse_reglee_th, vitesse_max_th FROM ${table} WHERE id = $1`,
+                [targetId]
+            );
+            const errPlafond = await verifierPlafondDebitParcelle(pool, userId, mineRes.rows.at(0), pIdx, engVitRes.rows);
+            if (errPlafond) return res.status(400).json({ error: errPlafond });
         }
 
         if (estForeuse && pCible) {
@@ -1397,9 +1460,9 @@ router.post('/vip-lots/create', requireAuth, async (req, res) => {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Sélectionnez au moins 2 engins pour créer un lot homogène.' });
         }
-        if (selectionIds.length === 0 || selectionIds.length > maxEnginsLot) {
+        if (selectionIds.length === 0) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ error: `Nombre d'engins invalide (entre 1 et ${maxEnginsLot} max par lot).` });
+            return res.status(400).json({ error: 'Aucun engin valide sélectionné pour ce lot.' });
         }
 
         const enginsRes = await client.query(
@@ -1539,10 +1602,6 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Aucun engin sélectionné à ajouter.' });
             }
-            if (membres.length + idsAjouter.length > maxEnginsLot) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ error: `Taille maximale dépassée (${maxEnginsLot} engins max par lot).` });
-            }
 
             const candRes = await client.query(
                 `SELECT * FROM player_fleet WHERE owner_id = $1 AND id = ANY($2::int[]) FOR UPDATE`,
@@ -1623,11 +1682,6 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
             } else {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Ajout groupé réservé aux chaînes 7/7, équipes de décapage ou équipes de sondage.' });
-            }
-
-            if (membres.length + idsAjouter.length > maxEnginsLot) {
-                await client.query('ROLLBACK');
-                return res.status(400).json({ error: `Taille maximale dépassée (${maxEnginsLot} engins max par lot).` });
             }
 
             await client.query(
@@ -1824,6 +1878,12 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
                 if (pCible && pCible.enAttenteNouveauFilon && pCible.nouveauFilonAt && Date.now() < Number(pCible.nouveauFilonAt)) {
                     await client.query('ROLLBACK');
                     return res.status(400).json({ error: `⏳ ${nomSec} est en attente d'un nouveau filon.` });
+                }
+
+                const errPlafondLot = await verifierPlafondDebitParcelle(client, userId, mine, pIdx, membresActifsMove, lotId);
+                if (errPlafondLot) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: errPlafondLot });
                 }
 
                 const niv = Math.min(10, Math.max(1, parseInt(mine.niveau, 10) || 1));

@@ -1413,7 +1413,7 @@ function majMaxQuantiteLotVip() {
         maxDispo = comptes.length > 0 ? Math.min(...comptes) : 0;
     }
 
-    const plafond = Math.min(50, Math.max(0, maxDispo));
+    const plafond = Math.max(0, maxDispo);
     qtyInput.max = String(Math.max(1, plafond));
     qtyInput.value = String(plafond > 0 ? plafond : 1);
     if (qtyLabel) {
