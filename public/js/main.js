@@ -1172,19 +1172,12 @@ function dessinerCarte() {
                 if (p.enCoursRehab) {
                     const rest = Math.max(0, parseFloat(p.remblaiRestant) || 0);
                     const tot = Math.max(1, parseFloat(p.remblaiTotal) || rest);
-                    const finRehabServeurMs = p.rehabFinAt ? new Date(p.rehabFinAt).getTime() : 0;
-                    const totRehabServeurMs = Math.max(1000, parseInt(p.rehabTotalMs, 10) || 0);
-                    const debitChrono = (finRehabServeurMs > 0 && totRehabServeurMs > 0) ? (tot / (totRehabServeurMs / 3600000)) : 0;
-                    const debitRehabReel = Math.max(+(st.debitDecapage * multChefCarte).toFixed(2), +debitChrono.toFixed(2));
-                    const restLive = finRehabServeurMs > 0
-                        ? Math.max(0, (Math.max(0, finRehabServeurMs - Date.now()) / Math.max(1000, totRehabServeurMs)) * tot)
-                        : Math.max(0, rest - debitRehabReel * heuresDejaEcoulees);
+                    const debitRehabReel = +(st.debitDecapage * multChefCarte).toFixed(2);
+                    const restLive = Math.max(0, rest - debitRehabReel * heuresDejaEcoulees);
                     const pctRest = restLive <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((restLive / tot) * 100)));
-                    const secRest = finRehabServeurMs > 0
-                        ? Math.max(0, Math.ceil((finRehabServeurMs - Date.now()) / 1000))
-                        : (debitRehabReel > 0 ? Math.ceil((restLive / debitRehabReel) * 3600) : 0);
-                    const finMs = finRehabServeurMs > 0 ? finRehabServeurMs : (debitRehabReel > 0 ? (Date.now() + secRest * 1000) : 0);
-                    const totMs = totRehabServeurMs > 0 ? totRehabServeurMs : (debitRehabReel > 0 ? Math.max(1000, (tot / debitRehabReel) * 3600 * 1000) : 1);
+                    const secRest = (restLive > 0 && debitRehabReel > 0) ? Math.ceil((restLive / debitRehabReel) * 3600) : 0;
+                    const finMs = (restLive > 0 && debitRehabReel > 0) ? (Date.now() + secRest * 1000) : 0;
+                    const totMs = debitRehabReel > 0 ? Math.max(1000, (tot / debitRehabReel) * 3600 * 1000) : 1;
 
                     if (restLive <= 0 && !window._reloadSecteurFinEnCours) {
                         window._reloadSecteurFinEnCours = true;

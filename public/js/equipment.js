@@ -1126,11 +1126,13 @@ function rendreMesLotsVip() {
                         badgeArretMotif = ` <span class="ui grey mini label">⏸️ À l'arrêt — Carottage non lancé</span>`;
                     }
                 } else if (lot.lotType === 'DECAPAGE') {
-                    if (parcObj.estRehabilitee && !estRehab) {
+                    if (estRehab) {
+                        badgeArretMotif = ` <span class="ui green mini label">🌱 Réhabilitation en cours</span>`;
+                    } else if (parcObj.estRehabilitee) {
                         badgeArretMotif = ` <span class="ui teal mini label">⏸️ À l'arrêt — Réhabilitation terminée</span>`;
-                    } else if (parcObj.estSondee && parcObj.estOuverte && resRest <= 0 && !estRehab) {
+                    } else if (parcObj.estSondee && parcObj.estOuverte && resRest <= 0) {
                         badgeArretMotif = ` <span class="ui orange mini label">⏸️ À l'arrêt — Fosse épuisée (cliquez sur Réhabiliter)</span>`;
-                    } else if (parcObj.estDecapee && !estRehab && !estDecap) {
+                    } else if (parcObj.estDecapee && !estDecap) {
                         badgeArretMotif = ` <span class="ui teal mini label">⏸️ À l'arrêt — Décapage terminé</span>`;
                     } else if (!parcObj.estSondee || !parcObj.estOuverte) {
                         badgeArretMotif = ` <span class="ui grey mini label">⏸️ À l'arrêt — Fosse non ouverte</span>`;
