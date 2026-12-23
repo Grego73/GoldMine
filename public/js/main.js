@@ -3430,6 +3430,7 @@ function naviguerBandeauPubOr(delta) {
     const len = window._goldAdsList.length;
     window._goldAdsIndex = (window._goldAdsIndex + delta + len) % len;
     rendreBandeauPubsOr();
+    demarrerRotationPubsOr();
 }
 
 function rendreBandeauPubsOr() {
@@ -3468,6 +3469,12 @@ function rendreBandeauPubsOr() {
            </div>`
         : `<button type="button" class="ui mini orange button" style="margin:0; padding:4px 10px;" onclick="allerVersMissionTutoriel('clients'); afficherSousOngletVentes('sub-vente-pdg');">🔨 Voir l'enchère</button>`;
 
+    if (!wrap.dataset.hoverBound) {
+        wrap.dataset.hoverBound = '1';
+        wrap.addEventListener('mouseenter', () => { window._goldAdsPaused = true; });
+        wrap.addEventListener('mouseleave', () => { window._goldAdsPaused = false; });
+    }
+
     wrap.style.display = 'block';
     content.innerHTML = `
         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; flex:1; min-width:240px;">
@@ -3493,11 +3500,19 @@ async function chargerBandeauPubsOr() {
     } catch (e) {}
 }
 
-setInterval(() => {
-    if (Array.isArray(window._goldAdsList) && window._goldAdsList.length > 1) {
-        naviguerBandeauPubOr(1);
-    }
-}, 6000);
+function demarrerRotationPubsOr() {
+    clearInterval(window._goldAdsTimer);
+    window._goldAdsTimer = setInterval(() => {
+        const wrap = document.getElementById('gold-ads-banner-wrap');
+        const inputFocus = wrap && wrap.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+        if (!window._goldAdsPaused && !inputFocus && Array.isArray(window._goldAdsList) && window._goldAdsList.length > 1) {
+            const len = window._goldAdsList.length;
+            window._goldAdsIndex = (window._goldAdsIndex + 1) % len;
+            rendreBandeauPubsOr();
+        }
+    }, 8000);
+}
+demarrerRotationPubsOr();
 
 setInterval(() => {
     if (document.visibilityState === 'visible') chargerBandeauPubsOr();
