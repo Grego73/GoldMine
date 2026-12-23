@@ -1014,7 +1014,7 @@ async function executerSynchronisationHorloge() {
                     const debitChaine = permisValide ? Math.min(debitTraitement, d.Lavage) : 0;
 
                     let prodManuelle = 0;
-                    if (idx === parseInt(mine.parcelle_active) && !greve) {
+                    if (idx === parseInt(mine.parcelle_active) && !greve && !p.enLocationPdg) {
                         const detNiv = parseInt(mine.detecteur_niveau) || 0;
                         let multDetecteur = 1.0;
                         if (detNiv === 1) multDetecteur += (parseFloat(cfg.bonusDetecteur1Pct) || 0);
@@ -1088,12 +1088,21 @@ async function executerSynchronisationHorloge() {
                     pendingEvent = EVENTS_CATALOG.at(Math.floor(Math.random() * EVENTS_CATALOG.length));
                 }
 
+                let parcelleActiveMaj = parseInt(mine.parcelle_active, 10) || 0;
+                const pActCheck = parcelles.at(parcelleActiveMaj);
+                if (pActCheck && pActCheck.enLocationPdg) {
+                    const idxDispoOrp = parcelles.findIndex((sec, sIdx) =>
+                        sec && !sec.enLocationPdg && !sec.enCoursRehab && (parseFloat(sec.reserveReelle) || 0) > 0
+                    );
+                    parcelleActiveMaj = idxDispoOrp >= 0 ? idxDispoOrp : 0;
+                }
+
                 await client.query(
                     `UPDATE mines SET stock_or = $1, moral = $2, usure = $3, foreuses = $4,
-                     marketing_points = $5, parcelles = $6, pending_event = $7,
-                     frais_semaine_accumules = $8, updated_at = NOW()
-                     WHERE user_id = $9`,
-                    [stockOr, moral, usureMoyenne, nbTotalPossedes, marketingPoints, JSON.stringify(parcelles), pendingEvent ? JSON.stringify(pendingEvent) : null, fraisSemaine, mine.user_id]
+                     marketing_points = $5, parcelles = $6, parcelle_active = $7, pending_event = $8,
+                     frais_semaine_accumules = $9, updated_at = NOW()
+                     WHERE user_id = $10`,
+                    [stockOr, moral, usureMoyenne, nbTotalPossedes, marketingPoints, JSON.stringify(parcelles), parcelleActiveMaj, pendingEvent ? JSON.stringify(pendingEvent) : null, fraisSemaine, mine.user_id]
                 );
 
                 if (pannesNoms.length > 0) {
