@@ -1824,16 +1824,24 @@ router.get('/parcel-leases', requireAuth, async (req, res) => {
 router.post('/parcel-leases/list', requireAuth, async (req, res) => {
     const parcelleIndex = parseInt(req.body.parcelleIndex, 10);
     const royaltyRaw = parseFloat(req.body.royaltyPct);
+    const acompteRaw = parseFloat(req.body.acomptePct) || 0;
     const cfg = getGameConfig();
     const userId = req.session.userId;
 
     const minRoy = parseFloat(cfg.royaltyParcelleMinPct) || 0.05;
     const maxRoy = parseFloat(cfg.royaltyParcelleMaxPct) || 0.50;
+    const maxAcompte = parseFloat(cfg.acompteParcelleMaxPct) || 0.20;
     const royaltyPct = +(royaltyRaw / 100).toFixed(3);
+    const acomptePct = +Math.max(0, acompteRaw / 100).toFixed(3);
 
     if (isNaN(royaltyPct) || royaltyPct < minRoy || royaltyPct > maxRoy) {
         return res.status(400).json({
             error: `Taux de royalties invalide (doit être compris entre ${Math.round(minRoy * 100)}% et ${Math.round(maxRoy * 100)}%).`
+        });
+    }
+    if (acomptePct > maxAcompte) {
+        return res.status(400).json({
+            error: `Acompte trop élevé (maximum autorisé : ${Math.round(maxAcompte * 100)}% de la valeur estimée du gisement).`
         });
     }
 
@@ -1892,10 +1900,17 @@ router.post('/parcel-leases/list', requireAuth, async (req, res) => {
         const prof = parseInt(p.profondeurMetres, 10) || calculerProfondeurSecteur(parcelleIndex);
         const estOuv = p.estSondee && (p.estOuverte !== undefined ? p.estOuverte : false);
         const estDec = Boolean(p.estDecapee);
+        const resGisement = parseFloat(p.reserveReelle) || 1000;
+        const purGisement = parseFloat(p.pureteReelle) || 3.0;
+
+        const mktRes = await client.query('SELECT cours_or FROM market_state WHERE id = 1');
+        const coursOrActuel = parseFloat(mktRes.rows.at(0)?.cours_or) || parseFloat(cfg.coursOrInitial) || 60;
+        const acomptePctReel = p.estSondee ? acomptePct : 0;
+        const acompteEuros = acomptePctReel > 0 ? Math.round(resGisement * purGisement * coursOrActuel * acomptePctReel) : 0;
 
         await client.query(
-            `INSERT INTO parcel_leases (owner_id, owner_parcelle_index, parcelle_nom, profondeur_metres, stade_initial, est_sondee, est_ouverte, est_decapee, steriles_total, steriles_restants, permis_eau_statut, permis_eau_expire_at, reserve_initiale, reserve_restante, purete_reelle, royalty_pct, statut)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14, $15, 'DISPONIBLE')`,
+            `INSERT INTO parcel_leases (owner_id, owner_parcelle_index, parcelle_nom, profondeur_metres, stade_initial, est_sondee, est_ouverte, est_decapee, steriles_total, steriles_restants, permis_eau_statut, permis_eau_expire_at, reserve_initiale, reserve_restante, purete_reelle, royalty_pct, acompte_pct, acompte_euros, statut)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14, $15, $16, $17, 'DISPONIBLE')`,
             [
                 userId,
                 parcelleIndex,
@@ -1909,16 +1924,19 @@ router.post('/parcel-leases/list', requireAuth, async (req, res) => {
                 parseFloat(p.sterilesRestants) || 0,
                 p.permisEauStatut || null,
                 p.permisEauExpireAt || null,
-                parseFloat(p.reserveReelle) || 1000,
-                parseFloat(p.pureteReelle) || 3.0,
-                royaltyPct
+                resGisement,
+                purGisement,
+                royaltyPct,
+                acomptePctReel,
+                acompteEuros
             ]
         );
 
-        parcelles[parcelleIndex] = { ...p, enLocationPdg: true, locationStatut: 'DISPONIBLE', locationRoyaltyPct: royaltyPct };
+        parcelles[parcelleIndex] = { ...p, enLocationPdg: true, locationStatut: 'DISPONIBLE', locationRoyaltyPct: royaltyPct, locationAcompteEuros: acompteEuros };
         await client.query('UPDATE mines SET parcelles = $1, parcelle_active = $2 WHERE user_id = $3', [JSON.stringify(parcelles), nouvelleParcelleActive, userId]);
 
-        const msg = `📜 Concession ${p.nom} (${stade.label}) mise en location contre ${Math.round(royaltyPct * 100)}% de royalties sur l’or récolté.`;
+        const infoAcompteMsg = acompteEuros > 0 ? ` + acompte de ${acompteEuros.toLocaleString()} € (${Math.round(acomptePctReel * 100)}%)` : '';
+        const msg = `📜 Concession ${p.nom} (${stade.label}) mise en location contre ${Math.round(royaltyPct * 100)}% de royalties${infoAcompteMsg}.`;
         await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`, [userId, username, msg]);
 
         await client.query('COMMIT');
@@ -1967,10 +1985,21 @@ router.post('/parcel-leases/rent', requireAuth, async (req, res) => {
             return res.status(400).json({ error: `Plafond atteint : maximum ${maxBaux} concessions louées simultanément.` });
         }
 
-        const renterMineRes = await client.query('SELECT parcelles FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const renterMineRes = await client.query('SELECT argent, parcelles FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
         const ownerMineRes = await client.query('SELECT parcelles FROM mines WHERE user_id = $1 FOR UPDATE', [lease.owner_id]);
         const renterUserRes = await client.query('SELECT username FROM users WHERE id = $1', [userId]);
         const renterName = renterUserRes.rows.at(0).username;
+
+        const acompteAPayer = Math.max(0, parseFloat(lease.acompte_euros) || 0);
+        const argentLocataire = parseFloat(renterMineRes.rows.at(0)?.argent) || 0;
+        if (acompteAPayer > 0 && argentLocataire < acompteAPayer) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Trésorerie insuffisante pour régler l’acompte de signature (${acompteAPayer.toLocaleString()} € requis).` });
+        }
+        if (acompteAPayer > 0) {
+            await client.query('UPDATE mines SET argent = argent - $1 WHERE user_id = $2', [acompteAPayer, userId]);
+            await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [acompteAPayer, lease.owner_id]);
+        }
 
         const renterParcs = Array.isArray(renterMineRes.rows.at(0).parcelles) ? [...renterMineRes.rows.at(0).parcelles] : [];
         const newIdx = renterParcs.length;
@@ -2020,8 +2049,10 @@ router.post('/parcel-leases/rent', requireAuth, async (req, res) => {
         }
 
         const royPct = Math.round((parseFloat(lease.royalty_pct) || 0) * 100);
-        const msgRenter = `🤝 Bail signé pour ${lease.parcelle_nom} (${lease.owner_name}) — Royalties : ${royPct}% de l’or récolté reversé au propriétaire.`;
-        const msgOwner = `🤝 Votre concession ${lease.parcelle_nom} a été louée par ${renterName} (${royPct}% de royalties sur sa récolte) !`;
+        const txtAcompteRenter = acompteAPayer > 0 ? ` • Acompte versé : -${acompteAPayer.toLocaleString()} €` : '';
+        const txtAcompteOwner = acompteAPayer > 0 ? ` • Acompte reçu : +${acompteAPayer.toLocaleString()} €` : '';
+        const msgRenter = `🤝 Bail signé pour ${lease.parcelle_nom} (${lease.owner_name}) — Royalties : ${royPct}% de l’or récolté${txtAcompteRenter}.`;
+        const msgOwner = `🤝 Votre concession ${lease.parcelle_nom} a été louée par ${renterName} (${royPct}% de royalties${txtAcompteOwner}) !`;
         await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`, [userId, renterName, msgRenter]);
         await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`, [lease.owner_id, lease.owner_name, msgOwner]);
 
