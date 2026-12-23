@@ -1855,9 +1855,12 @@ router.post('/parcel-leases/list', requireAuth, async (req, res) => {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Le Secteur A (concession de départ) ne peut pas être mis en location.' });
         }
-        if (parcelleIndex === parseInt(mine.parcelle_active, 10)) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Déplacez d’abord vos orpailleurs manuels vers un autre secteur avant de louer celui-ci.' });
+        let nouvelleParcelleActive = parseInt(mine.parcelle_active, 10) || 0;
+        if (parcelleIndex === nouvelleParcelleActive) {
+            const idxRepli = parcelles.findIndex((sec, sIdx) =>
+                sIdx !== parcelleIndex && sec && !sec.enLocationPdg && !sec.enCoursRehab && (parseFloat(sec.reserveReelle) || 0) > 0
+            );
+            nouvelleParcelleActive = idxRepli >= 0 ? idxRepli : 0;
         }
         if (p.enLocationPdg) {
             await client.query('ROLLBACK');
@@ -1913,7 +1916,7 @@ router.post('/parcel-leases/list', requireAuth, async (req, res) => {
         );
 
         parcelles[parcelleIndex] = { ...p, enLocationPdg: true, locationStatut: 'DISPONIBLE', locationRoyaltyPct: royaltyPct };
-        await client.query('UPDATE mines SET parcelles = $1 WHERE user_id = $2', [JSON.stringify(parcelles), userId]);
+        await client.query('UPDATE mines SET parcelles = $1, parcelle_active = $2 WHERE user_id = $3', [JSON.stringify(parcelles), nouvelleParcelleActive, userId]);
 
         const msg = `📜 Concession ${p.nom} (${stade.label}) mise en location contre ${Math.round(royaltyPct * 100)}% de royalties sur l’or récolté.`;
         await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`, [userId, username, msg]);

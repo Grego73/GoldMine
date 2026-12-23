@@ -1056,15 +1056,24 @@ function dessinerCarte() {
         if (p.enLocationPdg) {
             const royPctAff = Math.round((parseFloat(p.locationRoyaltyPct) || 0.15) * 100);
             const estLouee = p.locationStatut === 'EN_COURS';
+            div.style.border = estLouee ? '2px solid #a855f7' : '2px solid #f59e0b';
+            div.style.background = estLouee
+                ? 'linear-gradient(180deg, rgba(88, 28, 135, 0.28) 0%, #1c1917 100%)'
+                : 'linear-gradient(180deg, rgba(180, 83, 9, 0.25) 0%, #1c1917 100%)';
             div.innerHTML = `
-                <div class="ui purple label">${estLouee ? '🤝 LOUÉE À PDG' : '📜 EN OFFRE BAIL'} • ${prof}m</div>
-                <h4 style="margin:4px 0; color:#c084fc;">${p.nom}</h4>
+                <div class="ui ${estLouee ? 'purple' : 'orange'} label">${estLouee ? '🤝 LOUÉE À PDG' : '📜 EN OFFRE BAIL'} • ${prof}m</div>
+                <h4 style="margin:4px 0; color:${estLouee ? '#c084fc' : '#fbbf24'};">${p.nom}</h4>
                 <div style="font-size:0.84em; color:#d6d3d1;">${estLouee ? `Locataire : <strong>${p.locationRenterName || 'PDG'}</strong>` : 'En attente d’un preneur'}</div>
                 <div style="font-size:0.84em; color:#fbbf24; margin-top:3px;">👑 Royalties : <strong>${royPctAff}% de l’or récolté</strong></div>
-                <div style="font-size:0.78em; color:#a8a29e; margin-top:5px;">🔒 Exploitation verrouillée (gérée via le panneau Baux PDG ci-dessous)</div>
+                <div style="font-size:0.78em; color:#a8a29e; margin-top:5px;">🔒 Exploitation verrouillée (gérée via le panneau Baux PDG)</div>
             `;
             grid.appendChild(div);
             return;
+        }
+
+        if (p.isLeased) {
+            div.style.border = '2px solid #9333ea';
+            div.style.background = 'linear-gradient(180deg, rgba(88, 28, 135, 0.22) 0%, #1c1917 100%)';
         }
 
         const badgeBailLocataire = p.isLeased
