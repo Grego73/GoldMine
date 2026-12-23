@@ -15,7 +15,8 @@
 document.addEventListener('DOMContentLoaded', async () => {
     const elAdmin = document.querySelector('.app-version');
     const elPublic = document.getElementById('app-version');
-    if (!elAdmin && !elPublic) return;
+    const elFooter = document.getElementById('footer-app-version');
+    if (!elAdmin && !elPublic && !elFooter) return;
 
     try {
         const res = await fetch('/api/version?t=' + Date.now());
@@ -28,8 +29,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (elPublic) {
             elPublic.textContent = `v${data.version}`;
         }
+        if (elFooter) {
+            elFooter.textContent = `v${data.version}`;
+        }
     } catch (err) {
         if (elAdmin) elAdmin.textContent = '⚠️ Version inaccessible';
     }
 });
-
