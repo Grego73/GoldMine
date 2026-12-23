@@ -700,6 +700,7 @@ async function initDB() {
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS cadre_levels JSONB DEFAULT '{}'::jsonb;
 
             INSERT INTO game_settings (key, value, label) VALUES
+                ('coutPubBandeauHeure', 500, 'Coût par heure de diffusion d’une annonce publicitaire sur le bandeau haut (€/h)'),
                 ('royaltyParcelleMinPct', 0.05, 'Royalties minimum exigibles lors de la location d’une parcelle (0.05 = 5%)'),
                 ('royaltyParcelleMaxPct', 0.50, 'Royalties maximum exigibles lors de la location d’une parcelle (0.50 = 50%)'),
                 ('maxBauxParcellesLocataire', 3, 'Nombre maximum de parcelles louées simultanément par un PDG locataire'),

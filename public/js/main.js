@@ -3519,8 +3519,16 @@ function rendreBandeauPubsOr() {
            </div>`
         : '';
 
+    const estPubParcelle = ad.type_pub === 'PARCELLE' || ad.mode_vente === 'BAIL_PARCELLE';
+    const royAdPct = Math.round((parseFloat(ad.royalty_pct) || 0) * 100);
+
     const actionHtml = estMonAnnonce
         ? `<span class="ui yellow mini label">Votre annonce en diffusion</span>`
+        : estPubParcelle
+        ? `<div style="display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap;">
+               <button type="button" class="ui mini purple button" style="margin:0; padding:4px 10px;" onclick="signerBailParcelle(${ad.lease_id})">🤝 Louer (${royAdPct}% roy.)</button>
+               <button type="button" class="ui mini basic purple button" style="margin:0; padding:4px 8px;" onclick="allerVersMissionTutoriel('baux')">🗺️ Voir Baux</button>
+           </div>`
         : ad.mode_vente === 'VENTE_DIRECTE'
         ? `<div style="display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap;">
                <input type="number" id="banner-ad-qte-${ad.listing_id}" min="1" max="${maxG}" value="${defautG}" style="width:68px; padding:3px 6px; background:#141210; color:#fbbf24; border:1px solid #b45309; border-radius:4px; font-weight:800; text-align:center;">
@@ -3528,6 +3536,13 @@ function rendreBandeauPubsOr() {
                <button type="button" class="ui mini green button" style="margin:0; padding:4px 10px;" onclick="acheterOrPartiel(${ad.listing_id}, document.getElementById('banner-ad-qte-${ad.listing_id}').value)">🪙 Acheter</button>
            </div>`
         : `<button type="button" class="ui mini orange button" style="margin:0; padding:4px 10px;" onclick="allerVersMissionTutoriel('clients'); afficherSousOngletVentes('sub-vente-pdg');">🔨 Voir l'enchère</button>`;
+
+    const badgeTypePub = estPubParcelle
+        ? `<span class="ui purple mini label" style="margin:0;">📣 BAIL PARCELLE</span>`
+        : `<span class="ui yellow mini label" style="margin:0;">📣 ANNONCE OR</span>`;
+    const detailsPub = estPubParcelle
+        ? `(${ad.parcelle_nom || 'Parcelle'} • ${ad.profondeur_metres || 20} m • ${royAdPct}% royalties)`
+        : `(${maxG.toLocaleString()} g dispo • ${Number(ad.prix_gramme).toFixed(2)} €/g)`;
 
     if (!wrap.dataset.hoverBound) {
         wrap.dataset.hoverBound = '1';
@@ -3538,10 +3553,10 @@ function rendreBandeauPubsOr() {
     wrap.style.display = 'block';
     content.innerHTML = `
         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; flex:1; min-width:240px;">
-            <span class="ui yellow mini label" style="margin:0;">📣 ANNONCE OR</span>
+            ${badgeTypePub}
             <strong style="color:#fbbf24;">${ad.seller_name}</strong>
             <span style="color:#f5f5f4; font-size:0.9em;">« ${ad.slogan} »</span>
-            <span style="color:#34d399; font-weight:800; font-size:0.88em;">(${maxG.toLocaleString()} g dispo • ${Number(ad.prix_gramme).toFixed(2)} €/g)</span>
+            <span style="color:#34d399; font-weight:800; font-size:0.88em;">${detailsPub}</span>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             ${actionHtml}
@@ -3649,13 +3664,15 @@ async function chargerPanneauBauxParcelles() {
         ...(data.mesOffres || []).map(l => {
             const royPct = Math.round((parseFloat(l.royalty_pct) || 0.15) * 100);
             const isEnCours = l.statut === 'EN_COURS';
+            const nomEsc = String(l.parcelle_nom || 'Parcelle').replace(/'/g, "\\'");
+            const btnPubBail = `<button type="button" class="ui mini yellow button" style="margin-right:4px;" onclick="diffuserPubBailParcelle(${l.id}, '${nomEsc}', ${l.profondeur_metres || 20}, ${royPct})">📣 Pub</button>`;
             return `
                 <tr>
                     <td><span class="ui purple mini label">Propriétaire</span> <strong>${l.parcelle_nom}</strong> (${l.profondeur_metres} m)</td>
                     <td>${libelleStadeBail(l)}</td>
                     <td>${isEnCours ? `Locataire : <strong>${l.renter_name || 'PDG'}</strong>` : 'En attente de preneur'}</td>
                     <td><strong class="gold-text">${royPct}%</strong> (${+(parseFloat(l.total_royalties_or) || 0).toFixed(1)} g reçus)</td>
-                    <td>${isEnCours ? '<span style="color:#34d399; font-size:0.85em;">Bail actif</span>' : `<button class="ui mini red button" onclick="annulerOuResilierBail(${l.id})">↩️ Retirer</button>`}</td>
+                    <td style="white-space:nowrap;">${isEnCours ? '<span style="color:#34d399; font-size:0.85em;">Bail actif</span>' : `${btnPubBail}<button class="ui mini red button" onclick="annulerOuResilierBail(${l.id})">↩️ Retirer</button>`}</td>
                 </tr>
             `;
         }),
@@ -3739,6 +3756,27 @@ async function publierBailParcelle() {
     if (data.success) await chargerEtatJeu(); chargerBandeauPubsOr();
 }
 
+async function diffuserPubBailParcelle(leaseId, parcelleNom, profondeur, royPct) {
+    const tarifH = Math.round(parseFloat(CONFIG.coutPubBandeauHeure) || 500);
+    const dureeStr = prompt(`Durée d’affichage de l’annonce de bail sur le bandeau haut (1 à 24 heures — ${tarifH} €/h + 2 pts Notoriété) :`, '4');
+    if (!dureeStr) return;
+    const dureeHeures = Math.max(1, Math.min(24, parseInt(dureeStr, 10) || 4));
+    const slogan = prompt('Slogan publicitaire affiché sous le menu (110 caractères max) :', `Concession ${parcelleNom} (${profondeur} m) à louer — ${royPct}% royalties seulement !`);
+    if (slogan === null) return;
+
+    const res = await fetch('/api/gold-ads/publish-lease', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leaseId, dureeHeures, slogan })
+    });
+    const data = await res.json();
+    afficherToast(data.message || data.error, !data.success);
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerBandeauPubsOr();
+    }
+}
+
 async function signerBailParcelle(leaseId) {
     const res = await fetch('/api/game/parcel-leases/rent', {
         method: 'POST',
@@ -3747,7 +3785,10 @@ async function signerBailParcelle(leaseId) {
     });
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
-    if (data.success) await chargerEtatJeu();
+    if (data.success) {
+        await chargerEtatJeu();
+        await chargerBandeauPubsOr();
+    }
 }
 
 async function annulerOuResilierBail(leaseId) {

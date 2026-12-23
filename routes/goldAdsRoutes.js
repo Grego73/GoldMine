@@ -16,12 +16,17 @@ async function assurerTableGoldAds(db = pool) {
     await db.query(`
         CREATE TABLE IF NOT EXISTS gold_market_ads (
             id SERIAL PRIMARY KEY,
-            listing_id INTEGER UNIQUE NOT NULL REFERENCES gold_market_listings(id) ON DELETE CASCADE,
+            listing_id INTEGER UNIQUE DEFAULT NULL REFERENCES gold_market_listings(id) ON DELETE CASCADE,
+            lease_id INTEGER UNIQUE DEFAULT NULL REFERENCES parcel_leases(id) ON DELETE CASCADE,
+            type_pub VARCHAR(20) NOT NULL DEFAULT 'OR',
             seller_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             slogan VARCHAR(110) NOT NULL,
             expires_at TIMESTAMP NOT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
+        );
+        ALTER TABLE gold_market_ads ALTER COLUMN listing_id DROP NOT NULL;
+        ALTER TABLE gold_market_ads ADD COLUMN IF NOT EXISTS lease_id INTEGER UNIQUE DEFAULT NULL REFERENCES parcel_leases(id) ON DELETE CASCADE;
+        ALTER TABLE gold_market_ads ADD COLUMN IF NOT EXISTS type_pub VARCHAR(20) NOT NULL DEFAULT 'OR';
     `);
 }
 
@@ -30,12 +35,17 @@ async function assurerTableGoldAds(db = pool) {
 // =========================================================================
 router.get('/', requireAuth, async (req, res) => {
     try {
+        const cfg = getGameConfig();
+        const coutPubHeure = parseFloat(cfg.coutPubBandeauHeure) || 500;
         await assurerTableGoldAds();
         await pool.query(`DELETE FROM gold_market_ads WHERE expires_at <= NOW()`);
 
-        const adsRes = await pool.query(`
-            SELECT a.id AS ad_id, a.listing_id, a.seller_id, a.slogan, a.expires_at AS ad_expires_at,
+        const adsOrRes = await pool.query(`
+            SELECT a.id AS ad_id, 'OR' AS type_pub, a.listing_id, NULL::integer AS lease_id,
+                   a.seller_id, a.slogan, a.expires_at AS ad_expires_at, a.created_at,
                    g.mode_vente, g.quantite_grammes, g.prix_actuel, g.expires_at AS listing_expires_at,
+                   NULL::varchar AS parcelle_nom, NULL::integer AS profondeur_metres,
+                   NULL::numeric AS royalty_pct, NULL::numeric AS purete_reelle, NULL::boolean AS est_sondee,
                    u.username AS seller_name
             FROM gold_market_ads a
             JOIN gold_market_listings g ON g.id = a.listing_id
@@ -43,11 +53,26 @@ router.get('/', requireAuth, async (req, res) => {
             WHERE a.expires_at > NOW()
               AND g.expires_at > NOW()
               AND g.quantite_grammes >= 1
-            ORDER BY a.created_at DESC
-            LIMIT $1
-        `, [MAX_PUBS_ACTIVES_BANDEAU]);
+        `);
 
-        const ads = adsRes.rows.map(r => {
+        const adsParcRes = await pool.query(`
+            SELECT a.id AS ad_id, 'PARCELLE' AS type_pub, NULL::integer AS listing_id, a.lease_id,
+                   a.seller_id, a.slogan, a.expires_at AS ad_expires_at, a.created_at,
+                   'BAIL_PARCELLE' AS mode_vente, l.reserve_restante AS quantite_grammes, 0::numeric AS prix_actuel, a.expires_at AS listing_expires_at,
+                   l.parcelle_nom, l.profondeur_metres, l.royalty_pct, l.purete_reelle, l.est_sondee,
+                   u.username AS seller_name
+            FROM gold_market_ads a
+            JOIN parcel_leases l ON l.id = a.lease_id
+            JOIN users u ON u.id = a.seller_id
+            WHERE a.expires_at > NOW()
+              AND l.statut = 'DISPONIBLE'
+        `);
+
+        const toutesAds = [...adsOrRes.rows, ...adsParcRes.rows]
+            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+            .slice(0, MAX_PUBS_ACTIVES_BANDEAU);
+
+        const ads = toutesAds.map(r => {
             const qte = parseFloat(r.quantite_grammes) || 0;
             const prixTot = parseFloat(r.prix_actuel) || 0;
             const prixGr = qte > 0 ? +(prixTot / qte).toFixed(2) : 0;
@@ -55,14 +80,16 @@ router.get('/', requireAuth, async (req, res) => {
                 ...r,
                 quantite_grammes: qte,
                 prix_actuel: prixTot,
-                prix_gramme: prixGr
+                prix_gramme: prixGr,
+                royalty_pct: parseFloat(r.royalty_pct) || 0,
+                purete_reelle: parseFloat(r.purete_reelle) || 0
             };
         });
 
         res.json({
             ads,
             maxAds: MAX_PUBS_ACTIVES_BANDEAU,
-            coutPub: 500
+            coutPub: coutPubHeure
         });
     } catch (err) {
         console.error('Erreur GET /api/gold-ads :', err);
@@ -142,6 +169,84 @@ router.post('/publish', requireAuth, async (req, res) => {
         await client.query('ROLLBACK');
         console.error('Erreur POST /api/gold-ads/publish :', err);
         res.status(500).json({ error: 'Erreur lors de la diffusion de la publicité' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 2B. DIFFUSER UNE PUBLICITÉ SUR LE BANDEAU HAUT POUR UNE LOCATION DE PARCELLE
+// =========================================================================
+router.post('/publish-lease', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const leaseId = parseInt(req.body.leaseId, 10);
+    const dureeHeures = Math.max(1, Math.min(24, parseInt(req.body.dureeHeures, 10) || 4));
+    const sloganBrut = String(req.body.slogan || '').trim().slice(0, 110);
+    const cfg = getGameConfig();
+    const coutPubHeure = parseFloat(cfg.coutPubBandeauHeure) || 500;
+
+    if (!leaseId) return res.status(400).json({ error: 'Offre de bail invalide.' });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await assurerTableGoldAds(client);
+        await client.query(`DELETE FROM gold_market_ads WHERE expires_at <= NOW()`);
+
+        const countRes = await client.query(`SELECT COUNT(*) AS cnt FROM gold_market_ads WHERE expires_at > NOW()`);
+        const nbActives = parseInt(countRes.rows.at(0)?.cnt, 10) || 0;
+        if (nbActives >= MAX_PUBS_ACTIVES_BANDEAU) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Le bandeau publicitaire est complet (${MAX_PUBS_ACTIVES_BANDEAU}/${MAX_PUBS_ACTIVES_BANDEAU} annonces en cours). Réessayez bientôt !` });
+        }
+
+        const leaseRes = await client.query(
+            `SELECT l.*, u.username FROM parcel_leases l JOIN users u ON u.id = l.owner_id WHERE l.id = $1 AND l.owner_id = $2 FOR UPDATE OF l`,
+            [leaseId, userId]
+        );
+        if (leaseRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Offre de location introuvable ou ne vous appartient pas.' });
+        }
+
+        const lease = leaseRes.rows.at(0);
+        if (lease.statut !== 'DISPONIBLE') {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Cette concession est déjà louée ou retirée.' });
+        }
+
+        const coutPub = Math.round(coutPubHeure * dureeHeures);
+        const mineRes = await client.query('SELECT argent FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const argent = parseFloat(mineRes.rows.at(0)?.argent) || 0;
+        if (argent < coutPub) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Trésorerie insuffisante pour diffuser cette publicité (${coutPub.toLocaleString()} € requis pour ${dureeHeures}h).` });
+        }
+
+        const royPct = Math.round((parseFloat(lease.royalty_pct) || 0.15) * 100);
+        const infoTeneur = lease.est_sondee ? ` (${lease.purete_reelle} g/t)` : ' (à sonder)';
+        const sloganFinal = sloganBrut || `Concession ${lease.parcelle_nom} (${lease.profondeur_metres} m)${infoTeneur} à louer — ${royPct}% royalties !`;
+        const adExpiresAt = new Date(Date.now() + dureeHeures * 3600 * 1000);
+
+        await client.query(`UPDATE mines SET argent = argent - $1, marketing_points = COALESCE(marketing_points, 10) + 2 WHERE user_id = $2`, [coutPub, userId]);
+        await client.query(
+            `INSERT INTO gold_market_ads (lease_id, type_pub, seller_id, slogan, expires_at)
+             VALUES ($1, 'PARCELLE', $2, $3, $4)
+             ON CONFLICT (lease_id) DO UPDATE SET slogan = EXCLUDED.slogan, expires_at = EXCLUDED.expires_at, created_at = NOW()`,
+            [leaseId, userId, sloganFinal, adExpiresAt]
+        );
+
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`,
+            [userId, lease.username, `📣 Publicité bail diffusée sur le bandeau (${dureeHeures}h, -${coutPub.toLocaleString()} €) : "${sloganFinal}"`]
+        );
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: `📣 Annonce de location diffusée sur le bandeau pendant ${dureeHeures}h (+2 pts Notoriété) !` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /api/gold-ads/publish-lease :', err);
+        res.status(500).json({ error: 'Erreur lors de la diffusion de l’annonce de bail' });
     } finally {
         client.release();
     }
