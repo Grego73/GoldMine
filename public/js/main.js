@@ -3270,11 +3270,13 @@ async function chargerMarcheOrPdg() {
                     ? '<span class="ui green label">🏷️ Direct</span>'
                     : '<span class="ui orange label">🔨 Enchère</span>';
                 const infoBidder = l.mode_vente === 'ENCHERE'
-                    ? (l.bidder_name ? `<br><small style="color:#38bdf8;">Meneur : ${l.bidder_name}</small>` : '<br><small style="color:#a8a29e;">Aucune offre</small>')
+                    ? (l.bidder_name
+                        ? `<br><small style="color:#38bdf8;">Meneur : ${l.bidder_name}</small> <button type="button" class="ui mini basic blue button" style="padding:2px 6px; margin-left:4px;" onclick="ouvrirDetailEncheresLot(${l.id}, ${Math.round(qte)})">🔍 Détails</button>`
+                        : '<br><small style="color:#a8a29e;">Aucune offre</small>')
                     : '';
                 const btnPub = `<button class="ui mini yellow button" style="margin-right:4px;" onclick="diffuserPubLotOr(${l.id}, ${Math.round(qte)}, '${prixGr}')">📣 Pub</button>`;
                 const btn = (l.mode_vente === 'ENCHERE' && l.highest_bidder_id)
-                    ? `${btnPub}<span style="color:#fbbf24; font-size:0.85em;">Enchère en cours</span>`
+                    ? `${btnPub}<button type="button" class="ui mini blue button" onclick="ouvrirDetailEncheresLot(${l.id}, ${Math.round(qte)})">🔍 Voir les offres</button>`
                     : `${btnPub}<button class="ui mini red button" onclick="actionLotOrPdg(${l.id}, 'CANCEL')">↩️ Retirer</button>`;
                 return `
                     <tr>
@@ -3344,6 +3346,64 @@ async function chargerMarcheOrPdg() {
             }).join('');
         }
     }
+}
+
+async function ouvrirDetailEncheresLot(listingId, qte) {
+    let overlay = document.getElementById('modal-detail-encheres');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'modal-detail-encheres';
+        overlay.className = 'modal-overlay';
+        overlay.onclick = (e) => { if (e.target === overlay) overlay.style.display = 'none'; };
+        document.body.appendChild(overlay);
+    }
+
+    overlay.innerHTML = `
+        <div class="modal-box" style="max-width:460px; border:1px solid #fbbf24;">
+            <h3 style="color:#fbbf24; margin-top:0; border-bottom:1px solid #44403c; padding-bottom:10px;">
+                🔨 Enchères en cours — Lot de ${Number(qte).toLocaleString()} g
+            </h3>
+            <div style="text-align:center; color:#a8a29e; padding:16px;">Chargement des offres...</div>
+        </div>
+    `;
+    overlay.style.display = 'flex';
+
+    const res = await fetch(`/api/game/gold-market/${listingId}/bids`);
+    const bids = res.ok ? await res.json() : [];
+
+    const rowsHtml = bids.length === 0
+        ? `<tr><td colspan="4" style="text-align:center; color:#a8a29e;">Aucune offre enregistrée pour le moment.</td></tr>`
+        : bids.map((b, idx) => {
+            const dt = new Date(b.created_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            const montant = parseFloat(b.montant) || 0;
+            const prixGr = qte > 0 ? (montant / qte).toFixed(2) : '0.00';
+            const badgeTop = idx === 0 ? '<span class="ui green mini label">🥇 Meneur</span> ' : '';
+            return `
+                <tr style="${idx === 0 ? 'background:rgba(16,185,129,0.12);' : ''}">
+                    <td>${badgeTop}<strong>${b.bidder_name}</strong></td>
+                    <td class="money-text"><strong>${Math.round(montant).toLocaleString()} €</strong></td>
+                    <td style="color:#fbbf24;">${prixGr} €/g</td>
+                    <td style="color:#a8a29e; font-size:0.84em;">${dt}</td>
+                </tr>
+            `;
+        }).join('');
+
+    overlay.innerHTML = `
+        <div class="modal-box" style="max-width:500px; border:1px solid #fbbf24;">
+            <h3 style="color:#fbbf24; margin-top:0; border-bottom:1px solid #44403c; padding-bottom:10px;">
+                🔨 Historique des Enchères — Lot de ${Number(qte).toLocaleString()} g (${bids.length} offre${bids.length > 1 ? 's' : ''})
+            </h3>
+            <div style="max-height:300px; overflow-y:auto; margin-bottom:14px;">
+                <table class="ui table" style="margin:0;">
+                    <thead>
+                        <tr><th>PDG</th><th>Montant</th><th>Prix/g</th><th>Date</th></tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>
+            <button type="button" class="ui fluid yellow button" onclick="document.getElementById('modal-detail-encheres').style.display='none'">Fermer</button>
+        </div>
+    `;
 }
 
 async function publierLotOrPdg() {

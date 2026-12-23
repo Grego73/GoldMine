@@ -1650,6 +1650,10 @@ router.post('/gold-market/buy-or-bid', requireAuth, async (req, res) => {
             `UPDATE gold_market_listings SET prix_actuel = $1, highest_bidder_id = $2 WHERE id = $3`,
             [offre, userId, listingId]
         );
+        await client.query(
+            `INSERT INTO gold_market_bids (listing_id, bidder_id, bidder_name, montant) VALUES ($1, $2, $3, $4)`,
+            [listingId, userId, buyerName, offre]
+        );
 
         const msgBid = `🔨 Enchère placée sur ${qte} g d'or (${lot.seller_name}) : ${offre.toLocaleString()} € !`;
         await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`, [userId, buyerName, msgBid]);
@@ -1662,6 +1666,25 @@ router.post('/gold-market/buy-or-bid', requireAuth, async (req, res) => {
         res.status(500).json({ error: 'Erreur lors de la transaction sur le marché de l’or' });
     } finally {
         client.release();
+    }
+});
+
+router.get('/gold-market/:id/bids', requireAuth, async (req, res) => {
+    try {
+        const listingId = parseInt(req.params.id, 10);
+        if (!listingId) return res.status(400).json({ error: 'Lot invalide' });
+
+        const bidsRes = await pool.query(
+            `SELECT id, bidder_name, montant, created_at
+             FROM gold_market_bids
+             WHERE listing_id = $1
+             ORDER BY montant DESC, id DESC`,
+            [listingId]
+        );
+        res.json(bidsRes.rows);
+    } catch (err) {
+        console.error('Erreur GET /gold-market/:id/bids :', err);
+        res.status(500).json({ error: 'Erreur chargement historique des enchères' });
     }
 });
 

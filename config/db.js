@@ -525,6 +525,16 @@ async function initDB() {
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS gold_market_bids (
+                id SERIAL PRIMARY KEY,
+                listing_id INTEGER REFERENCES gold_market_listings(id) ON DELETE CASCADE,
+                bidder_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                bidder_name VARCHAR(50) NOT NULL,
+                montant NUMERIC NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_gold_market_bids_listing ON gold_market_bids (listing_id, id DESC);
+
             ALTER TABLE market_state ADD COLUMN IF NOT EXISTS taux_promoteur_actuel NUMERIC DEFAULT 0.82;
             ALTER TABLE market_state ADD COLUMN IF NOT EXISTS historique_promoteur JSONB DEFAULT '[]';
 
