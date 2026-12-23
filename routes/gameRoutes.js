@@ -1348,11 +1348,11 @@ router.get('/sales-logs', requireAuth, async (req, res) => {
         const limit = 30;
         const offset = (page - 1) * limit;
 
-        let filtreSql = `AND client_nom NOT LIKE '%Promoteur Express%' AND client_nom NOT LIKE '%PDG%' AND client_nom NOT LIKE '🏷️%' AND client_nom NOT LIKE '🔨%'`;
+        let filtreSql = `AND client_nom NOT LIKE '%Promoteur Express%' AND client_nom NOT LIKE '%PDG%' AND client_nom NOT LIKE '🏷️%' AND client_nom NOT LIKE '🔨%' AND client_nom NOT LIKE '🤝%'`;
         if (type === 'PROMOTEUR') {
             filtreSql = `AND client_nom LIKE '%Promoteur Express%'`;
         } else if (type === 'PDG') {
-            filtreSql = `AND (client_nom LIKE '%PDG%' OR client_nom LIKE '🏷️%' OR client_nom LIKE '🔨%')`;
+            filtreSql = `AND (client_nom LIKE '%PDG%' OR client_nom LIKE '🏷️%' OR client_nom LIKE '🔨%' OR client_nom LIKE '🤝%')`;
         }
 
         const countRes = await pool.query(
