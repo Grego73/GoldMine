@@ -677,6 +677,14 @@ async function initDB() {
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 rented_at TIMESTAMP DEFAULT NULL
             );
+            ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS stade_initial VARCHAR(30) DEFAULT 'SONDEE';
+            ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS est_sondee BOOLEAN DEFAULT FALSE;
+            ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS est_ouverte BOOLEAN DEFAULT FALSE;
+            ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS est_decapee BOOLEAN DEFAULT FALSE;
+            ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS steriles_total NUMERIC DEFAULT 0;
+            ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS steriles_restants NUMERIC DEFAULT 0;
+            ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS permis_eau_statut VARCHAR(30) DEFAULT NULL;
+            ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS permis_eau_expire_at TIMESTAMP DEFAULT NULL;
             CREATE INDEX IF NOT EXISTS idx_parcel_leases_statut ON parcel_leases (statut, owner_id, renter_id);
 
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS cadre_levels JSONB DEFAULT '{}'::jsonb;
