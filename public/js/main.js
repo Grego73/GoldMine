@@ -239,6 +239,15 @@ async function chargerEtatJeu() {
         const selectCadence = document.getElementById('cadence');
         if (selectCadence) selectCadence.value = String(etat.cadence);
 
+        if (Array.isArray(parcelles) && parcelles.some(p => p && p.enLocationPdg)) {
+            fetch('/api/game/parcel-leases').then(r => r.ok ? r.json() : null).then(dBaux => {
+                if (dBaux && Array.isArray(dBaux.mesOffres)) {
+                    window._mesOffresBauxCache = dBaux.mesOffres;
+                    dessinerCarte();
+                }
+            }).catch(() => {});
+        }
+
         majAffichage(data.logs);
         dessinerGraphiqueCours(market.historique, 'chartCoursOr', '#fbbf24');
         const histCarb = (Array.isArray(market.historiqueCarburant) && market.historiqueCarburant.length > 0)
@@ -1081,8 +1090,34 @@ function dessinerCarte() {
         const badgeForeuse = prof <= maxP ? 'Foreuse Petit' : prof <= maxM ? 'Foreuse Moyen' : 'Foreuse Géant';
 
         if (p.enLocationPdg) {
-            const royPctAff = Math.round((parseFloat(p.locationRoyaltyPct) || 0.15) * 100);
-            const estLouee = p.locationStatut === 'EN_COURS';
+            const bailLive = Array.isArray(window._mesOffresBauxCache)
+                ? window._mesOffresBauxCache.find(b => Number(b.owner_parcelle_index) === i)
+                : null;
+            const royPctAff = Math.round((parseFloat(bailLive?.royalty_pct ?? p.locationRoyaltyPct) || 0.15) * 100);
+            const estLouee = (bailLive?.statut || p.locationStatut) === 'EN_COURS';
+            const estSondeeBail = bailLive ? Boolean(bailLive.est_sondee) : Boolean(p.estSondee);
+            const pureteBail = parseFloat(bailLive?.purete_reelle ?? p.pureteReelle) || 0;
+            const resRestBail = Math.round(parseFloat(bailLive?.reserve_restante ?? p.reserveReelle) || 0);
+            const resInitBail = Math.max(resRestBail, Math.round(parseFloat(bailLive?.reserve_initiale ?? p.reserveReelle) || 1));
+            const royRecuesOr = +(parseFloat(bailLive?.total_royalties_or) || 0).toFixed(2);
+            const acompteBail = Math.round(parseFloat(bailLive?.acompte_euros ?? p.locationAcompteEuros) || 0);
+            const pctAvancement = estSondeeBail && resInitBail > 0
+                ? Math.max(0, Math.min(100, Math.round((resRestBail / resInitBail) * 100)))
+                : 100;
+
+            const stadeInfoHtml = !estSondeeBail
+                ? `<div style="font-size:0.82em; color:#a8a29e;">⚪ Parcelle vierge (forage à la charge du locataire)</div>`
+                : `
+                    <div style="font-size:0.82em; color:#d6d3d1;">✨ Teneur : <strong style="color:#fbbf24;">${pureteBail} g/t</strong> • Réserve : <strong>${fmtNum(resRestBail, 't', 0)}</strong> / ${fmtNum(resInitBail, 't', 0)}</div>
+                    <div style="background:#292524; height:5px; border-radius:3px; overflow:hidden; margin:4px 0;">
+                        <div style="background:${estLouee ? '#a855f7' : '#f59e0b'}; width:${pctAvancement}%; height:100%;"></div>
+                    </div>
+                `;
+
+            const gainsInfoHtml = estLouee
+                ? `<div style="font-size:0.82em; color:#34d399; font-weight:700; margin-top:2px;">🪙 Royalties reçues : <strong>+${fmtNum(royRecuesOr, 'g', 2)}</strong>${acompteBail > 0 ? ` • Acompte : +${fmtNum(acompteBail, '€', 0)}` : ''}</div>`
+                : (acompteBail > 0 ? `<div style="font-size:0.82em; color:#34d399; margin-top:2px;">💶 Acompte demandé : <strong>${fmtNum(acompteBail, '€', 0)}</strong></div>` : '');
+
             div.style.border = estLouee ? '2px solid #a855f7' : '2px solid #f59e0b';
             div.style.background = estLouee
                 ? 'linear-gradient(180deg, rgba(88, 28, 135, 0.28) 0%, #1c1917 100%)'
@@ -1090,13 +1125,20 @@ function dessinerCarte() {
             div.innerHTML = `
                 <div class="ui ${estLouee ? 'purple' : 'orange'} label">${estLouee ? '🤝 LOUÉE À PDG' : '📜 EN OFFRE BAIL'} • ${prof}m</div>
                 <h4 style="margin:4px 0; color:${estLouee ? '#c084fc' : '#fbbf24'};">${p.nom}</h4>
-                <div style="font-size:0.84em; color:#d6d3d1;">${estLouee ? `Locataire : <strong>${p.locationRenterName || 'PDG'}</strong>` : 'En attente d’un preneur'}</div>
-                <div style="font-size:0.84em; color:#fbbf24; margin-top:3px;">👑 Royalties : <strong>${royPctAff}% de l’or récolté</strong></div>
-                <div style="font-size:0.78em; color:#a8a29e; margin-top:5px;">🔒 Exploitation verrouillée (gérée via le panneau Baux PDG)</div>
+                <div style="font-size:0.84em; color:#d6d3d1;">${estLouee ? `Locataire : <strong>${bailLive?.renter_name || p.locationRenterName || 'PDG'}</strong>` : 'En attente d’un preneur'}</div>
+                <div style="font-size:0.84em; color:#fbbf24; margin-top:2px;">👑 Royalties : <strong>${royPctAff}% de l’or récolté</strong></div>
+                <div style="margin-top:5px; padding:5px 6px; background:rgba(0,0,0,0.32); border-radius:4px;">
+                    ${stadeInfoHtml}
+                    ${gainsInfoHtml}
+                </div>
+                <div style="margin-top:6px;">
+                    <button type="button" class="ui mini basic ${estLouee ? 'purple' : 'orange'} button" style="margin:0; padding:4px 8px;" onclick="event.stopPropagation(); allerVersMissionTutoriel('baux')">📜 Gérer dans Baux PDG</button>
+                </div>
             `;
             grid.appendChild(div);
             return;
         }
+
 
         if (p.isLeased) {
             div.style.border = '2px solid #9333ea';
