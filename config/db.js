@@ -109,6 +109,17 @@ async function initDB() {
                 poids_apparition INTEGER DEFAULT 10,
                 actif BOOLEAN DEFAULT TRUE
             );
+            INSERT INTO clients_catalog (nom, type_client, secteur, min_gr, max_gr, bonus_min, bonus_max, poids_apparition) VALUES
+                ('Comptoir Métaux Anvers', 'Entreprise', 'Négoce Discount', 600, 2800, -0.05, 0.04, 22),
+                ('Affinerie Industrielle Ruhr', 'Entreprise', 'Métallurgie Lourde', 900, 4000, -0.05, 0.05, 20),
+                ('Grossiste Lingots Francfort', 'Entreprise', 'Stockage Bancaire', 700, 3500, -0.05, 0.06, 20),
+                ('Fonderie Économique Milan', 'Entreprise', 'Transformation', 400, 2000, -0.05, 0.03, 22),
+                ('Consortium Approvisionnement Séoul', 'Entreprise', 'Composants Industriels', 1000, 4500, -0.05, 0.05, 18)
+            ON CONFLICT (nom) DO NOTHING;
+
+            INSERT INTO game_settings (key, value, label)
+            VALUES ('margeNegociationMax', 0.25, 'Marge maximale de négociation sur un client (0.25 = +25%)')
+            ON CONFLICT (key) DO NOTHING;
         `);
 
         // 5. Clients Acheteurs actifs sur le marché

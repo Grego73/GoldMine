@@ -488,7 +488,7 @@
                     <h3 class="ui dividing header mine-header">🤝 Acheteurs Internationaux <span id="clients-cloture-countdown" style="font-size:0.86em; color:#34d399; font-weight:700; margin-left:6px;">(Prochaine clôture : --h00 • ⏳ --h--m--s)</span></h3>
                     <div style="margin-bottom:14px;">
                         <label>Marge de négociation demandée : <strong id="negoc-marge-label" style="color:#fbbf24;">0%</strong></label>
-                        <input type="range" id="negoc-marge" min="-15" max="15" value="0" oninput="majSliderMarge()" style="width:100%;">
+                        <input type="range" id="negoc-marge" min="-25" max="25" value="0" oninput="majSliderMarge()" style="width:100%;">
                     </div>
                     <table class="ui table">
                         <thead>
@@ -806,6 +806,20 @@
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; border-bottom:1px solid #44403c; padding-bottom:10px;">
                     <h3 class="ui header mine-header" style="margin:0;">🏆 Classement des Compagnies Minières (Top 50)</h3>
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <select id="rank-level-filter" onchange="rendreTableauxClassement()" style="padding:6px 10px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:6px; font-weight:700;">
+                            <option value="MINE" selected>🎯 Division : Mon Niveau</option>
+                            <option value="ALL">🌐 Tous les niveaux</option>
+                            <option value="1">Niv. 1 (100 m)</option>
+                            <option value="2">Niv. 2 (200 m)</option>
+                            <option value="3">Niv. 3 (300 m)</option>
+                            <option value="4">Niv. 4 (400 m)</option>
+                            <option value="5">Niv. 5 (500 m)</option>
+                            <option value="6">Niv. 6 (600 m)</option>
+                            <option value="7">Niv. 7 (700 m)</option>
+                            <option value="8">Niv. 8 (800 m)</option>
+                            <option value="9">Niv. 9 (900 m)</option>
+                            <option value="10">Niv. 10 (1 000 m+)</option>
+                        </select>
                         <input type="text" id="rank-search-input" oninput="rendreTableauxClassement()" placeholder="🔍 Rechercher un PDG ou [TAG]..." style="padding:6px 10px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:6px; min-width:210px;">
                         <button type="button" class="ui mini yellow button" style="margin:0;" onclick="chargerClassement()">🔄 Actualiser</button>
                     </div>

@@ -239,6 +239,13 @@ async function chargerEtatJeu() {
         const selectCadence = document.getElementById('cadence');
         if (selectCadence) selectCadence.value = String(etat.cadence);
 
+        const sliderMarge = document.getElementById('negoc-marge');
+        if (sliderMarge && CONFIG.margeNegociationMax) {
+            const maxPctSlider = Math.round(parseFloat(CONFIG.margeNegociationMax) * 100);
+            sliderMarge.min = String(-maxPctSlider);
+            sliderMarge.max = String(maxPctSlider);
+        }
+
         if (Array.isArray(parcelles) && parcelles.some(p => p && p.enLocationPdg)) {
             fetch('/api/game/parcel-leases').then(r => r.ok ? r.json() : null).then(dBaux => {
                 if (dBaux && Array.isArray(dBaux.mesOffres)) {
@@ -2130,8 +2137,13 @@ function rendreTableauxClassement() {
     majIndicateursTriClassement();
     const myName = (document.getElementById('stat-username')?.innerText || '').trim().toLowerCase();
     const filtre = (document.getElementById('rank-search-input')?.value || '').trim().toLowerCase();
+    const nivFiltre = document.getElementById('rank-level-filter')?.value || 'ALL';
+    const monNivActuel = Math.min(10, Math.max(1, parseInt(etat.niveau, 10) || 1));
 
     const joueursFiltres = (window._rankCache.joueurs || []).filter(j => {
+        const nivJ = Math.min(10, Math.max(1, parseInt(j.niveau, 10) || 1));
+        if (nivFiltre === 'MINE' && nivJ !== monNivActuel) return false;
+        if (nivFiltre !== 'ALL' && nivFiltre !== 'MINE' && nivJ !== parseInt(nivFiltre, 10)) return false;
         if (!filtre) return true;
         return (j.username || '').toLowerCase().includes(filtre) || (j.consortium_tag || '').toLowerCase().includes(filtre);
     });
