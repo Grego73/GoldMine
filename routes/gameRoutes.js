@@ -56,13 +56,15 @@ router.get('/state', requireAuth, async (req, res) => {
 
         const ratioMarketing = +(myMkt / moyMkt).toFixed(2);
         const etudeDebloquee = myMkt >= (cfg.seuilEtudeMarche || 25);
+        const nivJoueurState = Math.min(10, Math.max(1, parseInt(mine.niveau, 10) || 1));
+        const multDemandeNivState = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0), nivJoueurState - 1);
 
         const clients = clientsRes.rows.map(c => ({
             id: c.id,
             nom: c.nom,
             type_client: c.type_client,
             secteur: c.secteur,
-            demande_grammes: parseFloat(c.demande_grammes),
+            demande_grammes: Math.round(parseFloat(c.demande_grammes) * multDemandeNivState),
             prix_base_gramme: parseFloat(c.prix_base_gramme),
             expires_at: c.expires_at,
             marge_acceptee_max: etudeDebloquee ? parseFloat(c.marge_acceptee_max) : null
@@ -909,7 +911,9 @@ router.post('/sell-client', requireAuth, async (req, res) => {
         const acheteur = achRes.rows.at(0);
         const username = userRes.rows.at(0).username;
         const stockOr = parseFloat(mine.stock_or) || 0;
-        const demande = parseFloat(acheteur.demande_grammes) || 0;
+        const nivVendeurSell = Math.min(10, Math.max(1, parseInt(mine.niveau, 10) || 1));
+        const multDemandeVendeur = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0), nivVendeurSell - 1);
+        const demande = Math.round((parseFloat(acheteur.demande_grammes) || 0) * multDemandeVendeur);
 
         if (qte > stockOr) {
             await clientDb.query('ROLLBACK');
@@ -1094,7 +1098,7 @@ router.get('/ranking', requireAuth, async (req, res) => {
             LEFT JOIN consortiums c ON c.id = cm.consortium_id
             WHERE u.is_banned = FALSE
             ORDER BY COALESCE(m.niveau, 1) DESC, COALESCE(m.prestige_points, 0) DESC, (m.argent + m.stock_or * $1) DESC
-            LIMIT 50
+            LIMIT 200
         `, [coursActuel]);
 
         const rows = resRank.rows.map(r => {

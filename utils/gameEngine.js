@@ -33,20 +33,24 @@ async function resoudreCarnetOrdres4h(clientDb, cfg) {
     const moyMkt = parseFloat(rankRes.rows.at(0).moy) || 10;
     const taxeBase = parseFloat(cfg.taxeMiniere) || 0.08;
 
-    // Regrouper les offres par client_id
+    // Regrouper les offres par client_id + niveau du PDG (concurrence cloisonnée par division de niveau)
     const parClient = {};
     for (const o of ordersRes.rows) {
         const cid = o.client_id || 0;
-        if (!parClient[cid]) parClient[cid] = [];
-        parClient[cid].push(o);
+        const nivO = Math.min(10, Math.max(1, parseInt(o.niveau, 10) || 1));
+        const cleGroupe = `${cid}_${nivO}`;
+        if (!parClient[cleGroupe]) parClient[cleGroupe] = [];
+        parClient[cleGroupe].push(o);
     }
 
     const penaliteParPct = parseFloat(cfg.penalitePrixParPctExces) || 8.0;
     const partMinGarantie = Math.max(0.05, Math.min(0.5, parseFloat(cfg.partMinVentePrixEleve) || 0.10));
 
-    for (const cid of Object.keys(parClient)) {
-        const offres = parClient[cid];
-        const demandeClient = parseFloat(offres.at(0).demande_grammes) || 0;
+    for (const cleGroupe of Object.keys(parClient)) {
+        const offres = parClient[cleGroupe];
+        const nivGroupe = Math.min(10, Math.max(1, parseInt(offres.at(0).niveau, 10) || 1));
+        const multDemandeNiv = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 2.0), nivGroupe - 1);
+        const demandeClient = Math.round((parseFloat(offres.at(0).demande_grammes) || 0) * multDemandeNiv);
         const margeClientBase = parseFloat(offres.at(0).marge_acceptee_max) || 0;
 
         const valides = [];
