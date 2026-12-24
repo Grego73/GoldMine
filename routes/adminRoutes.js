@@ -36,6 +36,14 @@ async function logAdmin(adminUsername, action) {
     await pool.query('INSERT INTO admin_logs (admin_username, action) VALUES ($1, $2)', [adminUsername, action]);
 }
 
+// 0. PROFIL & RÔLE DU MEMBRE STAFF CONNECTÉ
+router.get('/me', requireAdmin, (req, res) => {
+    res.json({
+        username: req.adminUsername,
+        role: req.adminRole
+    });
+});
+
 // 1. LISTE DES JOUEURS
 router.get('/users', requireAdmin, async (req, res) => {
     try {
