@@ -453,14 +453,18 @@
 
     <div id="tab-clients" class="tab-section" style="display:none;">
         <div class="ui segment mine-card">
-            <h3 class="ui dividing header mine-header">📣 Concurrence & Étude de Marché</h3>
+            <h3 class="ui dividing header mine-header">📣 Concurrence, Notoriété & Étude de Marché</h3>
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                 <div>
                     <p style="margin-bottom:6px;">Ma notoriété : <strong id="mkt-my" style="color:#fbbf24;">10 pts</strong> | Moyenne secteur : <strong id="mkt-avg">10 pts</strong> | Leader : <strong id="mkt-max">10 pts</strong></p>
-                    <p style="margin-bottom:6px;">Coefficient de volume : <strong id="mkt-ratio">1.0x</strong> | Étude de marché : <span id="mkt-etude-statut"></span></p>
+                    <p style="margin-bottom:6px;">Coefficient de volume : <strong id="mkt-ratio">1.0x</strong> • Bonus tolérance clients : <strong id="mkt-bonus-tol" style="color:#34d399;">+0.0%</strong> | Étude de marché : <span id="mkt-etude-statut"></span></p>
                     <p style="margin-bottom:0;"><span id="desc-taxe" style="color:#a8a29e;"></span> • Coffre disponible : <strong id="coffre-grammes" class="gold-text">0 g</strong></p>
                 </div>
-                <button id="btn-marketing" class="ui orange button" onclick="actionMine('marketing')">Campagne Marketing</button>
+                <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                    <button id="btn-marketing" class="ui orange button" style="margin:0;" onclick="actionMine('marketing', 1)">📢 x1 (+10 pts)</button>
+                    <button id="btn-marketing-5" class="ui yellow button" style="margin:0;" onclick="actionMine('marketing', 5)">📣 x5 (+50 pts • -5%)</button>
+                    <button id="btn-marketing-10" class="ui green button" style="margin:0;" onclick="actionMine('marketing', 10)">🌍 x10 (+100 pts • -10%)</button>
+                </div>
             </div>
         </div>
 

@@ -229,7 +229,10 @@ async function chargerEtatJeu() {
         const maxActives = parseInt(CONFIG.maxConcessionsActives, 10) || 5;
         const nbOuvertes = parcelles.filter((p, idx) => !p.enCoursRehab && (p.estOuverte || idx === 0 || idx === etat.parcelleActive) && (parseFloat(p.reserveReelle) || 0) > 0).length;
         const pctOuv = Math.round((parseFloat(CONFIG.tauxOuvertureFossePct) || 0.12) * 100);
-        setTxt('btn-marketing', `Campagne Marketing +10 pts (${CONFIG.coutUniteMarketing} €)`);
+        const coutMktBase = parseFloat(CONFIG.coutUniteMarketing) || 1500;
+        setTxt('btn-marketing', `📢 Régionale +10 pts (${fmtNum(coutMktBase, '€', 0)})`);
+        setTxt('btn-marketing-5', `📣 Nationale +50 pts (-5% • ${fmtNum(Math.round(coutMktBase * 5 * 0.95), '€', 0)})`);
+        setTxt('btn-marketing-10', `🌍 Internationale +100 pts (-10% • ${fmtNum(Math.round(coutMktBase * 10 * 0.90), '€', 0)})`);
         setTxt('desc-prospection', `Carottage : ${CONFIG.coutCarottage} € | Ouverture fosse (décapage) : ${pctOuv}% de la valeur en or | Concessions ouvertes : ${nbOuvertes} / ${maxActives}${estVipCfg ? ` (👑 +${bonusVipConc} VIP)` : ''}`);
         setTxt('desc-taxe', `Redevance minière : ${Math.round(CONFIG.taxeMiniere * 100)}%`);
 
@@ -480,6 +483,13 @@ function majAffichage(logs = null) {
     document.getElementById('mkt-avg').innerText = market.moyenneMarketingSecteur + ' pts';
     document.getElementById('mkt-max').innerText = market.leaderMarketingSecteur + ' pts';
     document.getElementById('mkt-ratio').innerText = market.ratioMarketing + 'x';
+    const ratioMktCalc = parseFloat(market.ratioMarketing) || 1.0;
+    const bonusTolPct = +(Math.max(-0.02, Math.min(0.06, (ratioMktCalc - 1) * 0.03)) * 100).toFixed(1);
+    const elBonusTol = document.getElementById('mkt-bonus-tol');
+    if (elBonusTol) {
+        elBonusTol.innerText = `${bonusTolPct >= 0 ? '+' : ''}${bonusTolPct}%`;
+        elBonusTol.style.color = bonusTolPct >= 0 ? '#34d399' : '#f87171';
+    }
     document.getElementById('mkt-etude-statut').innerHTML = market.etudeDebloquee
         ? '<span class="ui green label">Débloquée (Infos clients visibles)</span>'
         : `<span class="ui orange label">Requis : ${CONFIG.seuilEtudeMarche} pts</span>`;

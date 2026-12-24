@@ -439,14 +439,18 @@ router.post('/action', requireAuth, async (req, res) => {
             cadence = val;
             message = `Cadence du chantier réglée sur ${Math.round(val * 100)}%.`;
         } else if (type === 'marketing') {
-            const coutMkt = Math.round(cfg.coutUniteMarketing * multNiv);
+            const pack = [1, 5, 10].includes(parseInt(payload, 10)) ? parseInt(payload, 10) : 1;
+            const remisePack = pack === 10 ? 0.90 : (pack === 5 ? 0.95 : 1.0);
+            const coutMkt = Math.round((parseFloat(cfg.coutUniteMarketing) || 1500) * pack * remisePack * multNiv);
+            const gainPts = 10 * pack;
             if (argent < coutMkt) {
                 await client.query('ROLLBACK');
-                return res.status(400).json({ error: 'Trésorerie insuffisante' });
+                return res.status(400).json({ error: `Trésorerie insuffisante (${coutMkt.toLocaleString()} € requis).` });
             }
             argent -= coutMkt;
-            marketingPoints += 10;
-            message = `Campagne marketing lancée (+10 pts notoriété / -${coutMkt.toLocaleString()} €).`;
+            marketingPoints += gainPts;
+            const labelPack = pack === 10 ? 'Internationale (x10, -10%)' : (pack === 5 ? 'Nationale (x5, -5%)' : 'Régionale (x1)');
+            message = `📢 Campagne Marketing ${labelPack} lancée (+${gainPts} pts notoriété / -${coutMkt.toLocaleString()} €).`;
         } else if (type === 'parcelle') {
             const id = parseInt(payload);
             const p = parcelles.at(id);
