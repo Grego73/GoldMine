@@ -601,8 +601,10 @@ function toggleTousTiroirsAdmin(ouvrir) {
 }
 
 (async () => {
-    const me = await window._adminStaffReady;
-    if (!me) return;
+    if (window._adminStaffReady) {
+        const me = await window._adminStaffReady;
+        if (!me) return;
+    }
     chargerJoueurs();
     chargerHistoriqueVipAdmin();
     chargerMultiComptesAdmin();
