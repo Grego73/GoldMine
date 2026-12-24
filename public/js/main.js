@@ -3,6 +3,23 @@ let etat = {};
 let market = {};
 let parcelles = [];
 
+// FORMATAGE UNIVERSEL AUTOMATIQUE DE TOUS LES NOMBRES (fr-FR : espaces milliers + virgule décimale)
+function fmtNum(valeur, unite = '', decimales = null) {
+    const num = Number(valeur);
+    if (!isFinite(num)) return `0${unite ? ' ' + unite : ''}`;
+    const opts = decimales === null
+        ? { maximumFractionDigits: 2 }
+        : { minimumFractionDigits: decimales, maximumFractionDigits: decimales };
+    return `${num.toLocaleString('fr-FR', opts)}${unite ? ' ' + unite : ''}`;
+}
+
+(() => {
+    const origToLocaleString = Number.prototype.toLocaleString;
+    Number.prototype.toLocaleString = function (locales, options) {
+        return origToLocaleString.call(this, locales || 'fr-FR', options);
+    };
+})();
+
 // ÉCHELLE UNIVERSELLE DES GRANDS NOMBRES (k, M, Md, Bn, Bd, Tr, Qa, Qi)
 function formaterNombreCompact(valeur, unite = '', decimales = 2) {
     const num = Number(valeur);
@@ -3549,9 +3566,10 @@ function rendreBandeauPubsOr() {
     const badgeTypePub = estPubParcelle
         ? `<span class="ui purple mini label" style="margin:0;">📣 BAIL PARCELLE</span>`
         : `<span class="ui yellow mini label" style="margin:0;">📣 ANNONCE OR</span>`;
+    const acPubEur = Math.round(parseFloat(ad.acompte_euros) || 0);
     const detailsPub = estPubParcelle
-        ? `(${ad.parcelle_nom || 'Parcelle'} • ${ad.profondeur_metres || 20} m • ${royAdPct}% royalties)`
-        : `(${maxG.toLocaleString()} g dispo • ${Number(ad.prix_gramme).toFixed(2)} €/g)`;
+        ? `(${ad.parcelle_nom || 'Parcelle'} • ${fmtNum(ad.profondeur_metres || 20, 'm', 0)} • ${fmtNum(royAdPct, '%', 0)} roy.${acPubEur > 0 ? ` • acompte ${fmtNum(acPubEur, '€', 0)}` : ''})`
+        : `(${fmtNum(maxG, 'g', 0)} dispo • ${fmtNum(ad.prix_gramme, '€/g', 2)})`;
 
     if (!wrap.dataset.hoverBound) {
         wrap.dataset.hoverBound = '1';
@@ -3559,16 +3577,26 @@ function rendreBandeauPubsOr() {
         wrap.addEventListener('mouseleave', () => { window._goldAdsPaused = false; });
     }
 
-    wrap.style.display = 'block';
+    wrap.style.display = 'flex';
+    wrap.style.alignItems = 'center';
+    wrap.style.height = '44px';
+    wrap.style.overflow = 'hidden';
+    content.style.width = '100%';
+    content.style.display = 'flex';
+    content.style.alignItems = 'center';
+    content.style.justifyContent = 'space-between';
+    content.style.flexWrap = 'nowrap';
+    content.style.whiteSpace = 'nowrap';
+    content.style.gap = '8px';
     content.innerHTML = `
-        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; flex:1; min-width:240px;">
-            ${badgeTypePub}
-            <strong style="color:#fbbf24;">${ad.seller_name}</strong>
-            <span style="color:#f5f5f4; font-size:0.9em;">« ${ad.slogan} »</span>
-            <span style="color:#34d399; font-weight:800; font-size:0.88em;">${detailsPub}</span>
+        <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0; overflow:hidden; white-space:nowrap;">
+            <span style="flex-shrink:0;">${badgeTypePub}</span>
+            <strong style="color:#fbbf24; flex-shrink:0;">${ad.seller_name}</strong>
+            <span style="color:#f5f5f4; font-size:0.9em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;" title="${ad.slogan}">« ${ad.slogan} »</span>
+            <span style="color:#34d399; font-weight:800; font-size:0.88em; flex-shrink:0;">${detailsPub}</span>
         </div>
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            ${actionHtml}
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0; white-space:nowrap;">
+            ${actionHtml.replace(/flex-wrap:wrap;/g, 'flex-wrap:nowrap;')}
             ${navHtml}
         </div>
     `;

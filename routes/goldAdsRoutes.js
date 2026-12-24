@@ -45,7 +45,7 @@ router.get('/', requireAuth, async (req, res) => {
                    a.seller_id, a.slogan, a.expires_at AS ad_expires_at, a.created_at,
                    g.mode_vente, g.quantite_grammes, g.prix_actuel, g.expires_at AS listing_expires_at,
                    NULL::varchar AS parcelle_nom, NULL::integer AS profondeur_metres,
-                   NULL::numeric AS royalty_pct, NULL::numeric AS purete_reelle, NULL::boolean AS est_sondee,
+                   NULL::numeric AS royalty_pct, 0::numeric AS acompte_euros, NULL::numeric AS purete_reelle, NULL::boolean AS est_sondee,
                    u.username AS seller_name
             FROM gold_market_ads a
             JOIN gold_market_listings g ON g.id = a.listing_id
@@ -59,7 +59,7 @@ router.get('/', requireAuth, async (req, res) => {
             SELECT a.id AS ad_id, 'PARCELLE' AS type_pub, NULL::integer AS listing_id, a.lease_id,
                    a.seller_id, a.slogan, a.expires_at AS ad_expires_at, a.created_at,
                    'BAIL_PARCELLE' AS mode_vente, l.reserve_restante AS quantite_grammes, 0::numeric AS prix_actuel, a.expires_at AS listing_expires_at,
-                   l.parcelle_nom, l.profondeur_metres, l.royalty_pct, l.purete_reelle, l.est_sondee,
+                   l.parcelle_nom, l.profondeur_metres, l.royalty_pct, COALESCE(l.acompte_euros, 0) AS acompte_euros, l.purete_reelle, l.est_sondee,
                    u.username AS seller_name
             FROM gold_market_ads a
             JOIN parcel_leases l ON l.id = a.lease_id
