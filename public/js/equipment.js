@@ -1167,22 +1167,72 @@ function rendreMesLotsVip() {
                 `<option value="${c.id}">#${c.id} — ${c.nom} (${Math.round(parseFloat(c.usure_actuelle) || 0)}% usure)</option>`
             ).join('');
 
+            const estChaineLot = lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE';
             const membresTriesRetrait = [...lot.membres].sort((a, b) => {
                 const prio = (s) => (s === 'EN_PANNE' ? 0 : s === 'EN_REPARATION' ? 1 : 2);
                 return prio(a.statut) - prio(b.statut) || (a.id - b.id);
             });
-            const optsRetirer = membresTriesRetrait.map(m => {
+            const membresPourSelect = estChaineLot
+                ? membresTriesRetrait.filter(m => m.statut !== 'ACTIF')
+                : membresTriesRetrait;
+
+            const optsRetirer = membresPourSelect.map(m => {
                 const tagSt = m.statut === 'EN_PANNE' ? ' 🚨 PANNE' : m.statut === 'EN_REPARATION' ? ' 🔧 ATELIER' : '';
                 return `<option value="${m.id}">#${m.id} — ${m.nom} (${m.categorie} • ${Math.round(parseFloat(m.usure_actuelle) || 0)}%${tagSt})</option>`;
             }).join('');
 
-            const idPreselect = membresTriesRetrait.at(0)?.id || '';
-            const listeDetails = lot.membres.map(m => {
-                const stTag = m.statut === 'EN_PANNE' ? ' 🚨 PANNE' : m.statut === 'EN_REPARATION' ? ' 🔧 ATELIER' : '';
-                const stColor = m.statut === 'EN_PANNE' ? 'red' : m.statut === 'EN_REPARATION' ? 'orange' : 'basic';
-                const estPreselect = Number(m.id) === Number(idPreselect);
-                return `<span class="ui mini ${stColor} label lot-member-badge-${lot.lotId}" data-mid="${m.id}" onclick="selectionnerEnginDansLot('${lot.lotId}', ${m.id})" title="Cliquer pour sélectionner #${m.id} dans la liste Enlever / Remplacer" style="margin:2px; cursor:pointer; ${estPreselect ? 'outline:2px solid #fbbf24;' : ''}">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%${stTag})</span>`;
-            }).join('');
+            const idPreselect = membresPourSelect.at(0)?.id || '';
+
+            const ordreCatLot = { Forage: 1, Levage: 2, Décapage: 3, Excavation: 4, Transport: 5, Chargement: 6, Trémie: 7, Convoyeur: 8, Traitement: 9, Lavage: 10 };
+            const iconesCatLot = { Forage: '🛢️', Levage: '🏗️', Décapage: '🚜', Excavation: '⛏️', Transport: '🚛', Chargement: '🏗️', Trémie: '📥', Convoyeur: '➿', Traitement: '⚙️', Lavage: '💧' };
+            const parCatLot = new Map();
+            for (const m of lot.membres) {
+                const catKey = m.categorie || 'Autre';
+                if (!parCatLot.has(catKey)) parCatLot.set(catKey, []);
+                parCatLot.get(catKey).push(m);
+            }
+            const catsTriees = Array.from(parCatLot.entries()).sort((a, b) => (ordreCatLot[a[0]] || 99) - (ordreCatLot[b[0]] || 99));
+            window._vipLotCatOpenState = window._vipLotCatOpenState || new Set();
+
+            const listeDetails = `
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    ${catsTriees.map(([catNom, itemsCat]) => {
+                        const catDrawerKey = `${lot.lotId}:${catNom}`;
+                        const isCatOpen = window._vipLotCatOpenState.has(catDrawerKey);
+                        const nbPannesCat = itemsCat.filter(x => x.statut === 'EN_PANNE').length;
+                        const nbAtelierCat = itemsCat.filter(x => x.statut === 'EN_REPARATION').length;
+                        const usureMoyCat = Math.round(itemsCat.reduce((acc, x) => acc + (parseFloat(x.usure_actuelle) || 0), 0) / Math.max(1, itemsCat.length));
+                        const ico = iconesCatLot[catNom] || '🔧';
+                        const alertesCatHtml = [
+                            nbPannesCat > 0 ? `<span class="ui red mini label" style="margin:0;">🚨 ${nbPannesCat} panne(s)</span>` : '',
+                            nbAtelierCat > 0 ? `<span class="ui orange mini label" style="margin:0;">🔧 ${nbAtelierCat} atelier</span>` : ''
+                        ].filter(Boolean).join(' ');
+
+                        const badgesItemsHtml = itemsCat.map(m => {
+                            const stTag = m.statut === 'EN_PANNE' ? ' 🚨 PANNE' : m.statut === 'EN_REPARATION' ? ' 🔧 ATELIER' : '';
+                            const stColor = m.statut === 'EN_PANNE' ? 'red' : m.statut === 'EN_REPARATION' ? 'orange' : 'basic';
+                            const estPreselect = Number(m.id) === Number(idPreselect);
+                            return `<span class="ui mini ${stColor} label lot-member-badge-${lot.lotId}" data-mid="${m.id}" onclick="selectionnerEnginDansLot('${lot.lotId}', ${m.id})" title="Cliquer pour sélectionner #${m.id}" style="margin:2px; cursor:pointer; ${estPreselect ? 'outline:2px solid #fbbf24;' : ''}">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%${stTag})</span>`;
+                        }).join('');
+
+                        return `
+                            <div style="background:#141210; border:1px solid ${nbPannesCat > 0 ? '#991b1b' : '#292524'}; border-radius:6px; overflow:hidden;">
+                                <div onclick="toggleCategorieLotVip('${lot.lotId}', '${catNom.replace(/'/g, "\\'")}')" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:7px 10px; cursor:pointer; background:#1c1917;">
+                                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                        <strong style="color:#fbbf24;">${ico} ${catNom} (${itemsCat.length})</strong>
+                                        <span style="color:#a8a29e; font-size:0.84em;">Usure moy. <strong>${usureMoyCat}%</strong></span>
+                                        ${alertesCatHtml}
+                                    </div>
+                                    <span style="color:#d6d3d1; font-size:0.82em; font-weight:700;">${isCatOpen ? '▲ Replier' : '▼ Voir les engins'}</span>
+                                </div>
+                                <div style="display:${isCatOpen ? 'block' : 'none'}; padding:8px 10px; border-top:1px solid #292524;">
+                                    ${badgesItemsHtml}
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
 
             const normCatLot = (cat) => {
                 const c = (cat || '').toLowerCase();
@@ -1291,11 +1341,13 @@ function rendreMesLotsVip() {
                             </div>
 
                             <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; flex:1; min-width:260px;">
-                                <select id="lot-rem-sel-${lot.lotId}" onchange="selectionnerEnginDansLot('${lot.lotId}', this.value)" style="max-width:260px; min-width:150px; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
-                                    ${optsRetirer}
-                                </select>
-                                <button type="button" class="ui mini orange button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'REMOVE')">➖ Enlever</button>
-                                ${(nbPannesLot + nbRepLot) > 0 ? `<button type="button" class="ui mini teal button" style="margin:0;" title="Sortir l'engin sélectionné (panne/atelier) et le remplacer par un engin libre équivalent" onclick="modifierLotVip('${lot.lotId}', 'REPLACE_DEFECTIVE')">🔄 Remplacer</button>` : ''}
+                                ${membresPourSelect.length > 0 ? `
+                                    <select id="lot-rem-sel-${lot.lotId}" onchange="selectionnerEnginDansLot('${lot.lotId}', this.value)" style="max-width:260px; min-width:150px; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                                        ${optsRetirer}
+                                    </select>
+                                    ${!estChaineLot ? `<button type="button" class="ui mini orange button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'REMOVE')">➖ Enlever</button>` : ''}
+                                    ${(nbPannesLot + nbRepLot) > 0 ? `<button type="button" class="ui mini teal button" style="margin:0;" title="Sortir l'engin sélectionné (panne/atelier) et le remplacer par un engin libre équivalent" onclick="modifierLotVip('${lot.lotId}', 'REPLACE_DEFECTIVE')">🔄 Remplacer</button>` : ''}
+                                ` : `<span style="color:#34d399; font-size:0.84em;">✅ Chaîne opérationnelle (aucun engin à remplacer)</span>`}
                             </div>
 
                             <div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; margin-left:auto;">
@@ -1380,6 +1432,14 @@ function toggleDetailsLotVip(lotId) {
     const key = String(lotId);
     if (window._vipLotsOpenState.has(key)) window._vipLotsOpenState.delete(key);
     else window._vipLotsOpenState.add(key);
+    rendreMesLotsVip();
+}
+
+function toggleCategorieLotVip(lotId, catNom) {
+    window._vipLotCatOpenState = window._vipLotCatOpenState || new Set();
+    const key = `${lotId}:${catNom}`;
+    if (window._vipLotCatOpenState.has(key)) window._vipLotCatOpenState.delete(key);
+    else window._vipLotCatOpenState.add(key);
     rendreMesLotsVip();
 }
 
