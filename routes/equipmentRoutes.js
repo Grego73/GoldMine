@@ -1121,7 +1121,7 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
 // 11. CHANTIERS : AFFECTER UN ENGIN À UN SECTEUR SONDÉ (A À L)
 // =========================================================================
 async function recalculerCarottageSecteur(userId, pIdx) {
-    if (isNaN(pIdx) || pIdx < 0 || pIdx > 11) return;
+    if (isNaN(pIdx) || pIdx < 0 || pIdx > 20) return;
     const cfg = getGameConfig();
     const mineRes = await pool.query('SELECT parcelles, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
     const mine = mineRes.rows.at(0);
@@ -1864,7 +1864,7 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
 
         if (action === 'MOVE') {
             const pIdx = parseInt(parcelleIndex, 10);
-            if (isNaN(pIdx) || pIdx < -1 || pIdx > 11) {
+            if (isNaN(pIdx) || pIdx < -1 || pIdx > 20) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Secteur cible invalide.' });
             }
