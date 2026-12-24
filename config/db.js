@@ -695,6 +695,7 @@ async function initDB() {
                 royalty_pct NUMERIC NOT NULL,
                 acompte_pct NUMERIC DEFAULT 0,
                 acompte_euros NUMERIC DEFAULT 0,
+                debit_min_th NUMERIC DEFAULT 0,
                 total_royalties_or NUMERIC DEFAULT 0,
                 statut VARCHAR(20) DEFAULT 'DISPONIBLE',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -710,6 +711,7 @@ async function initDB() {
             ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS permis_eau_expire_at TIMESTAMP DEFAULT NULL;
             ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS acompte_pct NUMERIC DEFAULT 0;
             ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS acompte_euros NUMERIC DEFAULT 0;
+            ALTER TABLE parcel_leases ADD COLUMN IF NOT EXISTS debit_min_th NUMERIC DEFAULT 0;
             CREATE INDEX IF NOT EXISTS idx_parcel_leases_statut ON parcel_leases (statut, owner_id, renter_id);
 
             ALTER TABLE mines ADD COLUMN IF NOT EXISTS cadre_levels JSONB DEFAULT '{}'::jsonb;
@@ -719,6 +721,7 @@ async function initDB() {
                 ('royaltyParcelleMinPct', 0.05, 'Royalties minimum exigibles lors de la location d’une parcelle (0.05 = 5%)'),
                 ('royaltyParcelleMaxPct', 0.50, 'Royalties maximum exigibles lors de la location d’une parcelle (0.50 = 50%)'),
                 ('acompteParcelleMaxPct', 0.20, 'Acompte maximum exigible à la signature d’un bail sur la valeur estimée du gisement (0.20 = 20%)'),
+                ('debitMinParcelleMaxTh', 500, 'Débit minimum maximum exigible lors de la location d’une parcelle (t/h)'),
                 ('maxBauxParcellesLocataire', 3, 'Nombre maximum de parcelles louées simultanément par un PDG locataire'),
                 ('multTonnageEnginParNiveau', 1.25, 'Multiplicateur de tonnage (t/h) des engins et du matériel par niveau (1.25 = +25%/niv)'),
                 ('multReserveParNiveau', 1.50, 'Multiplicateur de réserve de minerai des parcelles par niveau (1.50 = +50%/niv)'),

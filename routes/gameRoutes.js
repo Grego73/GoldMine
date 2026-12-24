@@ -1833,12 +1833,14 @@ router.post('/parcel-leases/list', requireAuth, async (req, res) => {
     const parcelleIndex = parseInt(req.body.parcelleIndex, 10);
     const royaltyRaw = parseFloat(req.body.royaltyPct);
     const acompteRaw = parseFloat(req.body.acomptePct) || 0;
+    const debitMinRaw = Math.max(0, Math.round(parseFloat(req.body.debitMinTh) || 0));
     const cfg = getGameConfig();
     const userId = req.session.userId;
 
     const minRoy = parseFloat(cfg.royaltyParcelleMinPct) || 0.05;
     const maxRoy = parseFloat(cfg.royaltyParcelleMaxPct) || 0.50;
     const maxAcompte = parseFloat(cfg.acompteParcelleMaxPct) || 0.20;
+    const maxDebitTh = Math.max(50, Math.round(parseFloat(cfg.debitMinParcelleMaxTh) || 500));
     const royaltyPct = +(royaltyRaw / 100).toFixed(3);
     const acomptePct = +Math.max(0, acompteRaw / 100).toFixed(3);
 
@@ -1850,6 +1852,11 @@ router.post('/parcel-leases/list', requireAuth, async (req, res) => {
     if (acomptePct > maxAcompte) {
         return res.status(400).json({
             error: `Acompte trop élevé (maximum autorisé : ${Math.round(maxAcompte * 100)}% de la valeur estimée du gisement).`
+        });
+    }
+    if (debitMinRaw > maxDebitTh) {
+        return res.status(400).json({
+            error: `Débit minimum trop élevé (maximum autorisé : ${maxDebitTh.toLocaleString()} t/h).`
         });
     }
 
@@ -1917,8 +1924,8 @@ router.post('/parcel-leases/list', requireAuth, async (req, res) => {
         const acompteEuros = acomptePctReel > 0 ? Math.round(resGisement * purGisement * coursOrActuel * acomptePctReel) : 0;
 
         await client.query(
-            `INSERT INTO parcel_leases (owner_id, owner_parcelle_index, parcelle_nom, profondeur_metres, stade_initial, est_sondee, est_ouverte, est_decapee, steriles_total, steriles_restants, permis_eau_statut, permis_eau_expire_at, reserve_initiale, reserve_restante, purete_reelle, royalty_pct, acompte_pct, acompte_euros, statut)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14, $15, $16, $17, 'DISPONIBLE')`,
+            `INSERT INTO parcel_leases (owner_id, owner_parcelle_index, parcelle_nom, profondeur_metres, stade_initial, est_sondee, est_ouverte, est_decapee, steriles_total, steriles_restants, permis_eau_statut, permis_eau_expire_at, reserve_initiale, reserve_restante, purete_reelle, royalty_pct, acompte_pct, acompte_euros, debit_min_th, statut)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14, $15, $16, $17, $18, 'DISPONIBLE')`,
             [
                 userId,
                 parcelleIndex,
@@ -1936,15 +1943,17 @@ router.post('/parcel-leases/list', requireAuth, async (req, res) => {
                 purGisement,
                 royaltyPct,
                 acomptePctReel,
-                acompteEuros
+                acompteEuros,
+                debitMinRaw
             ]
         );
 
-        parcelles[parcelleIndex] = { ...p, enLocationPdg: true, locationStatut: 'DISPONIBLE', locationRoyaltyPct: royaltyPct, locationAcompteEuros: acompteEuros };
+        parcelles[parcelleIndex] = { ...p, enLocationPdg: true, locationStatut: 'DISPONIBLE', locationRoyaltyPct: royaltyPct, locationAcompteEuros: acompteEuros, locationDebitMinTh: debitMinRaw };
         await client.query('UPDATE mines SET parcelles = $1, parcelle_active = $2 WHERE user_id = $3', [JSON.stringify(parcelles), nouvelleParcelleActive, userId]);
 
         const infoAcompteMsg = acompteEuros > 0 ? ` + acompte de ${acompteEuros.toLocaleString()} € (${Math.round(acomptePctReel * 100)}%)` : '';
-        const msg = `📜 Concession ${p.nom} (${stade.label}) mise en location contre ${Math.round(royaltyPct * 100)}% de royalties${infoAcompteMsg}.`;
+        const infoDebitMsg = debitMinRaw > 0 ? ` • Débit min. exigé : ${debitMinRaw.toLocaleString()} t/h` : '';
+        const msg = `📜 Concession ${p.nom} (${stade.label}) mise en location contre ${Math.round(royaltyPct * 100)}% de royalties${infoAcompteMsg}${infoDebitMsg}.`;
         await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`, [userId, username, msg]);
 
         await client.query('COMMIT');
@@ -2040,6 +2049,7 @@ router.post('/parcel-leases/rent', requireAuth, async (req, res) => {
             ownerId: lease.owner_id,
             ownerName: lease.owner_name,
             royaltyPct: parseFloat(lease.royalty_pct) || 0.15,
+            debitMinTh: Math.max(0, Math.round(parseFloat(lease.debit_min_th) || 0)),
             stadeInitial: lease.stade_initial || 'VIERGE'
         });
 
@@ -2057,10 +2067,12 @@ router.post('/parcel-leases/rent', requireAuth, async (req, res) => {
         }
 
         const royPct = Math.round((parseFloat(lease.royalty_pct) || 0) * 100);
+        const debitMinAff = Math.max(0, Math.round(parseFloat(lease.debit_min_th) || 0));
+        const txtDebitClause = debitMinAff > 0 ? ` • Cadence min. : ${debitMinAff.toLocaleString()} t/h` : '';
         const txtAcompteRenter = acompteAPayer > 0 ? ` • Acompte versé : -${acompteAPayer.toLocaleString()} €` : '';
         const txtAcompteOwner = acompteAPayer > 0 ? ` • Acompte reçu : +${acompteAPayer.toLocaleString()} €` : '';
-        const msgRenter = `🤝 Bail signé pour ${lease.parcelle_nom} (${lease.owner_name}) — Royalties : ${royPct}% de l’or récolté${txtAcompteRenter}.`;
-        const msgOwner = `🤝 Votre concession ${lease.parcelle_nom} a été louée par ${renterName} (${royPct}% de royalties${txtAcompteOwner}) !`;
+        const msgRenter = `🤝 Bail signé pour ${lease.parcelle_nom} (${lease.owner_name}) — Royalties : ${royPct}% de l’or récolté${txtDebitClause}${txtAcompteRenter}.`;
+        const msgOwner = `🤝 Votre concession ${lease.parcelle_nom} a été louée par ${renterName} (${royPct}% de royalties${txtDebitClause}${txtAcompteOwner}) !`;
         await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`, [userId, renterName, msgRenter]);
         await client.query(`INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`, [lease.owner_id, lease.owner_name, msgOwner]);
 

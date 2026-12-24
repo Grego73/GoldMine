@@ -3723,6 +3723,7 @@ async function chargerPanneauBauxParcelles() {
     const minRoyPct = Math.round((parseFloat(CONFIG.royaltyParcelleMinPct) || 0.05) * 100);
     const maxRoyPct = Math.round((parseFloat(CONFIG.royaltyParcelleMaxPct) || 0.50) * 100);
     const maxAcomptePct = Math.round((parseFloat(CONFIG.acompteParcelleMaxPct) || 0.20) * 100);
+    const maxDebitTh = Math.max(50, Math.round(parseFloat(CONFIG.debitMinParcelleMaxTh) || 500));
 
     const parcsLouables = (parcelles || []).filter((p, idx) =>
         idx > 0 &&
@@ -3747,11 +3748,15 @@ async function chargerPanneauBauxParcelles() {
     }).join('');
 
     const rowsDispo = (data.disponibles || []).length === 0
-        ? '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucune concession proposée à la location par les autres PDG actuellement.</td></tr>'
+        ? '<tr><td colspan="8" style="text-align:center; color:#a8a29e;">Aucune concession proposée à la location par les autres PDG actuellement.</td></tr>'
         : data.disponibles.map(l => {
             const royPct = Math.round((parseFloat(l.royalty_pct) || 0.15) * 100);
             const acEur = Math.round(parseFloat(l.acompte_euros) || 0);
             const acPct = Math.round((parseFloat(l.acompte_pct) || 0) * 100);
+            const debitReq = Math.max(0, Math.round(parseFloat(l.debit_min_th) || 0));
+            const badgeDebit = debitReq > 0
+                ? `<span class="ui blue mini label">⚙️ ≥ ${debitReq.toLocaleString()} t/h</span>`
+                : '<span style="color:#a8a29e;">Libre</span>';
             const badgeAcompte = acEur > 0
                 ? `<span class="money-text"><strong>${acEur.toLocaleString()} €</strong></span> <small style="color:#a8a29e;">(${acPct}%)</small>`
                 : '<span style="color:#a8a29e;">0 € (Gratuit)</span>';
@@ -3762,6 +3767,7 @@ async function chargerPanneauBauxParcelles() {
                     <td>${libelleStadeBail(l)}</td>
                     <td>${l.est_sondee ? `<strong class="gold-text">${Math.round(parseFloat(l.reserve_restante) || 0).toLocaleString()} t</strong>` : '<span style="color:#a8a29e;">À sonder</span>'}</td>
                     <td><span class="ui purple label">👑 ${royPct}% or récolté</span></td>
+                    <td>${badgeDebit}</td>
                     <td>${badgeAcompte}</td>
                     <td><button class="ui mini green button" onclick="signerBailParcelle(${l.id})">🤝 Prendre en bail</button></td>
                 </tr>
@@ -3772,7 +3778,9 @@ async function chargerPanneauBauxParcelles() {
         ...(data.mesOffres || []).map(l => {
             const royPct = Math.round((parseFloat(l.royalty_pct) || 0.15) * 100);
             const acEur = Math.round(parseFloat(l.acompte_euros) || 0);
+            const debitReq = Math.max(0, Math.round(parseFloat(l.debit_min_th) || 0));
             const infoAc = acEur > 0 ? ` • Acompte ${acEur.toLocaleString()} €` : '';
+            const infoDeb = debitReq > 0 ? ` • Débit ≥ ${debitReq.toLocaleString()} t/h` : '';
             const isEnCours = l.statut === 'EN_COURS';
             const nomEsc = String(l.parcelle_nom || 'Parcelle').replace(/'/g, "\\'");
             const btnPubBail = `<button type="button" class="ui mini yellow button" style="margin-right:4px;" onclick="diffuserPubBailParcelle(${l.id}, '${nomEsc}', ${l.profondeur_metres || 20}, ${royPct})">📣 Pub</button>`;
@@ -3781,7 +3789,7 @@ async function chargerPanneauBauxParcelles() {
                     <td><span class="ui purple mini label">Propriétaire</span> <strong>${l.parcelle_nom}</strong> (${l.profondeur_metres} m)</td>
                     <td>${libelleStadeBail(l)}</td>
                     <td>${isEnCours ? `Locataire : <strong>${l.renter_name || 'PDG'}</strong>` : 'En attente de preneur'}</td>
-                    <td><strong class="gold-text">${royPct}%</strong> (${+(parseFloat(l.total_royalties_or) || 0).toFixed(1)} g reçus${infoAc})</td>
+                    <td><strong class="gold-text">${royPct}%</strong> (${+(parseFloat(l.total_royalties_or) || 0).toFixed(1)} g reçus${infoAc}${infoDeb})</td>
                     <td style="white-space:nowrap;">${isEnCours ? '<span style="color:#34d399; font-size:0.85em;">Bail actif</span>' : `${btnPubBail}<button class="ui mini red button" onclick="annulerOuResilierBail(${l.id})">↩️ Retirer</button>`}</td>
                 </tr>
             `;
@@ -3789,13 +3797,15 @@ async function chargerPanneauBauxParcelles() {
         ...(data.mesBaux || []).map(l => {
             const royPct = Math.round((parseFloat(l.royalty_pct) || 0.15) * 100);
             const acEur = Math.round(parseFloat(l.acompte_euros) || 0);
+            const debitReq = Math.max(0, Math.round(parseFloat(l.debit_min_th) || 0));
             const infoAc = acEur > 0 ? ` • Acompte ${acEur.toLocaleString()} €` : '';
+            const infoDeb = debitReq > 0 ? ` • Débit ≥ ${debitReq.toLocaleString()} t/h` : '';
             return `
                 <tr>
                     <td><span class="ui blue mini label">Locataire</span> <strong>${l.parcelle_nom}</strong> (${l.profondeur_metres} m)</td>
                     <td>${libelleStadeBail(l)}</td>
                     <td>Propriétaire : <strong>${l.owner_name}</strong></td>
-                    <td><strong style="color:#fbbf24;">${royPct}%</strong> (${+(parseFloat(l.total_royalties_or) || 0).toFixed(1)} g reversés${infoAc})</td>
+                    <td><strong style="color:#fbbf24;">${royPct}%</strong> (${+(parseFloat(l.total_royalties_or) || 0).toFixed(1)} g reversés${infoAc}${infoDeb})</td>
                     <td><button class="ui mini orange button" onclick="annulerOuResilierBail(${l.id})">🔚 Résilier (si intacte)</button></td>
                 </tr>
             `;
@@ -3805,7 +3815,7 @@ async function chargerPanneauBauxParcelles() {
     panel.innerHTML = `
         <h3 class="ui dividing header mine-header">🤝 Location de Concessions entre PDG & Royalties sur la Récolte</h3>
         <p style="color:#d6d3d1; font-size:0.9em; margin-bottom:12px;">
-            Louez vos parcelles (vierges, sondées ou prêtes à extraire) en échange d’un pourcentage d’or versé automatiquement dans votre coffre à chaque récolte, accompagné d’un acompte optionnel à la signature (sur parcelles sondées).
+            Louez vos parcelles (vierges, sondées ou prêtes à extraire) en échange d’un pourcentage d’or versé automatiquement dans votre coffre à chaque récolte, d’un débit minimum exigé (t/h) et d’un acompte optionnel à la signature (sur parcelles sondées).
             <br><small style="color:#fbbf24;">⚖️ Obligation environnementale : le locataire doit réhabiliter la fosse dans les 3 jours suivant son épuisement, sous peine d’une amende de +30% sur le coût de réhabilitation, -25 pts de notoriété et -15 pts de Prestige.</small>
         </p>
 
@@ -3817,6 +3827,9 @@ async function chargerPanneauBauxParcelles() {
             <label style="color:#d6d3d1; font-size:0.9em;">Royalties (${minRoyPct}–${maxRoyPct}%) :</label>
             <input type="number" id="lease-royalty-input" min="${minRoyPct}" max="${maxRoyPct}" value="15" oninput="majApercuAcompteBail()" style="width:68px; padding:6px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:5px; font-weight:700;">
             <span style="color:#fbbf24; font-weight:700;">%</span>
+            <label style="color:#d6d3d1; font-size:0.9em;">Débit min. (0–${maxDebitTh} t/h) :</label>
+            <input type="number" id="lease-debit-input" min="0" max="${maxDebitTh}" value="0" style="width:74px; padding:6px; background:#141210; color:#38bdf8; border:1px solid #57534e; border-radius:5px; font-weight:700;" title="Cadence minimale d'exploitation exigée du locataire (0 = libre)">
+            <span style="color:#38bdf8; font-weight:700;">t/h</span>
             <label style="color:#d6d3d1; font-size:0.9em;">Acompte signature (0–${maxAcomptePct}%) :</label>
             <input type="number" id="lease-acompte-input" min="0" max="${maxAcomptePct}" value="5" oninput="majApercuAcompteBail()" style="width:64px; padding:6px; background:#141210; color:#34d399; border:1px solid #57534e; border-radius:5px; font-weight:700;">
             <span style="color:#34d399; font-weight:700;">%</span>
@@ -3833,6 +3846,7 @@ async function chargerPanneauBauxParcelles() {
                     <th>Stade actuel</th>
                     <th>Réserve</th>
                     <th>Royalties</th>
+                    <th>Débit min.</th>
                     <th>Acompte signature</th>
                     <th>Action</th>
                 </tr>
@@ -3887,13 +3901,14 @@ function majApercuAcompteBail() {
 async function publierBailParcelle() {
     const parcelleIndex = parseInt(document.getElementById('lease-parcelle-select')?.value, 10);
     const royaltyPct = parseFloat(document.getElementById('lease-royalty-input')?.value);
+    const debitMinTh = Math.max(0, Math.round(parseFloat(document.getElementById('lease-debit-input')?.value) || 0));
     const acomptePct = parseFloat(document.getElementById('lease-acompte-input')?.value) || 0;
     if (isNaN(parcelleIndex)) return afficherToast('Sélectionnez une parcelle valide.', true);
 
     const res = await fetch('/api/game/parcel-leases/list', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ parcelleIndex, royaltyPct, acomptePct })
+        body: JSON.stringify({ parcelleIndex, royaltyPct, debitMinTh, acomptePct })
     });
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
