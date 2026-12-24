@@ -1624,6 +1624,83 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
                 }
             }
 
+            // 6 ter. Participation au marché entre PDG (achat direct ou surenchère sur lots d'or attractifs)
+            if (participerMarche && argent > 12000 && Math.random() < 0.35) {
+                const lotsPdgRes = await clientDb.query(`
+                    SELECT g.*, us.username AS seller_name
+                    FROM gold_market_listings g
+                    JOIN users us ON us.id = g.seller_id
+                    WHERE g.seller_id <> $1
+                      AND g.expires_at > NOW()
+                      AND g.quantite_grammes >= 1
+                    ORDER BY (g.prix_actuel / GREATEST(1, g.quantite_grammes)) ASC
+                    LIMIT 3
+                    FOR UPDATE OF g
+                `, [bot.id]);
+
+                const commPctBot = parseFloat(cfg.commissionBrocantePct) || 0.05;
+                const pasMinBot = parseFloat(cfg.pasEnchereMinPct) || 0.05;
+
+                for (const lotPdg of lotsPdgRes.rows) {
+                    const qteLot = parseFloat(lotPdg.quantite_grammes) || 0;
+                    const prixLot = parseFloat(lotPdg.prix_actuel) || 0;
+                    const prixGrLot = qteLot > 0 ? (prixLot / qteLot) : 9999;
+
+                    if (lotPdg.mode_vente === 'VENTE_DIRECTE' && prixGrLot <= coursOr * 1.05) {
+                        const maxAchetableG = Math.min(Math.floor(qteLot), Math.floor((argent * 0.25) / Math.max(1, prixGrLot)));
+                        const qteAchat = Math.min(maxAchetableG, Math.max(5, Math.floor(qteLot * 0.5)));
+                        const coutAchat = +(qteAchat * prixGrLot).toFixed(2);
+
+                        if (qteAchat >= 1 && argent >= coutAchat + 5000) {
+                            const netVendeur = +(coutAchat * (1 - commPctBot)).toFixed(2);
+                            const resteG = +(qteLot - qteAchat).toFixed(2);
+                            const restePrix = +(resteG * prixGrLot).toFixed(2);
+
+                            argent -= coutAchat;
+                            stockOr += qteAchat;
+                            await clientDb.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [netVendeur, lotPdg.seller_id]);
+
+                            if (resteG < 1) {
+                                await clientDb.query('DELETE FROM gold_market_listings WHERE id = $1', [lotPdg.id]);
+                            } else {
+                                await clientDb.query('UPDATE gold_market_listings SET quantite_grammes = $1, prix_actuel = $2 WHERE id = $3', [resteG, restePrix, lotPdg.id]);
+                            }
+
+                            await clientDb.query(
+                                `INSERT INTO market_sell_orders (user_id, client_id, client_nom, quantite_grammes, quantite_vendue, prix_unitaire, montant_net, marge_demandee, statut, resolved_at)
+                                 VALUES ($1, NULL, $2, $3, $3, $4, $5, 0, 'VENDU', NOW())`,
+                                [lotPdg.seller_id, `🤝 Vente Directe (${bot.username})`, qteAchat, +prixGrLot.toFixed(2), netVendeur]
+                            );
+                            await clientDb.query(
+                                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                                [lotPdg.seller_id, lotPdg.seller_name, `💰 ${bot.username} vous a acheté ${qteAchat} g d'or en vente directe (+${Math.round(netVendeur).toLocaleString()} € net) !`]
+                            );
+                            actionsBot.push(`Achat ${qteAchat}g à ${lotPdg.seller_name} (${prixGrLot.toFixed(2)} €/g)`);
+                            break;
+                        }
+                    } else if (lotPdg.mode_vente === 'ENCHERE' && Number(lotPdg.highest_bidder_id) !== Number(bot.id)) {
+                        const offreEnchere = lotPdg.highest_bidder_id ? Math.ceil(prixLot * (1 + pasMinBot)) : Math.ceil(prixLot);
+                        const prixGrOffre = qteLot > 0 ? (offreEnchere / qteLot) : 9999;
+                        if (prixGrOffre <= coursOr * 1.08 && argent >= offreEnchere + 5000) {
+                            if (lotPdg.highest_bidder_id) {
+                                await clientDb.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [prixLot, lotPdg.highest_bidder_id]);
+                            }
+                            argent -= offreEnchere;
+                            await clientDb.query(
+                                `UPDATE gold_market_listings SET prix_actuel = $1, highest_bidder_id = $2 WHERE id = $3`,
+                                [offreEnchere, bot.id, lotPdg.id]
+                            );
+                            await clientDb.query(
+                                `INSERT INTO gold_market_bids (listing_id, bidder_id, bidder_name, montant) VALUES ($1, $2, $3, $4)`,
+                                [lotPdg.id, bot.id, bot.username, offreEnchere]
+                            );
+                            actionsBot.push(`Enchère ${offreEnchere.toLocaleString()} € sur ${qteLot}g (${lotPdg.seller_name})`);
+                            break;
+                        }
+                    }
+                }
+            }
+
             // 7. Vente d'or sur le marché réel à :55 avant la clôture 4h (ou vente partielle si coffre > 800 g)
             if (participerMarche && ((estFenetreVenteAvantCloture(cfg) && stockOr >= 25) || stockOr >= 800)) {
                 const qteAVendre = Math.floor(stockOr * 0.75);
