@@ -1724,14 +1724,23 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
             const dispoRes = await client.query(
                 `SELECT * FROM player_fleet
                  WHERE owner_id = $1 AND statut = 'ACTIF' AND lot_id IS NULL AND parcelle_index = ANY($2::int[])
-                 ORDER BY CASE WHEN catalog_id = $3 THEN 0 ELSE 1 END,
-                          CASE WHEN parcelle_index = $4 THEN 0 ELSE 1 END,
-                          usure_actuelle ASC, id ASC
                  FOR UPDATE`,
-                [userId, emplacementsAutorises, parseInt(defectueux.catalog_id, 10) || 0, refParc]
+                [userId, emplacementsAutorises]
             );
 
-            const remplacant = dispoRes.rows.find(c => {
+            const catCibleId = parseInt(defectueux.catalog_id, 10) || 0;
+            const candidatsTries = [...dispoRes.rows].sort((a, b) => {
+                const aSameCat = (parseInt(a.catalog_id, 10) || 0) === catCibleId ? 0 : 1;
+                const bSameCat = (parseInt(b.catalog_id, 10) || 0) === catCibleId ? 0 : 1;
+                if (aSameCat !== bSameCat) return aSameCat - bSameCat;
+                const aSameParc = parseInt(a.parcelle_index, 10) === refParc ? 0 : 1;
+                const bSameParc = parseInt(b.parcelle_index, 10) === refParc ? 0 : 1;
+                if (aSameParc !== bSameParc) return aSameParc - bSameParc;
+                const diffUsure = (parseFloat(a.usure_actuelle) || 0) - (parseFloat(b.usure_actuelle) || 0);
+                return diffUsure !== 0 ? diffUsure : (Number(a.id) - Number(b.id));
+            });
+
+            const remplacant = candidatsTries.find(c => {
                 if (ref.lot_type === 'HOMOGENE') {
                     return parseInt(c.catalog_id, 10) === parseInt(defectueux.catalog_id, 10) &&
                         Math.round(parseFloat(c.usure_actuelle) || 0) === Math.round(parseFloat(membreActifRef.usure_actuelle) || 0);
@@ -1831,7 +1840,7 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Erreur /vip-lots/modify :', err);
-        res.status(500).json({ error: 'Erreur modification lot VIP' });
+        res.status(500).json({ error: 'Erreur modification lot VIP : ' + (err.message || 'inconnue') });
     } finally {
         client.release();
     }
