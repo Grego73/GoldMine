@@ -107,7 +107,12 @@ async function assurerRobotsServeur(clientDb, nbCible) {
         }
     }
 
-    if (actuels.length >= cible) return actuels.slice(0, cible);
+    if (actuels.length > cible) {
+        const idsSupprimer = actuels.slice(cible).map(r => r.id);
+        await clientDb.query(`DELETE FROM users WHERE id = ANY($1::int[])`, [idsSupprimer]);
+        return actuels.slice(0, cible);
+    }
+    if (actuels.length === cible) return actuels;
 
     const argentDepart = parseFloat(cfg.argentDepart) || 15000;
     const parcellesInit = JSON.stringify(genererParcellesInitiales());
@@ -1226,8 +1231,8 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
             return { active: superBotProcessed > 0, botsProcessed: superBotProcessed, vipBotsProcessed, superBotProcessed };
         }
 
-        const maxServeur = Math.max(1, parseInt(cfg.botsMaxServeur, 10) || 50);
-        const nbBots = Math.max(0, Math.min(maxServeur, parseInt(cfg.nbBotsServeur, 10) || 0));
+        const maxServeur = Math.min(5, Math.max(1, parseInt(cfg.botsMaxServeur, 10) || 5));
+        const nbBots = Math.max(0, Math.min(maxServeur, parseInt(cfg.nbBotsServeur, 10) || 5));
         if (nbBots <= 0) {
             if (ownsClient) await clientDb.query('COMMIT');
             return { active: false, botsProcessed: 0, vipBotsProcessed };
@@ -1843,6 +1848,10 @@ async function executerTourBots(clientDbExterne = null, options = {}) {
             await clientDb.query(
                 `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'BOT', $3)`,
                 [bot.id, bot.username, `🤖 Tour IA exécuté — ${resumeBot}`]
+            );
+            await clientDb.query(
+                `DELETE FROM player_logs WHERE user_id = $1 AND id NOT IN (SELECT id FROM player_logs WHERE user_id = $1 ORDER BY id DESC LIMIT 30)`,
+                [bot.id]
             );
 
             await clientDb.query(
