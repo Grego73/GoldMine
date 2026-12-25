@@ -112,7 +112,7 @@ function demarrerHorloge() {
         } finally {
             isTickRunning = false;
         }
-    }, 60 * 1000);
+    }, 5 * 60 * 1000);
 }
 
 // Routes toujours accessibles (même en maintenance)

@@ -2409,7 +2409,7 @@ setInterval(() => {
         window._syncEnCours = true;
         chargerEtatJeu().finally(() => { window._syncEnCours = false; });
     }
-}, 60 * 1000);
+}, 3 * 60 * 1000);
 
 let secteurInspecteIdx = 0;
 let etapeChantierFiltre = 'TOUTES';
