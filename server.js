@@ -82,11 +82,11 @@ function getBaseUrlSeo(req) {
 app.get('/robots.txt', (req, res) => {
     const baseUrl = getBaseUrlSeo(req);
     res.type('text/plain').send(
-        `User-agent: *\nAllow: /\nAllow: /index.html\nAllow: /regles.html\nDisallow: /game.html\nDisallow: /admin/\nDisallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`
+        `User-agent: *\nAllow: /\nAllow: /index.html\nAllow: /regles.html\nAllow: /mentions-legales.html\nAllow: /cgu.html\nAllow: /confidentialite.html\nAllow: /cookies.html\nAllow: /contact.html\nDisallow: /game.html\nDisallow: /admin/\nDisallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`
     );
 });
 
-app.get('/sitemap.xml', (req, res) => {
+app.get(['/sitemap.xml', '/sitemap-gm.xml'], (req, res) => {
     const baseUrl = getBaseUrlSeo(req);
     const today = new Date().toISOString().slice(0, 10);
     const xmlNs = 'http://' + 'www.sitemaps.org' + '/schemas/sitemap/0.9';
@@ -94,6 +94,11 @@ app.get('/sitemap.xml', (req, res) => {
 <urlset xmlns="${xmlNs}">
   <url><loc>${baseUrl}/</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>
   <url><loc>${baseUrl}/regles.html</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>${baseUrl}/contact.html</loc><lastmod>${today}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>${baseUrl}/mentions-legales.html</loc><lastmod>${today}</lastmod><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>${baseUrl}/cgu.html</loc><lastmod>${today}</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>${baseUrl}/confidentialite.html</loc><lastmod>${today}</lastmod><changefreq>yearly</changefreq><priority>0.4</priority></url>
+  <url><loc>${baseUrl}/cookies.html</loc><lastmod>${today}</lastmod><changefreq>yearly</changefreq><priority>0.4</priority></url>
 </urlset>`);
 });
 
