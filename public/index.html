@@ -169,13 +169,50 @@
         </div>
     </div>
 
-    <footer style="margin-top:32px; padding:16px 0; background:#141210; border-top:2px solid #78350f; text-align:center; color:#a8a29e; font-size:0.85em;">
-        <div class="ui container" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px;">
-            <span>⛏️ <strong style="color:#f5f5f4;">Gold Mine</strong> <strong style="color:#fbbf24;">2027</strong> • Simulation & Gestion Minière Temps Réel</span>
-            <span id="footer-app-version" style="background:rgba(251,191,36,0.12); border:1px solid #b45309; color:#fbbf24; border-radius:999px; padding:2px 10px; font-size:0.82em; font-weight:800;"></span>
+    <footer style="margin-top:36px; padding:24px 0; background:#141210; border-top:2px solid #78350f; color:#d6d3d1; font-size:0.88em;">
+        <div class="ui container">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:18px; text-align:left;">
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    <div id="footer-online-public" style="color:#34d399; font-weight:700;">🟢 Serveur en ligne</div>
+                    <div id="footer-app-version" style="color:#fbbf24; font-weight:700;">Version --</div>
+                    <div id="footer-paris-time" style="color:#a8a29e;">Heure Serveur : --:--:--</div>
+                    <div id="footer-paris-date" style="color:#a8a29e;">Date : --/--/----</div>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    <a href="/mentions-legales.html" style="color:#d6d3d1; text-decoration:none;">Mentions légales</a>
+                    <a href="/cgu.html" style="color:#d6d3d1; text-decoration:none;">CGU & Règlement</a>
+                    <a href="/confidentialite.html" style="color:#d6d3d1; text-decoration:none;">Confidentialité</a>
+                    <a href="/cookies.html" style="color:#d6d3d1; text-decoration:none;">Cookies</a>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    <a href="#" target="_blank" id="footer-link-discord" style="color:#d6d3d1; text-decoration:none;">💬 Communauté & Tchat</a>
+                    <a href="/regles.html#communaute" style="color:#d6d3d1; text-decoration:none;">📣 Réseaux & Actualités</a>
+                    <a href="/regles.html#guides" style="color:#d6d3d1; text-decoration:none;">🎬 Guides Vidéo & Tutoriels</a>
+                    <a href="/regles.html#partenaires" style="color:#d6d3d1; text-decoration:none;">🤝 Presse & Partenaires</a>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    <a href="/regles.html" style="color:#fbbf24; font-weight:700; text-decoration:none;">FAQ & Règles du jeu</a>
+                    <a href="/contact.html" style="color:#d6d3d1; text-decoration:none;">Contact & Support</a>
+                    <div style="color:#f5f5f4; font-weight:700;">© Gold Mine 2027</div>
+                    <div style="color:#a8a29e;">Tous droits réservés.</div>
+                </div>
+            </div>
         </div>
     </footer>
 
+    <script>
+        (function majHorlogeFooterPublic() {
+            const maj = () => {
+                const now = new Date();
+                const tEl = document.getElementById('footer-paris-time');
+                const dEl = document.getElementById('footer-paris-date');
+                if (tEl) tEl.innerText = 'Heure Serveur : ' + now.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' });
+                if (dEl) dEl.innerText = 'Date : ' + now.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
+            };
+            maj();
+            setInterval(maj, 1000);
+        })();
+    </script>
     <script src="js/version.js"></script>
     <script src="js/auth.js"></script>
 </body>
