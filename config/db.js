@@ -850,7 +850,12 @@ async function initDB() {
                 ('Joaillerie Place Vendôme', 'Entreprise', 'Luxe & Joaillerie', 150, 900, 0.03, 0.12, 20),
                 ('Hôtel des Monnaies Paris', 'Entreprise', 'Frappe Souveraine', 500, 2500, 0.02, 0.10, 18),
                 ('Banque Centrale Réserve', 'Événementiel', 'Souverain', 500, 2500, 0.05, 0.15, 10),
-                ('Fonds Souverain Abu Dhabi', 'Événementiel', 'Fonds d''Investissement', 800, 3000, 0.06, 0.16, 8)
+                ('Fonds Souverain Abu Dhabi', 'Événementiel', 'Fonds d''Investissement', 800, 3000, 0.06, 0.16, 8),
+                ('Comptoir Métaux Anvers', 'Entreprise', 'Négoce Discount', 600, 2800, -0.05, 0.04, 22),
+                ('Affinerie Industrielle Ruhr', 'Entreprise', 'Métallurgie Lourde', 900, 4000, -0.05, 0.05, 20),
+                ('Grossiste Lingots Francfort', 'Entreprise', 'Stockage Bancaire', 700, 3500, -0.05, 0.06, 20),
+                ('Fonderie Économique Milan', 'Entreprise', 'Transformation', 400, 2000, -0.05, 0.03, 22),
+                ('Consortium Approvisionnement Séoul', 'Entreprise', 'Composants Industriels', 1000, 4500, -0.05, 0.05, 18)
             ON CONFLICT (nom) DO NOTHING;
 
             INSERT INTO equipment_catalog (nom, categorie, gabarit, prix_neuf, prod_tonnes, vitesse_min_th, vitesse_max_th, carburant_jour, usure_jour, pieces_panne) VALUES
