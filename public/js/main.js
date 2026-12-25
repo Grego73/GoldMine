@@ -2303,10 +2303,10 @@ async function deconnexion() {
 }
 
 setInterval(() => {
-    if (CONFIG.heureClotureJour === undefined) return;
+    const heureClot = parseInt(CONFIG.heureClotureJour, 10) || 0;
     const now = new Date();
     const cibleCloture = new Date();
-    cibleCloture.setHours(CONFIG.heureClotureJour, 0, 0, 0);
+    cibleCloture.setHours(heureClot, 0, 0, 0);
     if (now >= cibleCloture) cibleCloture.setDate(cibleCloture.getDate() + 1);
     const diffSec = Math.floor((cibleCloture - now) / 1000);
     const h = String(Math.floor(diffSec / 3600)).padStart(2, '0');
