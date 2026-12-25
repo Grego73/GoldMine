@@ -767,6 +767,101 @@ async function initDB() {
             CREATE INDEX IF NOT EXISTS idx_game_chat_prive ON game_chat_messages (sender_id, recipient_id, id DESC);
         `);
 
+        // 23. Peuplement automatique complet sur base vierge + Promotion Admin Suprême
+        await client.query(`
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('argentDepart', 75000, 'Trésorerie initiale d’un nouveau PDG (€)'),
+                ('coursOrInitial', 60, 'Cours initial de l’or (€/g)'),
+                ('coursOrMin', 45, 'Plancher mondial du cours de l’or (€/g)'),
+                ('coursOrMax', 95, 'Plafond mondial du cours de l’or (€/g)'),
+                ('coursCarburantInitial', 1.85, 'Cours initial du gazole industriel (€/L)'),
+                ('coursCarburantMin', 1.20, 'Plancher mondial du gazole (€/L)'),
+                ('coursCarburantMax', 3.20, 'Plafond mondial du gazole (€/L)'),
+                ('coutCarottage', 400, 'Coût de base d’un carottage géologique (€)'),
+                ('coutUniteMarketing', 1500, 'Coût d’une campagne marketing régionale (+10 pts) (€)'),
+                ('seuilEtudeMarche', 25, 'Points de notoriété requis pour débloquer l’étude de marché'),
+                ('taxeMiniere', 0.05, 'Taxe minière appliquée sur les ventes d’or (0.05 = 5%)'),
+                ('coutMineur', 350, 'Coût d’embauche d’un orpailleur (€)'),
+                ('salaireMineurJour', 120, 'Salaire journalier d’un orpailleur (€/j)'),
+                ('prodMineurJour', 1.5, 'Tonnage extrait par jour et par orpailleur (t/j)'),
+                ('coutConducteur', 600, 'Coût d’embauche d’un conducteur d’engin (€)'),
+                ('salaireConducteurJour', 220, 'Salaire journalier d’un conducteur (€/j)'),
+                ('coutMecano', 850, 'Coût d’embauche d’un mécanicien (€)'),
+                ('salaireMecanoJour', 280, 'Salaire journalier d’un mécanicien (€/j)'),
+                ('coutChef', 1000, 'Coût d’embauche d’un chef d’équipe (€)'),
+                ('salaireChefJour', 350, 'Salaire journalier d’un chef d’équipe (€/j)'),
+                ('conducteursRequisParEngin', 2, 'Conducteurs requis par engin roulant actif'),
+                ('enginsParMecano', 3, 'Nombre d’engins roulants couverts par un mécanicien'),
+                ('ouvriersParChef', 8, 'Nombre d’ouvriers encadrés par un chef d’équipe'),
+                ('coutRecrutementCadre', 15000, 'Coût de recrutement d’un cadre de direction (€)'),
+                ('salaireCadreJour', 800, 'Salaire journalier d’un cadre de direction (€/j)'),
+                ('maxConcessionsActives', 5, 'Nombre maximum de concessions ouvertes simultanément'),
+                ('tauxOuvertureFossePct', 0.12, 'Coût d’ouverture d’une fosse en % de la valeur estimée'),
+                ('coutRehabilitationBase', 3500, 'Coût fixe de réhabilitation environnementale (€)'),
+                ('coutRehabilitationParMetre', 150, 'Coût de réhabilitation par mètre de profondeur (€/m)'),
+                ('bonusMarketingRehabilitation', 8, 'Points de notoriété gagnés après réhabilitation'),
+                ('tauxRevisionUsurePct', 0.35, 'Coût de révision préventive en % du prix neuf'),
+                ('tauxLoyerOfficielJourPct', 0.08, 'Loyer journalier location officielle en % du prix neuf'),
+                ('commissionBrocantePct', 0.05, 'Commission prélevée sur les ventes entre PDG (0.05 = 5%)'),
+                ('pasEnchereMinPct', 0.05, 'Pas minimum de surenchère (0.05 = +5%)'),
+                ('cycleMarcheHeures', 4, 'Durée d’un cycle des clients internationaux (heures)'),
+                ('ratioSterilesDecapage', 0.15, 'Ratio de stériles à décaper par rapport à la réserve'),
+                ('tauxEpargne14jPct', 0.07, 'Rendement d’un placement d’épargne 14 jours (0.07 = +7%)')
+            ON CONFLICT (key) DO NOTHING;
+
+            UPDATE game_settings SET value = 75000 WHERE key = 'argentDepart';
+
+            INSERT INTO market_state (id, cours_or, historique_cours, cours_carburant, historique_carburant, cours_eau, historique_eau, taux_promoteur_actuel)
+            VALUES (1, 60, '[60]'::jsonb, 1.85, '[1.85]'::jsonb, 2.40, '[2.40]'::jsonb, 0.82)
+            ON CONFLICT (id) DO NOTHING;
+
+            INSERT INTO site_texts (key, title, content) VALUES
+                ('welcome', 'Bienvenue sur Gold Mine', 'Bâtissez votre empire aurifère : prospectez les filons, gérez votre flotte d’engins, négociez avec les acheteurs internationaux et dominez le classement mondial !'),
+                ('banner', 'Phase de Test (Bêta) : Le jeu est en cours de test et peut être remis à zéro à tout moment.', 'Merci pour vos retours !')
+            ON CONFLICT (key) DO NOTHING;
+
+            INSERT INTO clients_catalog (nom, type_client, secteur, min_gr, max_gr, bonus_min, bonus_max, poids_apparition) VALUES
+                ('Raffinerie Helvétique Genève', 'Entreprise', 'Raffinage Haute Pureté', 300, 1800, 0.01, 0.08, 25),
+                ('Joaillerie Place Vendôme', 'Entreprise', 'Luxe & Joaillerie', 150, 900, 0.03, 0.12, 20),
+                ('Hôtel des Monnaies Paris', 'Entreprise', 'Frappe Souveraine', 500, 2500, 0.02, 0.10, 18),
+                ('Banque Centrale Réserve', 'Événementiel', 'Souverain', 500, 2500, 0.05, 0.15, 10),
+                ('Fonds Souverain Abu Dhabi', 'Événementiel', 'Fonds d''Investissement', 800, 3000, 0.06, 0.16, 8)
+            ON CONFLICT (nom) DO NOTHING;
+
+            INSERT INTO equipment_catalog (nom, categorie, gabarit, prix_neuf, prod_tonnes, vitesse_min_th, vitesse_max_th, carburant_jour, usure_jour, pieces_panne) VALUES
+                ('Foreuse Portable S-10', 'Forage', 'Petit', 8000, 15, 5, 12, 35, 2.5, 1),
+                ('Foreuse Hydraulique F-40', 'Forage', 'Moyen', 28000, 45, 15, 35, 95, 2.0, 2),
+                ('Bulldozer D6 Chenilles', 'Décapage', 'Petit', 12000, 30, 10, 25, 55, 2.2, 1),
+                ('Bulldozer Lourd D9T', 'Décapage', 'Moyen', 42000, 90, 30, 75, 140, 1.8, 2),
+                ('Pelle Hydraulique 20T', 'Excavation', 'Petit', 14000, 35, 10, 25, 50, 2.2, 1),
+                ('Pelle Minière 45T', 'Excavation', 'Moyen', 48000, 100, 30, 75, 130, 1.8, 2),
+                ('Excavatrice Géante 120T', 'Excavation', 'Géant', 145000, 260, 80, 180, 320, 1.4, 3),
+                ('Benne Articulée 15T', 'Transport', 'Petit', 11000, 35, 10, 25, 45, 2.3, 1),
+                ('Tombereau Minier 40T', 'Transport', 'Moyen', 38000, 100, 30, 75, 115, 1.9, 2),
+                ('Tombereau Géant 100T', 'Transport', 'Géant', 120000, 260, 80, 180, 290, 1.5, 3),
+                ('Chargeuse sur Pneus L60', 'Chargement', 'Petit', 10000, 35, 10, 25, 40, 2.1, 1),
+                ('Chargeuse Lourde L150', 'Chargement', 'Moyen', 34000, 100, 30, 75, 105, 1.7, 2),
+                ('Chargeuse Minière L350', 'Chargement', 'Géant', 105000, 260, 80, 180, 260, 1.4, 3),
+                ('Trémie Vibrante T-25', 'Trémie', 'Petit', 7500, 35, 10, 25, 20, 1.5, 1),
+                ('Trémie Industrielle T-80', 'Trémie', 'Moyen', 24000, 100, 30, 75, 55, 1.3, 2),
+                ('Trémie Haute Capacité T-200', 'Trémie', 'Géant', 75000, 260, 80, 180, 130, 1.1, 3),
+                ('Convoyeur à Bande C-25', 'Convoyeur', 'Petit', 6500, 35, 10, 25, 18, 1.4, 1),
+                ('Convoyeur Blindé C-80', 'Convoyeur', 'Moyen', 21000, 100, 30, 75, 48, 1.2, 2),
+                ('Convoyeur Géant C-200', 'Convoyeur', 'Géant', 68000, 260, 80, 180, 115, 1.0, 3),
+                ('Concasseur & Trommel P-25', 'Traitement', 'Petit', 13000, 35, 10, 25, 42, 2.0, 1),
+                ('Unité de Concassage P-80', 'Traitement', 'Moyen', 44000, 100, 30, 75, 110, 1.7, 2),
+                ('Complexe Broyage P-200', 'Traitement', 'Géant', 135000, 260, 80, 180, 270, 1.4, 3),
+                ('Rampe de Lavage sluice L-25', 'Lavage', 'Petit', 9500, 35, 10, 25, 30, 1.8, 1),
+                ('Table Gravimétrique L-80', 'Lavage', 'Moyen', 32000, 100, 30, 75, 80, 1.5, 2),
+                ('Usine Hydro-Cyclone L-200', 'Lavage', 'Géant', 98000, 260, 80, 180, 195, 1.2, 3),
+                ('Grue Mobile Atelier 25T', 'Levage', 'Petit', 16000, 0, 1, 1, 25, 1.2, 1),
+                ('Grue Tout-Terrain 60T', 'Levage', 'Moyen', 45000, 0, 1, 1, 60, 1.0, 2)
+            ON CONFLICT (nom) DO NOTHING;
+
+            UPDATE users SET role = 'admin', is_verified = TRUE WHERE LOWER(username) = 'grego';
+            UPDATE mines SET argent = 75000 WHERE user_id IN (SELECT id FROM users WHERE LOWER(username) = 'grego') AND argent < 75000;
+        `);
+
         await client.query('COMMIT');
         console.log('✅ Structure PostgreSQL propre initialisée avec succès.');
     } catch (err) {
