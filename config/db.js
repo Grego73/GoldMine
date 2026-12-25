@@ -110,11 +110,11 @@ async function initDB() {
                 actif BOOLEAN DEFAULT TRUE
             );
             INSERT INTO clients_catalog (nom, type_client, secteur, min_gr, max_gr, bonus_min, bonus_max, poids_apparition) VALUES
-                ('Comptoir Métaux Anvers', 'Entreprise', 'Négoce Discount', 600, 2800, -0.05, 0.04, 22),
-                ('Affinerie Industrielle Ruhr', 'Entreprise', 'Métallurgie Lourde', 900, 4000, -0.05, 0.05, 20),
-                ('Grossiste Lingots Francfort', 'Entreprise', 'Stockage Bancaire', 700, 3500, -0.05, 0.06, 20),
-                ('Fonderie Économique Milan', 'Entreprise', 'Transformation', 400, 2000, -0.05, 0.03, 22),
-                ('Consortium Approvisionnement Séoul', 'Entreprise', 'Composants Industriels', 1000, 4500, -0.05, 0.05, 18)
+                ('Comptoir Métaux Anvers', 'Entreprise', 'Négoce Discount', 600, 2800, -0.06, 0.04, 22),
+                ('Affinerie Industrielle Ruhr', 'Entreprise', 'Métallurgie Lourde', 900, 4000, -0.06, 0.05, 20),
+                ('Grossiste Lingots Francfort', 'Entreprise', 'Stockage Bancaire', 700, 3500, -0.06, 0.06, 20),
+                ('Fonderie Économique Milan', 'Entreprise', 'Transformation', 400, 2000, -0.06, 0.03, 22),
+                ('Consortium Approvisionnement Séoul', 'Entreprise', 'Composants Industriels', 1000, 4500, -0.06, 0.05, 18)
             ON CONFLICT (nom) DO NOTHING;
         `);
 
@@ -846,17 +846,24 @@ async function initDB() {
             ON CONFLICT (key) DO NOTHING;
 
             INSERT INTO clients_catalog (nom, type_client, secteur, min_gr, max_gr, bonus_min, bonus_max, poids_apparition) VALUES
-                ('Raffinerie Helvétique Genève', 'Entreprise', 'Raffinage Haute Pureté', 300, 1800, 0.01, 0.08, 25),
+                ('Raffinerie Helvétique Genève', 'Entreprise', 'Raffinage Haute Pureté', 300, 1800, 0.00, 0.08, 25),
                 ('Joaillerie Place Vendôme', 'Entreprise', 'Luxe & Joaillerie', 150, 900, 0.03, 0.12, 20),
                 ('Hôtel des Monnaies Paris', 'Entreprise', 'Frappe Souveraine', 500, 2500, 0.02, 0.10, 18),
                 ('Banque Centrale Réserve', 'Événementiel', 'Souverain', 500, 2500, 0.05, 0.15, 10),
                 ('Fonds Souverain Abu Dhabi', 'Événementiel', 'Fonds d''Investissement', 800, 3000, 0.06, 0.16, 8),
-                ('Comptoir Métaux Anvers', 'Entreprise', 'Négoce Discount', 600, 2800, -0.05, 0.04, 22),
-                ('Affinerie Industrielle Ruhr', 'Entreprise', 'Métallurgie Lourde', 900, 4000, -0.05, 0.05, 20),
-                ('Grossiste Lingots Francfort', 'Entreprise', 'Stockage Bancaire', 700, 3500, -0.05, 0.06, 20),
-                ('Fonderie Économique Milan', 'Entreprise', 'Transformation', 400, 2000, -0.05, 0.03, 22),
-                ('Consortium Approvisionnement Séoul', 'Entreprise', 'Composants Industriels', 1000, 4500, -0.05, 0.05, 18)
+                ('Fonderie Royale de Londres', 'Entreprise', 'Affinage & Lingots', 400, 2200, 0.00, 0.07, 22),
+                ('Manufacture Horlogère Zurich', 'Entreprise', 'Haute Horlogerie', 200, 1100, 0.02, 0.11, 20),
+                ('Trésorerie Impériale Tokyo', 'Événementiel', 'Réserve Nationale', 600, 2800, 0.04, 0.14, 12),
+                ('Syndicat Joaillier de Milan', 'Entreprise', 'Orfèvrerie Fine', 250, 1400, 0.01, 0.09, 20),
+                ('Fonds Souverain de Singapour', 'Événementiel', 'Fonds Souverain', 750, 3200, 0.05, 0.16, 9),
+                ('Comptoir Métaux Anvers', 'Entreprise', 'Négoce Discount', 600, 2800, -0.06, 0.04, 22),
+                ('Affinerie Industrielle Ruhr', 'Entreprise', 'Métallurgie Lourde', 900, 4000, -0.06, 0.05, 20),
+                ('Grossiste Lingots Francfort', 'Entreprise', 'Stockage Bancaire', 700, 3500, -0.06, 0.06, 20),
+                ('Fonderie Économique Milan', 'Entreprise', 'Transformation', 400, 2000, -0.06, 0.03, 22),
+                ('Consortium Approvisionnement Séoul', 'Entreprise', 'Composants Industriels', 1000, 4500, -0.06, 0.05, 18)
             ON CONFLICT (nom) DO NOTHING;
+
+            UPDATE clients_catalog SET bonus_min = -0.06 WHERE bonus_min = -0.05;
 
             INSERT INTO equipment_catalog (nom, categorie, gabarit, prix_neuf, prod_tonnes, vitesse_min_th, vitesse_max_th, carburant_jour, usure_jour, pieces_panne) VALUES
                 ('Foreuse Portable S-10', 'Forage', 'Petit', 8000, 15, 5, 12, 35, 2.5, 1),
