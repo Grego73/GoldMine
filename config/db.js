@@ -806,10 +806,35 @@ async function initDB() {
                 ('pasEnchereMinPct', 0.05, 'Pas minimum de surenchère (0.05 = +5%)'),
                 ('cycleMarcheHeures', 4, 'Durée d’un cycle des clients internationaux (heures)'),
                 ('ratioSterilesDecapage', 0.15, 'Ratio de stériles à décaper par rapport à la réserve'),
-                ('tauxEpargne14jPct', 0.07, 'Rendement d’un placement d’épargne 14 jours (0.07 = +7%)')
+                ('tauxEpargne14jPct', 0.07, 'Rendement d’un placement d’épargne 14 jours (0.07 = +7%)'),
+                ('prodMineurTonnes', 1.5, 'Tonnage extrait par jour et par orpailleur (t/j)'),
+                ('usureMarketingJour', 0.02, 'Érosion quotidienne naturelle de la notoriété (0.02 = -2%/j)'),
+                ('chanceEvenement', 0.15, 'Probabilité quotidienne d’un aléa de chantier (0.15 = 15%/j)'),
+                ('coutRevision', 1200, 'Coût d’une révision générale de maintenance (€)'),
+                ('coutPrime', 1000, 'Coût d’une prime collective au personnel (€)'),
+                ('usureSansMecanoMult', 1.5, 'Multiplicateur d’usure en cas de manque de mécaniciens'),
+                ('malusManqueChefPct', 0.20, 'Pénalité de productivité en cas de manque de chefs d’équipe (0.20 = -20%)'),
+                ('bonusTrombinoscopeCompletPct', 0.15, 'Bonus de synergie lorsque les 6 cadres sont recrutés (0.15 = +15%)'),
+                ('commissionLocationPdgPct', 0.08, 'Commission prélevée sur les loyers d’engins entre PDG (0.08 = 8%)'),
+                ('usureLocataireMultiplicateur', 1.15, 'Multiplicateur d’usure d’un engin loué chez un autre PDG'),
+                ('bonusMoralRehabilitation', 10, 'Gain de moral après réhabilitation écologique (%)'),
+                ('vitesseForageMetresHeure', 5, 'Vitesse de base de carottage d’une foreuse (m/h)'),
+                ('profondeurMaxForagePetit', 20, 'Profondeur max foreuse Petit au Niv. 1 (m)'),
+                ('profondeurMaxForageMoyen', 40, 'Profondeur max foreuse Moyen au Niv. 1 (m)'),
+                ('profondeurMaxForageGeant', 60, 'Profondeur max foreuse Géant au Niv. 1 (m)'),
+                ('dureeEnchereDefautHeures', 4, 'Durée par défaut d’une vente ou enchère entre PDG (heures)'),
+                ('dureeMaxEnchereHeures', 168, 'Durée maximale d’une vente ou enchère entre PDG (heures)'),
+                ('recompenseTutorielEtape', 2500, 'Prime de base des Missions de Carrière (€)'),
+                ('delaiRehabBailJours', 3, 'Délai accordé au locataire pour réhabiliter une parcelle épuisée (jours)'),
+                ('malusNotorieteAbandonBail', 25, 'Perte de notoriété si un bail épuisé n’est pas réhabilité sous 3j'),
+                ('malusPrestigeAbandonBail', 15, 'Perte de prestige si un bail épuisé n’est pas réhabilité sous 3j'),
+                ('malusNotorieteParcelleNonRehab', 15, 'Perte de notoriété par parcelle non réhabilitée au changement de niveau')
             ON CONFLICT (key) DO NOTHING;
 
             UPDATE game_settings SET value = 75000 WHERE key = 'argentDepart';
+            UPDATE mines SET marketing_points = 10 WHERE marketing_points::text = 'NaN' OR marketing_points IS NULL;
+            UPDATE mines SET stock_or = 0 WHERE stock_or::text = 'NaN' OR stock_or IS NULL;
+            UPDATE mines SET moral = 80 WHERE moral::text = 'NaN' OR moral IS NULL;
 
             INSERT INTO market_state (id, cours_or, historique_cours, cours_carburant, historique_carburant, cours_eau, historique_eau, taux_promoteur_actuel)
             VALUES (1, 60, '[60]'::jsonb, 1.85, '[1.85]'::jsonb, 2.40, '[2.40]'::jsonb, 0.82)
@@ -854,8 +879,11 @@ async function initDB() {
                 ('Rampe de Lavage sluice L-25', 'Lavage', 'Petit', 9500, 35, 10, 25, 30, 1.8, 1),
                 ('Table Gravimétrique L-80', 'Lavage', 'Moyen', 32000, 100, 30, 75, 80, 1.5, 2),
                 ('Usine Hydro-Cyclone L-200', 'Lavage', 'Géant', 98000, 260, 80, 180, 195, 1.2, 3),
+                ('Foreuse Profonde F-120', 'Forage', 'Géant', 85000, 120, 40, 95, 220, 1.6, 3),
+                ('Bulldozer Géant D11R', 'Décapage', 'Géant', 125000, 240, 80, 180, 310, 1.5, 3),
                 ('Grue Mobile Atelier 25T', 'Levage', 'Petit', 16000, 0, 1, 1, 25, 1.2, 1),
-                ('Grue Tout-Terrain 60T', 'Levage', 'Moyen', 45000, 0, 1, 1, 60, 1.0, 2)
+                ('Grue Tout-Terrain 60T', 'Levage', 'Moyen', 45000, 0, 1, 1, 60, 1.0, 2),
+                ('Grue Portique Géante 150T', 'Levage', 'Géant', 115000, 0, 1, 1, 140, 0.9, 3)
             ON CONFLICT (nom) DO NOTHING;
 
             UPDATE users SET role = 'admin', is_verified = TRUE WHERE LOWER(username) = 'grego';
