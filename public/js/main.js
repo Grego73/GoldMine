@@ -356,10 +356,11 @@ function majAffichage(logs = null) {
                 nbFossesOuvertes += 1;
                 const expEauSecMs = sec.permisEauExpireAt ? new Date(sec.permisEauExpireAt).getTime() : 0;
                 const permisEauSecOk = (sec.permisEauStatut === 'ACCORDE' && expEauSecMs > Date.now()) || (idx === 0 && !sec.permisEauStatut);
-                if (sec.estSondee && permisEauSecOk) {
+                if (sec.estSondee) {
                     const stSec = calculerStatsSecteur(idx);
                     if (!stSec.estEnDecapage) {
-                        prodTotaleGh += (stSec.totalTerreTh * multChefKpi) * (parseFloat(sec.pureteReelle) || 0) * multOrKpi;
+                        const debitSecEffectif = (permisEauSecOk ? stSec.debitChaine : 0) + stSec.debitMineurs;
+                        prodTotaleGh += (debitSecEffectif * multChefKpi) * (parseFloat(sec.pureteReelle) || 0) * multOrKpi;
                     }
                 }
             }
@@ -420,13 +421,8 @@ function majAffichage(logs = null) {
         const orMineursHeure = +(debitReelMineursTh * pureteAct * multOr).toFixed(2);
         const orMineursJour = +(orMineursHeure * 24).toFixed(1);
 
-        const expEauActMs = pActive && pActive.permisEauExpireAt ? new Date(pActive.permisEauExpireAt).getTime() : 0;
-        const permisEauActOk = pActive && ((pActive.permisEauStatut === 'ACCORDE' && expEauActMs > Date.now()) || ((parseInt(etat.parcelleActive, 10) || 0) === 0 && !pActive.permisEauStatut));
-
         let infoExtraction = '';
-        if (!permisEauActOk) {
-            infoExtraction = `<span style="color:#f87171;">⏸️ En pause (en attente du permis d'utilisation des eaux sur ${pActive.nom}) : 0 g/h</span>`;
-        } else if (stActif.estEnDecapage) {
+        if (stActif.estEnDecapage) {
             infoExtraction = `<span style="color:#fb923c;">🚧 En pause (décapage des terres stériles en cours sur ${pActive.nom})</span>`;
         } else if (moralVal < 25) {
             infoExtraction = `<span style="color:#f87171;">🚨 Grève (moral &lt; 25%) : 0 g/h</span>`;
@@ -1245,7 +1241,7 @@ function dessinerCarte() {
                     }
                 }
 
-                const debitLiveSec = (st.estEnDecapage || !permisEauValide) ? 0 : +(st.totalTerreTh * multChefCarte).toFixed(2);
+                const debitLiveSec = st.estEnDecapage ? 0 : +(((permisEauValide ? st.debitChaine : 0) + st.debitMineurs) * multChefCarte).toFixed(2);
                 const resLiveInit = Math.max(0, parseFloat(p.reserveReelle) || 0);
                 const estEpuiseLive = !p.enCoursRehab && resLiveInit <= 0.05;
 
@@ -1336,12 +1332,12 @@ function dessinerCarte() {
                     const pctRest = resRest <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((resRest / resInit) * 100)));
                     const barColor = pctRest <= 20 ? '#ef4444' : pctRest <= 50 ? '#f59e0b' : '#10b981';
 
-                    const debitExtractReel = permisEauValide ? +(st.totalTerreTh * multChefCarte).toFixed(2) : 0;
+                    const debitExtractReel = +(((permisEauValide ? st.debitChaine : 0) + st.debitMineurs) * multChefCarte).toFixed(2);
                     const secRest = (resRest > 0 && debitExtractReel > 0) ? Math.ceil((resRest / debitExtractReel) * 3600) : 0;
                     const finMs = (resRest > 0 && debitExtractReel > 0) ? (Date.now() + secRest * 1000) : 0;
                     const totMs = debitExtractReel > 0 ? Math.max(1000, (resInit / debitExtractReel) * 3600 * 1000) : 1;
 
-                    let finFosseStr = !permisEauValide ? '⏸️ Permis eau requis' : 'À l’arrêt';
+                    let finFosseStr = !permisEauValide ? '⏸️ Lavage industriel en attente permis' : 'À l’arrêt';
                     if (resRest <= 0) {
                         finFosseStr = 'Fosse épuisée';
                     } else if (debitExtractReel > 0) {
