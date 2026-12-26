@@ -1264,12 +1264,12 @@ function dessinerCarte() {
                     const tot = Math.max(1, parseFloat(p.remblaiTotal) || rest);
                     const debitRehabReel = +(st.debitDecapage * multChefCarte).toFixed(2);
                     const restLive = Math.max(0, rest - debitRehabReel * heuresDejaEcoulees);
-                    const pctRest = restLive <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((restLive / tot) * 100)));
-                    const secRest = (restLive > 0 && debitRehabReel > 0) ? Math.ceil((restLive / debitRehabReel) * 3600) : 0;
-                    const finMs = (restLive > 0 && debitRehabReel > 0) ? (Date.now() + secRest * 1000) : 0;
+                    const pctRest = restLive <= 0.5 ? 0 : Math.max(1, Math.min(100, Math.round((restLive / tot) * 100)));
+                    const secRest = (restLive > 0.5 && debitRehabReel > 0) ? Math.ceil((restLive / debitRehabReel) * 3600) : 0;
+                    const finMs = (restLive > 0.5 && debitRehabReel > 0) ? (Date.now() + secRest * 1000) : 0;
                     const totMs = debitRehabReel > 0 ? Math.max(1000, (tot / debitRehabReel) * 3600 * 1000) : 1;
 
-                    if (restLive <= 0 && !window._reloadSecteurFinEnCours) {
+                    if (restLive <= 0.5 && !window._reloadSecteurFinEnCours) {
                         window._reloadSecteurFinEnCours = true;
                         setTimeout(() => {
                             chargerEtatJeu().finally(() => {
@@ -2327,7 +2327,7 @@ setInterval(() => {
     const diffSec = Math.floor((cibleCloture - now) / 1000);
     const h = String(Math.floor(diffSec / 3600)).padStart(2, '0');
     const m = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
-    const hCible = String(CONFIG.heureClotureJour).padStart(2, '0');
+    const hCible = String(heureClot).padStart(2, '0');
     const elCloture = document.getElementById('countdown-cloture');
     if (elCloture) elCloture.innerText = `⏳ Bilan ${hCible}h00 (dans ${h}h${m})`;
     majBadgeVipHeader();

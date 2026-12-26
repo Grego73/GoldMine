@@ -516,7 +516,7 @@ async function executerSynchronisationHorloge() {
                     const remblaiRest = parseFloat(p.remblaiRestant) || 0;
                     const remblaiEstimeMaintenant = Math.max(0, remblaiRest - debitTrioInstant * heuresFracDepuisTick);
 
-                    if ((finRehabMs > 0 && Date.now() >= finRehabMs) || remblaiRest <= 0 || remblaiEstimeMaintenant <= 0.05) {
+                    if ((finRehabMs > 0 && Date.now() >= finRehabMs) || remblaiRest <= 2 || remblaiEstimeMaintenant <= 0.5) {
                         const prof = parseInt(p.profondeurMetres, 10) || 20;
                         const gainMoral = parseFloat(cfg.bonusMoralRehabilitation) || 10;
                         const gainMktBase = parseFloat(cfg.bonusMarketingRehabilitation) || 8;
