@@ -1073,6 +1073,14 @@ function calculerStatsSecteur(idx) {
     return { affectes, debits, counts, debitDecapage, estEnDecapage, debitChaine, debitMax, estEquilibre, debitMineurs, totalTerreTh, nbPannesSecteur, pisteBloqueeOpt3, manqueEmployesSecteur, ratioParEngin };
 }
 
+function formaterDureeHeuresMin(dureeHeures) {
+    const totMin = Math.max(1, Math.round((parseFloat(dureeHeures) || 0) * 60));
+    const h = Math.floor(totMin / 60);
+    const m = totMin % 60;
+    if (h <= 0) return `${m}m`;
+    return m > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}h 00m`;
+}
+
 function formaterDateFinPrecise(finMs) {
     if (!finMs || finMs <= 0) return '';
     const d = new Date(finMs);
@@ -1518,7 +1526,7 @@ function dessinerCarte() {
                 <div class="ui label">VIERGE • ${prof} m</div>
                 <h4 style="margin:4px 0; color:#a8a29e;">${p.nom}</h4>
                 <div style="font-size:0.82em; color:#fbbf24; margin-bottom:2px;">🛢️ Requis : ${badgeForeuse}${foreusesSurTuile > 0 ? ` (${foreusesSurTuile} affectée${foreusesSurTuile > 1 ? 's' : ''})` : ''}</div>
-                <div style="font-size:0.82em; color:#a8a29e;">Sonder : ${coutCarAfficheTuile.toLocaleString()} € (⏳ ~${dureeH}h${estVipCarte ? ' 👑' : ''})</div>
+                <div style="font-size:0.82em; color:#a8a29e;">Sonder : ${coutCarAfficheTuile.toLocaleString()} € (⏳ ~${formaterDureeHeuresMin(dureeH)}${estVipCarte ? ' 👑' : ''})</div>
                 <button class="ui mini orange button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🛢️ Sonder</button>
             `;
         }
@@ -2639,7 +2647,7 @@ function rendreChantierSecteur(idx) {
             </div>
             <div style="background:#1c1917; padding:10px; border-radius:6px; border:1px solid #44403c; border-bottom:3px solid #fbbf24; text-align:center;">
                 <div style="font-size:0.8em; color:#a8a29e;">⏳ Durée estimée</div>
-                <div style="font-size:1.1em; font-weight:800; color:#fbbf24; margin:2px 0;">~${dureeEstH} h</div>
+                <div style="font-size:1.1em; font-weight:800; color:#fbbf24; margin:2px 0;">~${formaterDureeHeuresMin(dureeEstH)}</div>
                 <div style="font-size:0.78em; color:#d6d3d1;">Coût : ${coutCarAfficheChantier.toLocaleString()} €</div>
             </div>
         `;
@@ -2650,7 +2658,7 @@ function rendreChantierSecteur(idx) {
             alertEl.innerHTML = `<span class="ui red label">⛔ Aucune foreuse ${gabRequis} affectée sur ${p.nom} : sélectionnez une foreuse compatible dans le tiroir ci-dessous.</span>`;
         } else {
             alertEl.innerHTML = `
-                <span class="ui green label">✅ ${foreusesCompat.length} foreuse(s) prête(s) sur ${p.nom} (durée estimée : ~${dureeEstH}h)</span>
+                <span class="ui green label">✅ ${foreusesCompat.length} foreuse(s) prête(s) sur ${p.nom} (durée estimée : ~${formaterDureeHeuresMin(dureeEstH)})</span>
                 <button class="ui mini orange button" onclick="actionMine('parcelle', ${p.id})">🛢️ Lancer le carottage (${coutCarAfficheChantier.toLocaleString()} €)</button>
             `;
         }
