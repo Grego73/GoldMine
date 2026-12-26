@@ -720,13 +720,35 @@ router.post('/action', requireAuth, async (req, res) => {
             const tonnesParMetre = parseFloat(cfg.tonnesRemblaiParMetre) || 15;
             const remblaiTotal = Math.max(100, Math.round(prof * tonnesParMetre));
 
+            const debitsRehabRes = await client.query(
+                `SELECT categorie, COALESCE(vitesse_reglee_th, 0) AS vit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index = $2
+                 UNION ALL
+                 SELECT categorie, COALESCE(vitesse_reglee_th, 0) AS vit FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND jours_restants > 0 AND parcelle_index = $2`,
+                [userId, id]
+            );
+            let dDecR = 0, dExcR = 0, dTraR = 0;
+            for (const er of debitsRehabRes.rows) {
+                const c = (er.categorie || '').toLowerCase();
+                const v = parseFloat(er.vit) || 0;
+                if (c.includes('décap') || c.includes('decap')) dDecR += v;
+                else if (c.includes('transport')) dTraR += v;
+                else if (!c.includes('forag') && !c.includes('levag') && !c.includes('grue')) dExcR += v;
+            }
+            const totOuvR = (parseInt(mine.conducteurs, 10) || 0) + (parseInt(mine.mecaniciens, 10) || 0);
+            const chefsReqR = totOuvR > 0 ? Math.ceil(totOuvR / (parseInt(cfg.ouvriersParChef, 10) || 8)) : 0;
+            const multChefR = (parseInt(mine.chefs_equipe, 10) || 0) < chefsReqR ? (1 - (parseFloat(cfg.malusManqueChefPct) || 0.20)) : 1.0;
+            const debitTrioR = Math.max(1, Math.min(dDecR, dExcR, dTraR) * multChefR);
+            const dureeRehabMs = Math.max(60000, Math.round((remblaiTotal / debitTrioR) * 3600 * 1000));
+
             argent -= coutRehab;
             parcelles[id] = {
                 ...p,
                 estOuverte: false,
                 enCoursRehab: true,
                 remblaiTotal,
-                remblaiRestant: remblaiTotal
+                remblaiRestant: remblaiTotal,
+                rehabTotalMs: dureeRehabMs,
+                rehabFinAt: new Date(Date.now() + dureeRehabMs).toISOString()
             };
 
             message = `🌱 Chantier de réhabilitation lancé sur ${p.nom} (${remblaiTotal.toLocaleString()} t de remblai à niveler, -${coutRehab.toLocaleString()} €).`;
