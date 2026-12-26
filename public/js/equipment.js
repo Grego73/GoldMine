@@ -376,7 +376,16 @@ function rendreMaFlotte() {
                 : f.statut === 'EN_REPARATION'
                 ? badgeReparation
                 : f.statut === 'EN_PANNE'
-                ? `<span class="ui red label">🚨 PANNE (${nomSecteur})</span>`
+                ? (() => {
+                    const grav = parseInt(f.panne_gravite, 10) || 1;
+                    const badgeOpt = grav === 3
+                        ? '<span class="ui red label">🛑 Option 3 : Piste bloquée</span>'
+                        : grav === 2
+                        ? '<span class="ui orange label">⚠️ Option 2 : Maillon bloqué</span>'
+                        : '<span class="ui yellow label">🟡 Option 1 : Engin seul</span>';
+                    const motifTxt = f.panne_motif ? `<div style="font-size:0.76em; color:#fca5a5; margin-top:2px;">${f.panne_motif}</div>` : '';
+                    return `${badgeOpt}<div style="font-size:0.78em; color:#d6d3d1; margin-top:2px;">${nomSecteur}</div>${motifTxt}`;
+                })()
                 : f.statut === 'EN_VENTE'
                 ? '<span class="ui orange label">En vente / Enchère</span>'
                 : f.statut === 'OFFRE_LOC'
@@ -394,7 +403,17 @@ function rendreMaFlotte() {
             } else if (f.statut === 'EN_PANNE') {
                 const infoGrueCourt = isGrue ? '' : ` + Grue N${nivGrue}`;
                 const titreComplet = `Réparer avec ${nbPieces} pièce(s) ${f.categorie} ${gab}${infoGrue} + 1 mécanicien`;
-                actions = `<button class="ui mini red button" style="margin:0;" title="${titreComplet}" onclick="reparerPanne(${f.id})">🚨 Réparer (${nbPieces}p${infoGrueCourt})</button>`;
+                const coutRemorq = Math.round((parseFloat(cfgObj.coutRemorquagePisteEuros) || 2500) * nivGrue);
+                const btnsEvac = pIdx >= 0
+                    ? `<button class="ui mini teal button" style="margin:0;" title="Dégager vers le dépôt avec votre Grue de Levage (gratuit)" onclick="evacuerPanneDepot(${f.id}, 'GRUE')">🏗️ Grue</button>
+                       <button class="ui mini orange button" style="margin:0;" title="Remorquer d'urgence vers le dépôt (-${coutRemorq.toLocaleString()} €)" onclick="evacuerPanneDepot(${f.id}, 'REMORQUAGE')">🚛 Remorquer (${coutRemorq.toLocaleString()} €)</button>`
+                    : '';
+                actions = `
+                    <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+                        <button class="ui mini red button" style="margin:0;" title="${titreComplet}" onclick="reparerPanne(${f.id})">🚨 Réparer (${nbPieces}p${infoGrueCourt})</button>
+                        ${btnsEvac}
+                    </div>
+                `;
             } else if (f.statut === 'OFFRE_LOC') {
                 actions = `<button class="ui mini red button" style="margin:0;" onclick="annulerOffreLocation(${f.id})">❌ Retirer l'offre</button>`;
             } else if (f.statut === 'ACTIF') {
@@ -862,6 +881,18 @@ async function reparerPanne(fleetId) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fleetId })
+    });
+    const data = await res.json();
+    notifierEq(data);
+    chargerModuleMateriel();
+    if (typeof chargerEtatJeu === 'function') chargerEtatJeu();
+}
+
+async function evacuerPanneDepot(fleetId, mode) {
+    const res = await fetch('/api/equipment/tow-to-depot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fleetId, mode })
     });
     const data = await res.json();
     notifierEq(data);

@@ -81,10 +81,12 @@ router.get('/state', requireAuth, async (req, res) => {
             `SELECT id, owner_id, catalog_id, nom, categorie, gabarit, vitesse_min_th, vitesse_max_th,
                     vitesse_reglee_th, carburant_jour, usure_jour, usure_actuelle, pieces_panne,
                     lot_id, lot_nom, lot_type,
+                    COALESCE(panne_gravite, 0) AS panne_gravite,
+                    COALESCE(panne_motif, '') AS panne_motif,
                     COALESCE(parcelle_index, -1) AS parcelle_index,
                     COALESCE(statut, 'ACTIF') AS statut
              FROM player_fleet
-             WHERE owner_id = $1 AND COALESCE(statut, 'ACTIF') IN ('ACTIF', 'INACTIF')
+             WHERE owner_id = $1 AND COALESCE(statut, 'ACTIF') IN ('ACTIF', 'INACTIF', 'EN_PANNE', 'EN_REPARATION')
              ORDER BY id ASC`,
             [req.session.userId]
         );

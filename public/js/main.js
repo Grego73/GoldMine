@@ -1023,6 +1023,27 @@ function calculerStatsSecteur(idx) {
         else { debits.Excavation += v; counts.Excavation += 1; }
     }
 
+    const pannesAffectees = affectes.filter(e => e.statut === 'EN_PANNE' || e.statut === 'EN_REPARATION');
+    const pisteBloqueeOpt3 = pannesAffectees.some(e => (parseInt(e.panne_gravite, 10) || 1) >= 3);
+    if (pisteBloqueeOpt3) {
+        debits.Decapage = 0; debits.Excavation = 0; debits.Transport = 0; debits.Chargement = 0;
+        debits.Tremie = 0; debits.Convoyeur = 0; debits.Traitement = 0; debits.Lavage = 0;
+    } else {
+        for (const pa of pannesAffectees) {
+            if ((parseInt(pa.panne_gravite, 10) || 1) === 2) {
+                const cPa = (pa.categorie || '').toLowerCase();
+                if (cPa.includes('décap') || cPa.includes('decap')) debits.Decapage = 0;
+                else if (cPa.includes('transport')) debits.Transport = 0;
+                else if (cPa.includes('charg')) debits.Chargement = 0;
+                else if (cPa.includes('trém') || cPa.includes('trem')) debits.Tremie = 0;
+                else if (cPa.includes('convoy')) debits.Convoyeur = 0;
+                else if (cPa.includes('traitement')) debits.Traitement = 0;
+                else if (cPa.includes('lavage')) debits.Lavage = 0;
+                else if (!cPa.includes('forag') && !cPa.includes('levag') && !cPa.includes('grue')) debits.Excavation = 0;
+            }
+        }
+    }
+
     const debitDecapage = Math.min(debits.Decapage, debits.Excavation, debits.Transport);
     const estEnDecapage = p && p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0;
     const totalOuv = (parseInt(etat.conducteurs) || 0) + (parseInt(etat.mecaniciens) || 0);
@@ -1049,7 +1070,7 @@ function calculerStatsSecteur(idx) {
     }
 
     const totalTerreTh = estEnDecapage ? debitDecapage : +(debitChaine + debitMineurs).toFixed(2);
-    return { affectes, debits, counts, debitDecapage, estEnDecapage, debitChaine, debitMax, estEquilibre, debitMineurs, totalTerreTh, nbPannesSecteur, manqueEmployesSecteur, ratioParEngin };
+    return { affectes, debits, counts, debitDecapage, estEnDecapage, debitChaine, debitMax, estEquilibre, debitMineurs, totalTerreTh, nbPannesSecteur, pisteBloqueeOpt3, manqueEmployesSecteur, ratioParEngin };
 }
 
 function formaterDateFinPrecise(finMs) {
@@ -1208,7 +1229,11 @@ function dessinerCarte() {
                 else if (st.estEnDecapage) badgeTop = `<div class="ui orange label">🚧 DÉCAPAGE • ${prof}m</div>`;
 
                 const alertesTuile = [
-                    st.nbPannesSecteur > 0 ? `<div style="color:#f87171; font-weight:700; margin-top:2px;">🚨 ${st.nbPannesSecteur} engin(s) en panne</div>` : '',
+                    st.pisteBloqueeOpt3
+                        ? `<div style="color:#ef4444; font-weight:800; margin-top:2px;">🛑 PISTE BLOQUÉE (Option 3) — Grue / Remorquage requis</div>`
+                        : st.nbPannesSecteur > 0
+                        ? `<div style="color:#f87171; font-weight:700; margin-top:2px;">🚨 ${st.nbPannesSecteur} engin(s) en panne</div>`
+                        : '',
                     st.manqueEmployesSecteur ? `<div style="color:#fb923c; font-weight:700; margin-top:2px;">⚠️ Manque d'employés</div>` : ''
                 ].join('');
 

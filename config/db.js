@@ -323,11 +323,17 @@ async function initDB() {
             ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS lot_id VARCHAR(64) DEFAULT NULL;
             ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS lot_nom VARCHAR(100) DEFAULT NULL;
             ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS lot_type VARCHAR(30) DEFAULT NULL;
+            ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS panne_gravite INTEGER DEFAULT 0;
+            ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS panne_motif VARCHAR(140) DEFAULT '';
             CREATE INDEX IF NOT EXISTS idx_player_fleet_lot ON player_fleet (owner_id, lot_id);
             INSERT INTO game_settings (key, value, label) VALUES
                 ('dureeReparationPetitH', 1, 'Durée réparation panne gabarit Petit (heures)'),
                 ('dureeReparationMoyenH', 2, 'Durée réparation panne gabarit Moyen (heures)'),
                 ('dureeReparationGeantH', 4, 'Durée réparation panne gabarit Géant (heures)'),
+                ('probaPanneOption1Pct', 0.55, 'Probabilité Panne Option 1 : pénalise uniquement l’engin (0.55 = 55%)'),
+                ('probaPanneOption2Pct', 0.30, 'Probabilité Panne Option 2 : bloque tout le maillon/chaîne du secteur (0.30 = 30%)'),
+                ('niveauMinBlocagePistePanne', 2, 'Niveau minimum du PDG pour déclencher Option 3 (blocage complet de la parcelle)'),
+                ('coutRemorquagePisteEuros', 2500, 'Coût de base du remorquage d’urgence pour dégager une parcelle bloquée (€)'),
                 ('delaiNouveauFilonHeures', 24, 'Délai réapparition nouveau filon après refus (heures)'),
                 ('seuilPrestigePatrimoine', 10000000, 'Patrimoine de base requis pour changer de niveau (€)'),
                 ('multiplicateurNiveauPrix', 1000, 'Multiplicateur des prix et gains par niveau (1000 = +3 zéros)'),

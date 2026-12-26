@@ -748,6 +748,12 @@ async function executerSynchronisationHorloge() {
                 const nbTotalPossedes = parseInt(totalFleetRes.rows.at(0).count) || 0;
 
                 const fleetRes = await client.query(`SELECT * FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' FOR UPDATE`, [mine.user_id]);
+                const pannesActivesRes = await client.query(
+                    `SELECT parcelle_index, categorie, COALESCE(panne_gravite, 1) AS panne_gravite
+                     FROM player_fleet
+                     WHERE owner_id = $1 AND statut IN ('EN_PANNE', 'EN_REPARATION') AND parcelle_index >= 0`,
+                    [mine.user_id]
+                );
                 const rentalsRes = await client.query(`SELECT * FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' FOR UPDATE`, [mine.user_id]);
 
                 const nbEnginsActifs = fleetRes.rows.length + rentalsRes.rows.length;
@@ -850,9 +856,29 @@ async function executerSynchronisationHorloge() {
                         }
 
                         if (panne) {
-                            const sNom = parcelles.at(parseInt(item.parcelle_index) || 0)?.nom || 'Secteur A';
-                            pannesNoms.push(`${item.nom} (${sNom})`);
-                            await client.query(`UPDATE player_fleet SET usure_actuelle = 100, statut = 'EN_PANNE' WHERE id = $1`, [item.id]);
+                            const sIdxPanne = parseInt(item.parcelle_index) || 0;
+                            const sNom = parcelles.at(sIdxPanne)?.nom || 'Secteur A';
+                            const p1 = Math.max(0.1, Math.min(0.95, parseFloat(cfg.probaPanneOption1Pct) || 0.55));
+                            const p2 = Math.max(0.05, Math.min(0.95 - p1, parseFloat(cfg.probaPanneOption2Pct) || 0.30));
+                            const nivMinOpt3 = Math.max(1, parseInt(cfg.niveauMinBlocagePistePanne, 10) || 2);
+                            const tiragePanne = Math.random();
+
+                            let gravite = 1;
+                            let motifPanne = 'Option 1 — Panne isolée (engin seul immobilisé)';
+                            if (tiragePanne >= p1 && (tiragePanne < (p1 + p2) || nivJoueur < nivMinOpt3)) {
+                                gravite = 2;
+                                motifPanne = `Option 2 — Panne de maillon (${item.categorie} bloqué sur ${sNom})`;
+                            } else if (tiragePanne >= (p1 + p2) && nivJoueur >= nivMinOpt3) {
+                                gravite = 3;
+                                motifPanne = `Option 3 — Blocage de piste (${sNom} entièrement paralysé)`;
+                            }
+
+                            pannesNoms.push(`${item.nom} (${sNom} • ${motifPanne})`);
+                            pannesActivesRes.rows.push({ parcelle_index: sIdxPanne, categorie: item.categorie, panne_gravite: gravite });
+                            await client.query(
+                                `UPDATE player_fleet SET usure_actuelle = 100, statut = 'EN_PANNE', panne_gravite = $1, panne_motif = $2 WHERE id = $3`,
+                                [gravite, motifPanne, item.id]
+                            );
                             sommeUsure += 100;
                         } else {
                             const sIdx = parseInt(item.parcelle_index) || 0;
@@ -941,7 +967,27 @@ async function executerSynchronisationHorloge() {
                     const p = parcelles.at(idx);
                     if (!p || !p.estSondee) continue;
 
-                    const d = debitsSecteur[idx] || { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
+                    const d = { ...(debitsSecteur[idx] || { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 }) };
+                    const pannesSec = pannesActivesRes.rows.filter(pa => parseInt(pa.parcelle_index, 10) === idx);
+                    const pisteBloqueeOpt3 = pannesSec.some(pa => (parseInt(pa.panne_gravite, 10) || 1) >= 3);
+                    if (pisteBloqueeOpt3) {
+                        d.Decapage = 0; d.Excavation = 0; d.Transport = 0; d.Chargement = 0;
+                        d.Tremie = 0; d.Convoyeur = 0; d.Traitement = 0; d.Lavage = 0;
+                    } else {
+                        for (const pa of pannesSec) {
+                            if ((parseInt(pa.panne_gravite, 10) || 1) === 2) {
+                                const cPa = (pa.categorie || '').toLowerCase();
+                                if (cPa.includes('décap') || cPa.includes('decap')) d.Decapage = 0;
+                                else if (cPa.includes('transport')) d.Transport = 0;
+                                else if (cPa.includes('charg')) d.Chargement = 0;
+                                else if (cPa.includes('trém') || cPa.includes('trem')) d.Tremie = 0;
+                                else if (cPa.includes('convoy')) d.Convoyeur = 0;
+                                else if (cPa.includes('traitement')) d.Traitement = 0;
+                                else if (cPa.includes('lavage')) d.Lavage = 0;
+                                else if (!cPa.includes('forag') && !cPa.includes('levag') && !cPa.includes('grue')) d.Excavation = 0;
+                            }
+                        }
+                    }
 
                     // PHASE 0 : RÉHABILITATION ÉCOLOGIQUE EN COURS (Bulldozer + Excavatrice + Camion benne ou chrono)
                     if (p.enCoursRehab) {

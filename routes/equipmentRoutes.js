@@ -82,7 +82,7 @@ router.get('/', requireAuth, async (req, res) => {
         const cfg = getGameConfig();
 
         await pool.query(
-            `UPDATE player_fleet SET statut = 'ACTIF', usure_actuelle = 0, reparation_fin_at = NULL, reparation_grue_id = NULL
+            `UPDATE player_fleet SET statut = 'ACTIF', usure_actuelle = 0, panne_gravite = 0, panne_motif = '', reparation_fin_at = NULL, reparation_grue_id = NULL
              WHERE owner_id = $1 AND statut = 'EN_REPARATION' AND reparation_fin_at <= NOW()`,
             [userId]
         );
@@ -901,7 +901,7 @@ router.post('/fix-breakdown', requireAuth, async (req, res) => {
         const msgFix = `🔧 Réparation lancée sur ${engin.nom} — évacué vers l'atelier (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}, 1 mécanicien${msgGrue} mobilisé pendant ${dureeH}h).`;
         await client.query('UPDATE mines SET pieces_stock = $1 WHERE user_id = $2', [JSON.stringify(stock), userId]);
         await client.query(
-            `UPDATE player_fleet SET statut = 'EN_REPARATION', parcelle_index = -1, reparation_fin_at = $1, reparation_grue_id = $2 WHERE id = $3`,
+            `UPDATE player_fleet SET statut = 'EN_REPARATION', panne_gravite = 0, panne_motif = '', parcelle_index = -1, reparation_fin_at = $1, reparation_grue_id = $2 WHERE id = $3`,
             [finAt, grueAssigneeId, fleetId]
         );
         await logEquipement(client, userId, msgFix);
@@ -912,6 +912,71 @@ router.post('/fix-breakdown', requireAuth, async (req, res) => {
         await client.query('ROLLBACK');
         console.error('Erreur /fix-breakdown :', err);
         res.status(500).json({ error: 'Erreur réparation panne' });
+    } finally {
+        client.release();
+    }
+});
+
+// =========================================================================
+// 9B. ÉVACUATION D'URGENCE VERS LE DÉPÔT (GRUE DE LEVAGE OU REMORQUAGE)
+// =========================================================================
+router.post('/tow-to-depot', requireAuth, async (req, res) => {
+    const { fleetId, mode } = req.body;
+    const userId = req.session.userId;
+    const cfg = getGameConfig();
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const fleetRes = await client.query(
+            'SELECT * FROM player_fleet WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+            [fleetId, userId]
+        );
+        if (fleetRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Engin introuvable.' });
+        }
+        const engin = fleetRes.rows.at(0);
+        if (engin.statut !== 'EN_PANNE' || parseInt(engin.parcelle_index, 10) < 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Cet engin n’est pas immobilisé en panne sur une parcelle.' });
+        }
+
+        if (mode === 'GRUE') {
+            const verifGrue = await verifierGrueMaintenance(client, userId, engin);
+            if (!verifGrue.ok) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    error: `Grue de Levage Niveau ${verifGrue.nivRequis}+ requise pour dégager ${engin.nom} (${engin.gabarit || 'Moyen'}). Utilisez le Remorquage au treuil.`
+                });
+            }
+            const msgGrue = `🏗️ ${engin.nom} dégagé de la parcelle par votre Grue de Levage et rapatrié au dépôt (piste libérée).`;
+            await client.query('UPDATE player_fleet SET parcelle_index = -1 WHERE id = $1', [fleetId]);
+            await logEquipement(client, userId, msgGrue);
+            await client.query('COMMIT');
+            return res.json({ success: true, message: msgGrue });
+        }
+
+        const coeffGab = niveauGabarit(engin.gabarit);
+        const coutRemorquage = Math.round((parseFloat(cfg.coutRemorquagePisteEuros) || 2500) * coeffGab);
+        const mineRes = await client.query('SELECT argent FROM mines WHERE user_id = $1 FOR UPDATE', [userId]);
+        const argent = parseFloat(mineRes.rows.at(0)?.argent) || 0;
+        if (argent < coutRemorquage) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: `Trésorerie insuffisante pour le remorquage (${coutRemorquage.toLocaleString()} € requis).` });
+        }
+
+        const msgRemorq = `🚛 Remorquage d'urgence : ${engin.nom} évacué vers le dépôt (-${coutRemorquage.toLocaleString()} € — piste libérée).`;
+        await client.query('UPDATE mines SET argent = argent - $1 WHERE user_id = $2', [coutRemorquage, userId]);
+        await client.query('UPDATE player_fleet SET parcelle_index = -1 WHERE id = $1', [fleetId]);
+        await logEquipement(client, userId, msgRemorq);
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: msgRemorq });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur /tow-to-depot :', err);
+        res.status(500).json({ error: 'Erreur lors de l’évacuation de l’engin' });
     } finally {
         client.release();
     }
@@ -2050,7 +2115,7 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
                 reparesCount += 1;
 
                 await client.query(
-                    `UPDATE player_fleet SET statut = 'EN_REPARATION', parcelle_index = -1, reparation_fin_at = $1, reparation_grue_id = $2 WHERE id = $3`,
+                    `UPDATE player_fleet SET statut = 'EN_REPARATION', panne_gravite = 0, panne_motif = '', parcelle_index = -1, reparation_fin_at = $1, reparation_grue_id = $2 WHERE id = $3`,
                     [finAt, grueId, eng.id]
                 );
             }
