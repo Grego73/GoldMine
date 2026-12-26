@@ -1080,7 +1080,16 @@ router.get('/ranking', requireAuth, async (req, res) => {
 
         const resRank = await pool.query(`
             SELECT u.id, u.username, m.jour, m.argent, m.stock_or,
-                   ROUND((m.argent + m.stock_or * $1)::numeric, 2) AS patrimoine,
+                   ROUND((
+                       m.argent
+                       + (m.stock_or * $1)
+                       + COALESCE((
+                           SELECT SUM(COALESCE(c.prix_neuf, 5000) * GREATEST(0, 1 - (COALESCE(f.usure_actuelle, 0) / 100.0)))
+                           FROM player_fleet f
+                           LEFT JOIN equipment_catalog c ON c.id = f.catalog_id
+                           WHERE f.owner_id = u.id
+                       ), 0)
+                   )::numeric, 2) AS patrimoine,
                    (SELECT COUNT(*) FROM player_fleet f WHERE f.owner_id = u.id) AS foreuses,
                    m.marketing_points,
                    COALESCE(m.niveau, 1) AS niveau,

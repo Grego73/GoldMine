@@ -2125,6 +2125,14 @@ function appliquerTriListe(liste, col, dir, secondaire = null) {
     });
 }
 
+function synchroniserFiltreNiveauClassement(val) {
+    const selGen = document.getElementById('rank-level-filter');
+    const selInd = document.getElementById('rank-level-filter-ind');
+    if (selGen && selGen.value !== val) selGen.value = val;
+    if (selInd && selInd.value !== val) selInd.value = val;
+    rendreTableauxClassement();
+}
+
 function majIndicateursTriClassement() {
     document.querySelectorAll('[id^="sort-ind-"]').forEach(el => { el.innerText = '↕'; });
     Object.entries(window._rankSort).forEach(([grp, st]) => {
@@ -2209,7 +2217,12 @@ function rendreTableauxClassement() {
     const tbodyAlliance = document.getElementById('alliance-ranking-list');
     if (tbodyAlliance) {
         const stA = window._rankSort.alliances;
-        const triesA = appliquerTriListe(window._rankCache.alliances || [], stA.col, stA.dir, 'prestige_alliance');
+        const nivAllianceFiltre = document.getElementById('rank-alliance-level-filter')?.value || 'ALL';
+        const alliancesFiltrees = (window._rankCache.alliances || []).filter(c => {
+            if (nivAllianceFiltre === 'ALL') return true;
+            return (parseInt(c.niveau_alliance, 10) || 1) === parseInt(nivAllianceFiltre, 10);
+        });
+        const triesA = appliquerTriListe(alliancesFiltrees, stA.col, stA.dir, 'prestige_alliance');
         const myCid = window._rankCache.myCid || 0;
         tbodyAlliance.innerHTML = triesA.length === 0
             ? '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucun Consortium fondé sur ce serveur pour le moment.</td></tr>'

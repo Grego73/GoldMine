@@ -847,7 +847,23 @@
             <div class="ui segment mine-card" style="border-left:4px solid #34d399;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; border-bottom:1px solid #44403c; padding-bottom:10px;">
                     <h3 class="ui header mine-header" style="margin:0;">⛏️ Classement Industriel, Géologique & R&D</h3>
-                    <button type="button" class="ui mini yellow button" style="margin:0;" onclick="chargerClassement()">🔄 Actualiser</button>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <select id="rank-level-filter-ind" onchange="synchroniserFiltreNiveauClassement(this.value)" style="padding:6px 10px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:6px; font-weight:700;">
+                            <option value="MINE" selected>🎯 Division : Mon Niveau</option>
+                            <option value="ALL">🌐 Tous les niveaux</option>
+                            <option value="1">Niv. 1 (100 m)</option>
+                            <option value="2">Niv. 2 (200 m)</option>
+                            <option value="3">Niv. 3 (300 m)</option>
+                            <option value="4">Niv. 4 (400 m)</option>
+                            <option value="5">Niv. 5 (500 m)</option>
+                            <option value="6">Niv. 6 (600 m)</option>
+                            <option value="7">Niv. 7 (700 m)</option>
+                            <option value="8">Niv. 8 (800 m)</option>
+                            <option value="9">Niv. 9 (900 m)</option>
+                            <option value="10">Niv. 10 (1 000 m+)</option>
+                        </select>
+                        <button type="button" class="ui mini yellow button" style="margin:0;" onclick="chargerClassement()">🔄 Actualiser</button>
+                    </div>
                 </div>
                 <p style="font-size:0.84em; color:#a8a29e; margin-bottom:10px;">💡 Cliquez sur une colonne pour comparer la taille des flottes, la profondeur atteinte, les effectifs ou la recherche R&D.</p>
                 <table class="ui table">
@@ -873,7 +889,17 @@
             <div class="ui segment mine-card" style="border-left: 4px solid #a855f7;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; border-bottom:1px solid #44403c; padding-bottom:10px;">
                     <h3 class="ui header mine-header" style="margin:0;">🤝 Classement des Consortiums / Alliances</h3>
-                    <button type="button" class="ui mini yellow button" style="margin:0;" onclick="chargerClassement()">🔄 Actualiser</button>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <select id="rank-alliance-level-filter" onchange="rendreTableauxClassement()" style="padding:6px 10px; background:#141210; color:#c084fc; border:1px solid #57534e; border-radius:6px; font-weight:700;">
+                            <option value="ALL" selected>🌐 Tous les niveaux d'Alliance</option>
+                            <option value="1">⭐ Niveau Alliance 1</option>
+                            <option value="2">⭐ Niveau Alliance 2</option>
+                            <option value="3">⭐ Niveau Alliance 3</option>
+                            <option value="4">⭐ Niveau Alliance 4</option>
+                            <option value="5">⭐ Niveau Alliance 5</option>
+                        </select>
+                        <button type="button" class="ui mini yellow button" style="margin:0;" onclick="chargerClassement()">🔄 Actualiser</button>
+                    </div>
                 </div>
                 <table class="ui table">
                     <thead>
