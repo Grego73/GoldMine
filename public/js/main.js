@@ -354,7 +354,9 @@ function majAffichage(logs = null) {
             const estOuv = !sec.enCoursRehab && (sec.estOuverte !== undefined ? sec.estOuverte : (idx === 0 || sec.id === etat.parcelleActive)) && (parseFloat(sec.reserveReelle) || 0) > 0;
             if (estOuv) {
                 nbFossesOuvertes += 1;
-                if (sec.estSondee) {
+                const expEauSecMs = sec.permisEauExpireAt ? new Date(sec.permisEauExpireAt).getTime() : 0;
+                const permisEauSecOk = (sec.permisEauStatut === 'ACCORDE' && expEauSecMs > Date.now()) || (idx === 0 && !sec.permisEauStatut);
+                if (sec.estSondee && permisEauSecOk) {
                     const stSec = calculerStatsSecteur(idx);
                     if (!stSec.estEnDecapage) {
                         prodTotaleGh += (stSec.totalTerreTh * multChefKpi) * (parseFloat(sec.pureteReelle) || 0) * multOrKpi;
@@ -418,8 +420,13 @@ function majAffichage(logs = null) {
         const orMineursHeure = +(debitReelMineursTh * pureteAct * multOr).toFixed(2);
         const orMineursJour = +(orMineursHeure * 24).toFixed(1);
 
+        const expEauActMs = pActive && pActive.permisEauExpireAt ? new Date(pActive.permisEauExpireAt).getTime() : 0;
+        const permisEauActOk = pActive && ((pActive.permisEauStatut === 'ACCORDE' && expEauActMs > Date.now()) || ((parseInt(etat.parcelleActive, 10) || 0) === 0 && !pActive.permisEauStatut));
+
         let infoExtraction = '';
-        if (stActif.estEnDecapage) {
+        if (!permisEauActOk) {
+            infoExtraction = `<span style="color:#f87171;">⏸️ En pause (en attente du permis d'utilisation des eaux sur ${pActive.nom}) : 0 g/h</span>`;
+        } else if (stActif.estEnDecapage) {
             infoExtraction = `<span style="color:#fb923c;">🚧 En pause (décapage des terres stériles en cours sur ${pActive.nom})</span>`;
         } else if (moralVal < 25) {
             infoExtraction = `<span style="color:#f87171;">🚨 Grève (moral &lt; 25%) : 0 g/h</span>`;
