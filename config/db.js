@@ -898,9 +898,6 @@ async function initDB() {
                 ('Grue Portique Géante 150T', 'Levage', 'Géant', 115000, 0, 1, 1, 140, 0.9, 3)
             ON CONFLICT (nom) DO NOTHING;
 
-            UPDATE users SET role = 'super_admin', is_verified = TRUE WHERE LOWER(username) = 'grego';
-            UPDATE mines SET argent = 75000 WHERE user_id IN (SELECT id FROM users WHERE LOWER(username) = 'grego') AND argent < 75000;
-
         `);
 
         await client.query('COMMIT');
