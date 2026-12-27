@@ -1609,13 +1609,14 @@ function dessinerClientsMarche() {
         if (c.type_client === 'Événementiel') badgeType = 'orange';
 
         const margeMaxClient = parseFloat(c.marge_acceptee_max) || 0;
-        const prixMaxVip = (prixBaseNiv * (1 + margeMaxClient)).toFixed(2);
+        const margePctArrondi = Math.round(margeMaxClient * 100);
+        const prixMaxVip = (prixBaseNiv * (1 + margePctArrondi / 100)).toFixed(2);
         const badgePrixVip = estVipClients
             ? `<div style="font-size:0.8em; color:#fbbf24; font-weight:700; margin-top:2px;">👑 (${prixMaxVip} €/g)</div>`
             : '';
 
         const infoEtude = market.etudeDebloquee && c.marge_acceptee_max !== null
-            ? `<span class="money-text">+${Math.round(margeMaxClient * 100)}%</span>${badgePrixVip}`
+            ? `<span class="money-text">+${margePctArrondi}%</span>${badgePrixVip}`
             : `<span style="color:#78716c;">🔒 Étude requise</span>`;
 
         return `
