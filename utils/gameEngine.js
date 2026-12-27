@@ -413,6 +413,124 @@ async function resoudreEncheresExpirees(clientDb, cfg) {
         await clientDb.query('DELETE FROM gold_market_listings WHERE id = $1', [lot.id]);
     }
 }
+async function executerCycleHoldingEtBourse(clientDb, cfg, heuresEcoulees = 0, estNouveauJour = false) {
+    const mktRes = await clientDb.query(`SELECT cours_or FROM market_state WHERE id = 1`);
+    const coursOr = parseFloat(mktRes.rows.at(0)?.cours_or) || 60;
+
+    // 1. Production horaire d'or des Filiales actives
+    if (heuresEcoulees > 0) {
+        const subsRes = await clientDb.query(`
+            SELECT s.*,
+                   EXISTS(SELECT 1 FROM holding_executives e WHERE e.holding_id = s.holding_id AND e.poste = 'DT' AND e.statut = 'ACTIF') AS has_dt
+            FROM holding_subsidiaries s
+            WHERE s.actif = TRUE
+            FOR UPDATE OF s
+        `);
+        for (const sub of subsRes.rows) {
+            const cap = parseFloat(sub.capacite_tonnes_h) || 50;
+            const purete = parseFloat(sub.purete_moyenne) || 4.5;
+            const bonusDt = sub.has_dt ? 1.15 : 1.0;
+            const orProduit = +((cap * purete * 0.35 * bonusDt) * heuresEcoulees).toFixed(2);
+            if (orProduit > 0) {
+                await clientDb.query(`UPDATE holding_subsidiaries SET stock_or = stock_or + $1 WHERE id = $2`, [orProduit, sub.id]);
+            }
+        }
+    }
+
+    // 2. Clôture quotidienne : Frais de gestion, Salaires & Primes des dirigeants, Dividendes & Cotation Bourse
+    if (estNouveauJour) {
+        const taxeDivPct = Math.max(0, Math.min(0.50, parseFloat(cfg.taxeDividendesBoursePct) || 0.10));
+
+        // 2a. Frais de gestion quotidiens des Filiales
+        const allSubsRes = await clientDb.query(`SELECT id, tresorerie, frais_gestion_jour FROM holding_subsidiaries WHERE actif = TRUE FOR UPDATE`);
+        for (const s of allSubsRes.rows) {
+            const fraisS = parseFloat(s.frais_gestion_jour) || parseFloat(cfg.fraisGestionJourFiliale) || 1200;
+            await clientDb.query(`UPDATE holding_subsidiaries SET tresorerie = tresorerie - $1 WHERE id = $2`, [fraisS, s.id]);
+        }
+
+        // 2b. Traitement quotidien de chaque Maison-Mère (Holding)
+        const holdingsRes = await clientDb.query(`SELECT * FROM holdings FOR UPDATE`);
+        for (const h of holdingsRes.rows) {
+            const fraisH = parseFloat(h.frais_gestion_jour) || parseFloat(cfg.fraisGestionJourHolding) || 2500;
+            let treso = (parseFloat(h.tresorerie) || 0) - fraisH;
+            let benefJour = Math.max(0, (parseFloat(h.benefice_jour_courant) || 0) - fraisH);
+
+            // Salaires & Primes sur bénéfices des joueurs nommés (PDG Filiale, DG, DAF, DT)
+            const execsRes = await clientDb.query(`
+                SELECT e.*, u.username
+                FROM holding_executives e
+                JOIN users u ON u.id = e.user_id
+                WHERE e.holding_id = $1 AND e.statut = 'ACTIF'
+            `, [h.id]);
+
+            for (const ex of execsRes.rows) {
+                const sal = Math.max(0, parseFloat(ex.salaire_jour) || 0);
+                const prime = benefJour > 0 ? +(benefJour * (parseFloat(ex.prime_benefice_pct) || 0)).toFixed(2) : 0;
+                const totalVerse = +(sal + prime).toFixed(2);
+                if (totalVerse > 0 && treso >= totalVerse) {
+                    treso -= totalVerse;
+                    await clientDb.query(`UPDATE mines SET argent = argent + $1 WHERE user_id = $2`, [totalVerse, ex.user_id]);
+                    await clientDb.query(
+                        `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                        [ex.user_id, ex.username, `👔 Rémunération Groupe [${h.ticker}] (${ex.poste}) : +${Math.round(totalVerse).toLocaleString()} € (salaire + prime).`]
+                    );
+                }
+            }
+
+            // Dividendes automatiques aux actionnaires si la Holding est cotée et rentable
+            const tauxDiv = Math.max(0, Math.min(0.80, parseFloat(h.taux_dividende_pct) || 0));
+            if (h.est_cotee && benefJour > 0 && tauxDiv > 0) {
+                const enveloppeDiv = Math.min(treso * 0.5, +(benefJour * tauxDiv).toFixed(2));
+                if (enveloppeDiv >= 100) {
+                    const shRes = await clientDb.query(`
+                        SELECT sh.user_id, sh.actions_detenues, u.username
+                        FROM holding_shares sh
+                        JOIN users u ON u.id = sh.user_id
+                        WHERE sh.target_type = 'HOLDING' AND sh.target_id = $1 AND sh.actions_detenues > 0
+                    `, [h.id]);
+                    const totAct = Math.max(1, parseInt(h.total_actions, 10) || 10000);
+                    treso -= enveloppeDiv;
+
+                    for (const sh of shRes.rows) {
+                        const brutDiv = enveloppeDiv * ((parseInt(sh.actions_detenues, 10) || 0) / totAct);
+                        const netDiv = +(brutDiv * (1 - taxeDivPct)).toFixed(2);
+                        if (netDiv >= 1) {
+                            await clientDb.query(`UPDATE mines SET argent = argent + $1 WHERE user_id = $2`, [netDiv, sh.user_id]);
+                            await clientDb.query(
+                                `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'FINANCE', $3)`,
+                                [sh.user_id, sh.username, `💸 Dividende boursier [${h.ticker}] : +${Math.round(netDiv).toLocaleString()} € net crédités (${sh.actions_detenues} actions).`]
+                            );
+                        }
+                    }
+                }
+            }
+
+            // Recalcul du cours boursier de l'action selon actifs consolidés
+            const valSubsRes = await clientDb.query(`
+                SELECT COALESCE(SUM(tresorerie + stock_or * $1 + capacite_tonnes_h * 5000), 0) AS val_subs
+                FROM holding_subsidiaries WHERE holding_id = $2 AND actif = TRUE
+            `, [coursOr, h.id]);
+            const valSubs = parseFloat(valSubsRes.rows.at(0)?.val_subs) || 0;
+            const valeurTotaleGroupe = Math.max(100000, treso + (parseFloat(h.stock_or) || 0) * coursOr + valSubs);
+            const totActions = Math.max(1, parseInt(h.total_actions, 10) || 10000);
+            const ancienPrix = Math.max(1, parseFloat(h.prix_action) || 100);
+            const aleaBourse = 0.97 + Math.random() * 0.06;
+            const nouveauPrix = Math.max(10, +((valeurTotaleGroupe / totActions) * aleaBourse).toFixed(2));
+            const varPct = +(((nouveauPrix - ancienPrix) / ancienPrix) * 100).toFixed(2);
+
+            await clientDb.query(
+                `UPDATE holdings
+                 SET tresorerie = $1,
+                     benefice_jour_courant = 0,
+                     prix_action = $2,
+                     variation_24h_pct = $3
+                 WHERE id = $4`,
+                [+treso.toFixed(2), nouveauPrix, varPct, h.id]
+            );
+        }
+    }
+}
+
 let _syncPromiseEnCours = null;
 let _dernierTourVipAutoMs = 0;
 let _dernierCycleVenteBotsMs = 0;
@@ -1164,6 +1282,8 @@ async function executerSynchronisationHorloge() {
 
             }
 
+            await executerCycleHoldingEtBourse(client, cfg, heuresEcoulees, false);
+
             const nouveauTickHeure = new Date(ancreMinuteActuelleMs);
             await client.query(`UPDATE market_state SET last_hourly_tick = $1 WHERE id = 1`, [nouveauTickHeure]);
         }
@@ -1404,6 +1524,8 @@ async function executerSynchronisationHorloge() {
                     await client.query(`UPDATE player_savings SET jours_restants = $1 WHERE id = $2`, [nouveauxJours, sav.id]);
                 }
             }
+
+            await executerCycleHoldingEtBourse(client, cfg, 0, true);
 
             await client.query(`UPDATE market_state SET last_daily_tick = (NOW() AT TIME ZONE 'Europe/Paris')::DATE WHERE id = 1`);
             await client.query(

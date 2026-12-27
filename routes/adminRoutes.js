@@ -904,6 +904,79 @@ router.delete('/consortiums/:id', requireAdmin, requireStrictAdmin, async (req, 
     }
 });
 
+// 6E. GESTION & SUPERVISION DES MAISONS-MÈRES (HOLDINGS) & FILIALES
+router.get('/holdings', requireAdmin, async (req, res) => {
+    try {
+        const resHold = await pool.query(`
+            SELECT h.*, u.username AS founder_name,
+                   (SELECT COUNT(*) FROM holding_subsidiaries s WHERE s.holding_id = h.id AND s.actif = TRUE) AS nb_filiales,
+                   (SELECT COALESCE(SUM(capacite_tonnes_h), 0) FROM holding_subsidiaries s WHERE s.holding_id = h.id AND s.actif = TRUE) AS capacite_totale_th,
+                   (SELECT COUNT(*) FROM holding_shares sh WHERE sh.target_type = 'HOLDING' AND sh.target_id = h.id AND sh.actions_detenues > 0) AS nb_actionnaires
+            FROM holdings h
+            LEFT JOIN users u ON u.id = h.founder_id
+            ORDER BY h.id DESC
+        `);
+        const resSubs = await pool.query(`
+            SELECT s.*, uo.username AS owner_name, up.username AS pdg_name, h.ticker AS holding_ticker
+            FROM holding_subsidiaries s
+            LEFT JOIN users uo ON uo.id = s.owner_id
+            LEFT JOIN users up ON up.id = s.pdg_user_id
+            LEFT JOIN holdings h ON h.id = s.holding_id
+            ORDER BY s.id DESC
+        `);
+        res.json({ holdings: resHold.rows, subsidiaries: resSubs.rows });
+    } catch (err) {
+        console.error('Erreur admin GET /holdings :', err);
+        res.status(500).json({ error: 'Erreur lecture des Holdings & Filiales' });
+    }
+});
+
+router.post('/holdings/:id/money', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const hid = parseInt(req.params.id, 10);
+    const amount = parseFloat(req.body.amount);
+    if (!hid || isNaN(amount)) return res.status(400).json({ error: 'Paramètres invalides.' });
+    await pool.query(`UPDATE holdings SET tresorerie = GREATEST(0, tresorerie + $1) WHERE id = $2`, [amount, hid]);
+    await logAdmin(req.adminUsername, `Ajustement trésorerie Holding #${hid} (${amount >= 0 ? '+' : ''}${amount} €)`);
+    res.json({ success: true });
+});
+
+router.delete('/holdings/:id', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const hid = parseInt(req.params.id, 10);
+    if (!hid) return res.status(400).json({ error: 'ID Holding invalide.' });
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const hRes = await client.query(`SELECT nom, ticker FROM holdings WHERE id = $1 FOR UPDATE`, [hid]);
+        const h = hRes.rows.at(0);
+        if (!h) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Maison-Mère introuvable.' });
+        }
+        await client.query(`UPDATE holding_subsidiaries SET holding_id = NULL WHERE holding_id = $1`, [hid]);
+        await client.query(`DELETE FROM holding_shares WHERE target_type = 'HOLDING' AND target_id = $1`, [hid]);
+        await client.query(`DELETE FROM holding_proposals WHERE target_type = 'HOLDING' AND target_id = $1`, [hid]);
+        await client.query(`DELETE FROM holdings WHERE id = $1`, [hid]);
+        await client.query('COMMIT');
+        await logAdmin(req.adminUsername, `🗑️ Dissolution administrative de la Holding [${h.ticker}] ${h.nom} (#${hid})`);
+        res.json({ success: true, message: `🗑️ Maison-Mère [${h.ticker}] ${h.nom} dissoute.` });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: 'Erreur dissolution Holding' });
+    } finally {
+        client.release();
+    }
+});
+
+router.delete('/subsidiaries/:id', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const sid = parseInt(req.params.id, 10);
+    if (!sid) return res.status(400).json({ error: 'ID Filiale invalide.' });
+    const del = await pool.query(`DELETE FROM holding_subsidiaries WHERE id = $1 RETURNING nom`, [sid]);
+    if (del.rows.length > 0) {
+        await logAdmin(req.adminUsername, `🗑️ Suppression administrative de la Filiale ${del.rows.at(0).nom} (#${sid})`);
+    }
+    res.json({ success: true });
+});
+
 // 7. VÉRIFICATION DE VERSION (SERVEUR ACTIF VS DERNIER COMMIT GITHUB)
 router.get('/version', requireAdmin, async (req, res) => {
     try {

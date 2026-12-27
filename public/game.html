@@ -83,6 +83,7 @@
                 <div class="gm-drop-menu">
                     <div id="subnav-finance" class="gm-drop-card pole-subnav">
                         <a class="item" data-tab="marche" onclick="changerOnglet('marche', this)">📈 Bourse & Cours</a>
+                        <a class="item" id="nav-bourse-groupes" data-tab="bourse-groupes" onclick="changerOnglet('bourse-groupes', this); if (typeof chargerModuleHolding === 'function') chargerModuleHolding();">📊 Bourse des Entreprises</a>
                         <a class="item" data-tab="clients" onclick="changerOnglet('clients', this)">🤝 Acheteurs & Ventes</a>
                         <a class="item" id="nav-banque" data-tab="banque" onclick="changerOnglet('banque', this); chargerModuleBanque();">🏦 Banques & Épargne</a>
                     </div>
@@ -93,6 +94,7 @@
                 <button type="button" id="pole-btn-monde" onclick="basculerMenuDeroulant(event, this)" style="cursor:pointer; border:none; border-radius:6px; padding:7px 15px; font-weight:700; font-size:0.9em; background:transparent; color:#d6d3d1;">🌍 Réseau & Monde ▾</button>
                 <div class="gm-drop-menu">
                     <div id="subnav-monde" class="gm-drop-card pole-subnav">
+                        <a class="item" id="nav-holding" data-tab="holding" onclick="changerOnglet('holding', this); if (typeof chargerModuleHolding === 'function') chargerModuleHolding();">🏢 Maison-Mère & Filiales</a>
                         <a class="item" id="nav-consortium" data-tab="consortium" onclick="changerOnglet('consortium', this); chargerModuleConsortium();">🤝 Consortium</a>
                         <a class="item" data-tab="classement" onclick="changerOnglet('classement', this); chargerClassement();">🏆 Classement & Panthéon</a>
                         <a class="item" id="nav-forum" data-tab="forum" onclick="changerOnglet('forum', this); chargerModuleForum();">🏛️ Forum & Entraide</a>
@@ -771,6 +773,26 @@
         </div>
     </div>
 
+    <!-- ONGLET MAISON-MÈRE, FILIALES & GOUVERNANCE -->
+    <div id="tab-holding" class="tab-section" style="display:none;">
+        <div id="holding-main-container"></div>
+    </div>
+
+    <!-- ONGLET BOURSE DES ENTREPRISES & VOTES ACTIONNAIRES -->
+    <div id="tab-bourse-groupes" class="tab-section" style="display:none;">
+        <div id="bourse-groupes-container"></div>
+    </div>
+
+    <!-- ONGLET MAISON-MÈRE, FILIALES & GOUVERNANCE -->
+    <div id="tab-holding" class="tab-section" style="display:none;">
+        <div id="holding-main-container"></div>
+    </div>
+
+    <!-- ONGLET BOURSE DES ENTREPRISES & VOTES ACTIONNAIRES -->
+    <div id="tab-bourse-groupes" class="tab-section" style="display:none;">
+        <div id="bourse-groupes-container"></div>
+    </div>
+
     <!-- ONGLET CONSORTIUM & ALLIANCES -->
     <div id="tab-consortium" class="tab-section" style="display:none;">
         <div id="consortium-main-container"></div>
@@ -1012,5 +1034,6 @@
 <script src="/js/vip.js"></script>
 <script src="/js/forum.js"></script>
 <script src="/js/chat.js"></script>
+<script src="/js/holding.js"></script>
 </body>
 </html>

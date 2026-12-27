@@ -158,6 +158,55 @@
             </div>
         </div>
     </div>
+
+    <div class="ui segment mine-card" style="border-left: 4px solid #34d399; padding:0; overflow:hidden;">
+        <div onclick="toggleTiroirAdmin('holdings')" style="cursor:pointer; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#292524;">
+            <div>
+                <h3 class="ui header mine-header" style="margin:0; border:none;">🏢 Gestion des Maisons-Mères (Holdings), Filiales & Bourse</h3>
+                <small style="color:#a8a29e;">Supervision des Groupes industriels, cotations boursières, trésoreries et dissolution administrative.</small>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button class="ui mini green button" onclick="event.stopPropagation(); chargerHoldingsAdmin()">🔄 Actualiser</button>
+                <span id="admin-arrow-holdings" style="color:#fbbf24; font-weight:700; font-size:0.9em;">▼ Déplier</span>
+            </div>
+        </div>
+        <div id="admin-body-holdings" style="display:none; padding:16px;">
+            <h4 style="color:#fbbf24; margin-bottom:8px;">🏛️ Maisons-Mères (Holdings)</h4>
+            <div style="overflow-x:auto; margin-bottom:18px;">
+                <table class="ui table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Groupe [Ticker]</th>
+                            <th>Fondateur</th>
+                            <th>Filiales / Capacité</th>
+                            <th>Coffre & Or</th>
+                            <th>Bourse / Cours</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-holdings-tbody"></tbody>
+                </table>
+            </div>
+
+            <h4 style="color:#38bdf8; margin-bottom:8px;">🏭 Filiales Minières</h4>
+            <div style="overflow-x:auto;">
+                <table class="ui table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Filiale</th>
+                            <th>Propriétaire / PDG</th>
+                            <th>Spécialisation</th>
+                            <th>Coffre & Or</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-subsidiaries-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script src="/js/version.js"></script>
@@ -586,7 +635,91 @@ async function supprimerConsortiumAdmin(id, tag, nom) {
     }
 }
 
-window._adminTiroirs = { users: true, multi: false, vip: false, consortiums: false };
+async function chargerHoldingsAdmin() {
+    const tbodyH = document.getElementById('admin-holdings-tbody');
+    const tbodyS = document.getElementById('admin-subsidiaries-tbody');
+    if (!tbodyH || !tbodyS) return;
+
+    const res = await fetch('/api/admin/holdings');
+    if (!res.ok) return;
+    const data = await res.json();
+    const holdings = Array.isArray(data.holdings) ? data.holdings : [];
+    const subs = Array.isArray(data.subsidiaries) ? data.subsidiaries : [];
+
+    tbodyH.innerHTML = holdings.length === 0
+        ? '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucune Maison-Mère fondée actuellement.</td></tr>'
+        : holdings.map(h => {
+            const nomEsc = String(h.nom || '').replace(/'/g, "\\'");
+            const tickEsc = String(h.ticker || '').replace(/'/g, "\\'");
+            return `
+            <tr>
+                <td>#${h.id}</td>
+                <td><span class="ui yellow mini label">[${h.ticker}]</span> <strong>${h.nom}</strong></td>
+                <td>${h.founder_name || '---'}</td>
+                <td>${h.nb_filiales} filiale(s) • ${Math.round(parseFloat(h.capacite_totale_th) || 0)} t/h</td>
+                <td><span class="money-text">${Math.round(parseFloat(h.tresorerie) || 0).toLocaleString()} €</span> • <span class="gold-text">${(parseFloat(h.stock_or) || 0).toFixed(1)} g</span></td>
+                <td>${h.est_cotee ? `<span class="ui green mini label">Cotée</span> ${parseFloat(h.prix_action).toFixed(2)} € (${h.nb_actionnaires} act.)` : '<span class="ui grey mini label">Privée</span>'}</td>
+                <td>
+                    ${['admin', 'super_admin'].includes(window.currentAdminRole) ? `
+                        <button class="ui mini green button" onclick="ajusterArgentHoldingAdmin(${h.id})">+/- €</button>
+                        <button class="ui mini red button" onclick="supprimerHoldingAdmin(${h.id}, '${tickEsc}', '${nomEsc}')">🗑️ Dissoudre</button>
+                    ` : '<span style="color:#78716c;">Lecture seule</span>'}
+                </td>
+            </tr>`;
+        }).join('');
+
+    tbodyS.innerHTML = subs.length === 0
+        ? '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucune Filiale fondée actuellement.</td></tr>'
+        : subs.map(s => {
+            const nomEsc = String(s.nom || '').replace(/'/g, "\\'");
+            return `
+            <tr>
+                <td>#${s.id}</td>
+                <td><strong>${s.nom}</strong> ${s.holding_ticker ? `<span class="ui mini yellow label">[${s.holding_ticker}]</span>` : ''}</td>
+                <td>Proprio : ${s.owner_name || '---'}<br><small style="color:#38bdf8;">PDG : ${s.pdg_name || s.owner_name || '---'}</small></td>
+                <td>${s.specialisation} (${Math.round(parseFloat(s.capacite_tonnes_h) || 0)} t/h)</td>
+                <td><span class="money-text">${Math.round(parseFloat(s.tresorerie) || 0).toLocaleString()} €</span> • <span class="gold-text">${(parseFloat(s.stock_or) || 0).toFixed(1)} g</span></td>
+                <td>${['admin', 'super_admin'].includes(window.currentAdminRole) ? `<button class="ui mini red button" onclick="supprimerFilialeAdmin(${s.id}, '${nomEsc}')">🗑️ Supprimer</button>` : '<span style="color:#78716c;">Lecture seule</span>'}</td>
+            </tr>`;
+        }).join('');
+}
+
+async function ajusterArgentHoldingAdmin(holdingId) {
+    const val = prompt('Montant en € à ajouter ou retirer du coffre de la Maison-Mère (ex: 500000 ou -100000) :', '500000');
+    if (!val || isNaN(parseFloat(val))) return;
+    const res = await fetch(`/api/admin/holdings/${holdingId}/money`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: parseFloat(val) })
+    });
+    if (res.ok) {
+        notifAdmin('Trésorerie de la Maison-Mère mise à jour.');
+        chargerHoldingsAdmin();
+    }
+}
+
+async function supprimerHoldingAdmin(id, ticker, nom) {
+    if (!confirm(`⚠️ ADMINISTRATION : Dissoudre définitivement la Maison-Mère [${ticker}] ${nom} (#${id}) ?`)) return;
+    const res = await fetch(`/api/admin/holdings/${id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok && data.success) {
+        notifAdmin(data.message || 'Maison-Mère dissoute.');
+        chargerHoldingsAdmin();
+    } else {
+        notifAdmin(data.error || 'Erreur dissolution Maison-Mère', true);
+    }
+}
+
+async function supprimerFilialeAdmin(id, nom) {
+    if (!confirm(`⚠️ ADMINISTRATION : Supprimer définitivement la Filiale "${nom}" (#${id}) ?`)) return;
+    const res = await fetch(`/api/admin/subsidiaries/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+        notifAdmin('Filiale supprimée.');
+        chargerHoldingsAdmin();
+    }
+}
+
+window._adminTiroirs = { users: true, multi: false, vip: false, consortiums: false, holdings: false };
 
 function toggleTiroirAdmin(cle, forceEtat = null) {
     window._adminTiroirs[cle] = forceEtat !== null ? Boolean(forceEtat) : !window._adminTiroirs[cle];
@@ -597,7 +730,7 @@ function toggleTiroirAdmin(cle, forceEtat = null) {
 }
 
 function toggleTousTiroirsAdmin(ouvrir) {
-    ['users', 'multi', 'vip', 'consortiums'].forEach(cle => toggleTiroirAdmin(cle, ouvrir));
+    ['users', 'multi', 'vip', 'consortiums', 'holdings'].forEach(cle => toggleTiroirAdmin(cle, ouvrir));
 }
 
 (async () => {
@@ -609,6 +742,7 @@ function toggleTousTiroirsAdmin(ouvrir) {
     chargerHistoriqueVipAdmin();
     chargerMultiComptesAdmin();
     chargerConsortiumsAdmin();
+    chargerHoldingsAdmin();
 })();
 </script>
 

@@ -23,6 +23,7 @@ const { router: vipRoutes, stripeWebhookHandler } = require('./routes/vipRoutes'
 const forumRoutes = require('./routes/forumRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const goldAdsRoutes = require('./routes/goldAdsRoutes');
+const holdingRoutes = require('./routes/holdingRoutes');
 const app = express();
 const PORT = process.env.PORT || 3000;
 let isMaintenance = true;
@@ -166,6 +167,7 @@ app.use('/api/vip', vipRoutes);
 app.use('/api/forum', forumRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/gold-ads', goldAdsRoutes);
+app.use('/api/holding', holdingRoutes);
 
 async function startServer() {
     try {

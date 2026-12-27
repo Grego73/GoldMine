@@ -903,7 +903,116 @@ async function initDB() {
                 ('Grue Tout-Terrain 60T', 'Levage', 'Moyen', 45000, 0, 1, 1, 60, 1.0, 2),
                 ('Grue Portique Géante 150T', 'Levage', 'Géant', 115000, 0, 1, 1, 140, 0.9, 3)
             ON CONFLICT (nom) DO NOTHING;
+        `);
 
+        // 24. Holdings (Maisons-Mères), Filiales, Gouvernance (PDG/DG/DAF/DT), Dividendes, Frais & Votes Actionnaires
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS holdings (
+                id SERIAL PRIMARY KEY,
+                nom VARCHAR(90) UNIQUE NOT NULL,
+                ticker VARCHAR(8) UNIQUE NOT NULL,
+                description TEXT DEFAULT '',
+                founder_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                tresorerie NUMERIC DEFAULT 0,
+                stock_or NUMERIC DEFAULT 0,
+                est_cotee BOOLEAN DEFAULT FALSE,
+                total_actions INTEGER DEFAULT 10000,
+                prix_action NUMERIC DEFAULT 100,
+                variation_24h_pct NUMERIC DEFAULT 0,
+                taux_dividende_pct NUMERIC DEFAULT 0.20,
+                frais_gestion_jour NUMERIC DEFAULT 2500,
+                benefice_jour_courant NUMERIC DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS holding_subsidiaries (
+                id SERIAL PRIMARY KEY,
+                holding_id INTEGER REFERENCES holdings(id) ON DELETE CASCADE DEFAULT NULL,
+                owner_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                pdg_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL DEFAULT NULL,
+                nom VARCHAR(90) UNIQUE NOT NULL,
+                specialisation VARCHAR(40) DEFAULT 'EXTRACTION',
+                capital_social NUMERIC DEFAULT 100000,
+                tresorerie NUMERIC DEFAULT 0,
+                stock_or NUMERIC DEFAULT 0,
+                capacite_tonnes_h NUMERIC DEFAULT 50,
+                purete_moyenne NUMERIC DEFAULT 4.5,
+                frais_gestion_jour NUMERIC DEFAULT 1200,
+                est_cotee BOOLEAN DEFAULT FALSE,
+                total_actions INTEGER DEFAULT 5000,
+                prix_action NUMERIC DEFAULT 50,
+                taux_dividende_pct NUMERIC DEFAULT 0.15,
+                actif BOOLEAN DEFAULT TRUE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS holding_executives (
+                id SERIAL PRIMARY KEY,
+                holding_id INTEGER REFERENCES holdings(id) ON DELETE CASCADE DEFAULT NULL,
+                subsidiary_id INTEGER REFERENCES holding_subsidiaries(id) ON DELETE CASCADE DEFAULT NULL,
+                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                poste VARCHAR(30) NOT NULL,
+                salaire_jour NUMERIC DEFAULT 1500,
+                prime_benefice_pct NUMERIC DEFAULT 0.02,
+                statut VARCHAR(20) DEFAULT 'ACTIF',
+                appointed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS holding_shares (
+                id SERIAL PRIMARY KEY,
+                target_type VARCHAR(20) NOT NULL DEFAULT 'HOLDING',
+                target_id INTEGER NOT NULL,
+                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                actions_detenues INTEGER NOT NULL DEFAULT 0,
+                prix_moyen_achat NUMERIC DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (target_type, target_id, user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS holding_proposals (
+                id SERIAL PRIMARY KEY,
+                target_type VARCHAR(20) NOT NULL DEFAULT 'HOLDING',
+                target_id INTEGER NOT NULL,
+                proposer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                type_decision VARCHAR(40) NOT NULL,
+                titre VARCHAR(150) NOT NULL,
+                payload JSONB DEFAULT '{}'::jsonb,
+                voix_pour INTEGER DEFAULT 0,
+                voix_contre INTEGER DEFAULT 0,
+                statut VARCHAR(20) DEFAULT 'EN_COURS',
+                expires_at TIMESTAMP NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS holding_votes (
+                proposal_id INTEGER REFERENCES holding_proposals(id) ON DELETE CASCADE,
+                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                choix VARCHAR(10) NOT NULL,
+                poids_actions INTEGER NOT NULL,
+                voted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (proposal_id, user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS holding_logs (
+                id SERIAL PRIMARY KEY,
+                holding_id INTEGER REFERENCES holdings(id) ON DELETE CASCADE DEFAULT NULL,
+                subsidiary_id INTEGER REFERENCES holding_subsidiaries(id) ON DELETE CASCADE DEFAULT NULL,
+                actor_name VARCHAR(50) NOT NULL,
+                details TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('niveauMinCreationEntreprise', 3, 'Niveau minimum du PDG pour créer une Filiale / Entreprise secondaire'),
+                ('coutCreationFiliale', 250000, 'Coût de création d’une Filiale minière (€)'),
+                ('coutCreationHolding', 1000000, 'Coût de création d’une Maison-Mère / Holding (€)'),
+                ('maxFilialesParJoueur', 8, 'Nombre maximum de Filiales détenues par un PDG ou une Holding'),
+                ('fraisGestionJourFiliale', 1200, 'Frais de structure et gestion quotidiens par Filiale (€/j)'),
+                ('fraisGestionJourHolding', 2500, 'Frais de structure et cotation quotidiens par Maison-Mère (€/j)'),
+                ('partMaxFlottantBoursePct', 0.49, 'Part maximale du capital ouvrable aux investisseurs en Bourse (0.49 = 49%)'),
+                ('taxeDividendesBoursePct', 0.10, 'Impôt prélevé sur les dividendes et plus-values boursières (0.10 = 10%)'),
+                ('dureeVoteActionnairesHeures', 24, 'Durée d’un scrutin en Assemblée Générale des actionnaires (heures)')
+            ON CONFLICT (key) DO NOTHING;
         `);
 
         await client.query('COMMIT');
