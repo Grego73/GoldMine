@@ -1597,6 +1597,7 @@ function dessinerClientsMarche() {
     const margePct = parseInt(document.getElementById('negoc-marge').value) || 0;
     const marge = margePct / 100;
     const multMkt = parseFloat(etat.multNiveau) || 1;
+    const estVipClients = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
 
     tbody.innerHTML = market.clients.map(c => {
         const prixBaseNiv = c.prix_base_gramme * multMkt;
@@ -1607,8 +1608,14 @@ function dessinerClientsMarche() {
         if (c.type_client === 'Particulier') badgeType = 'green';
         if (c.type_client === 'Événementiel') badgeType = 'orange';
 
+        const margeMaxClient = parseFloat(c.marge_acceptee_max) || 0;
+        const prixMaxVip = (prixBaseNiv * (1 + margeMaxClient)).toFixed(2);
+        const badgePrixVip = estVipClients
+            ? `<div style="font-size:0.8em; color:#fbbf24; font-weight:700; margin-top:2px;">👑 (${prixMaxVip} €/g)</div>`
+            : '';
+
         const infoEtude = market.etudeDebloquee && c.marge_acceptee_max !== null
-            ? `<span class="money-text">+${Math.round(c.marge_acceptee_max * 100)}%</span>`
+            ? `<span class="money-text">+${Math.round(margeMaxClient * 100)}%</span>${badgePrixVip}`
             : `<span style="color:#78716c;">🔒 Étude requise</span>`;
 
         return `
