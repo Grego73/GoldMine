@@ -1334,6 +1334,41 @@ function rendreMesLotsVip() {
                 btnRehabLotHtml = `<button type="button" class="ui mini green button" style="margin:0;" onclick="lancerRehabDepuisLotVip(${parcObj.id})">🌱 Réhabiliter (${coutRehabLot.toLocaleString()} €)</button>`;
             }
 
+            let infoDebitLotHtml = '';
+            const actifsLot = lot.membres.filter(m => m.statut === 'ACTIF');
+            if (lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE') {
+                const modDebit = lot.lotType === 'CHAINE_7'
+                    ? new Array('Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage')
+                    : new Array('Décapage', 'Excavation', 'Transport');
+                const regParEtape = new Map();
+                const maxParEtape = new Map();
+                for (const m of modDebit) {
+                    regParEtape.set(m, 0);
+                    maxParEtape.set(m, 0);
+                }
+                for (const m of actifsLot) {
+                    const et = normCatLot(m.categorie);
+                    if (!maxParEtape.has(et)) continue;
+                    const vMax = parseFloat(m.vitesse_max_th) || 0;
+                    const vReg = Math.min(vMax, parseFloat(m.vitesse_reglee_th) || vMax);
+                    regParEtape.set(et, (regParEtape.get(et) || 0) + vReg);
+                    maxParEtape.set(et, (maxParEtape.get(et) || 0) + vMax);
+                }
+                const debitActuelLot = Math.round(Math.min(...Array.from(regParEtape.values())));
+                const debitMaxLot = Math.round(Math.min(...Array.from(maxParEtape.values())));
+                const colDebit = debitActuelLot > 0 ? '#34d399' : '#f87171';
+                infoDebitLotHtml = ` • <strong style="color:${colDebit};">⚡ ${debitActuelLot.toLocaleString()} t/h</strong> <span style="color:#38bdf8;">(max ${debitMaxLot.toLocaleString()} t/h)</span>`;
+            } else if (lot.lotType === 'SONDAGE') {
+                const profMaxLot = actifsLot.length > 0 ? Math.max(...actifsLot.map(m => getCapForeuse(m))) : 0;
+                const vitForReg = Math.round(actifsLot.reduce((s, m) => s + (parseFloat(m.vitesse_reglee_th) || parseFloat(m.vitesse_max_th) || 0), 0));
+                const vitForMax = Math.round(actifsLot.reduce((s, m) => s + (parseFloat(m.vitesse_max_th) || 0), 0));
+                infoDebitLotHtml = ` • <strong style="color:#38bdf8;">🛢️ ${profMaxLot} m</strong> • <strong style="color:#34d399;">⚡ ${vitForReg.toLocaleString()} t/h</strong> <span style="color:#38bdf8;">(max ${vitForMax.toLocaleString()} t/h)</span>`;
+            } else {
+                const vitHomReg = Math.round(actifsLot.reduce((s, m) => s + (parseFloat(m.vitesse_reglee_th) || parseFloat(m.vitesse_max_th) || 0), 0));
+                const vitHomMax = Math.round(actifsLot.reduce((s, m) => s + (parseFloat(m.vitesse_max_th) || 0), 0));
+                infoDebitLotHtml = ` • <strong style="color:#34d399;">⚡ ${vitHomReg.toLocaleString()} t/h</strong> <span style="color:#38bdf8;">(max ${vitHomMax.toLocaleString()} t/h)</span>`;
+            }
+
             const badgeAlertesLot = badgeArretMotif +
                 (nbPannesLot > 0 ? ` <span class="ui red mini label">🚨 ${nbPannesLot} panne(s)</span>` : '') +
                 (nbRepLot > 0 ? ` <span class="ui orange mini label">🔧 ${nbRepLot} en atelier</span>` : '');
@@ -1350,7 +1385,7 @@ function rendreMesLotsVip() {
                             <span class="ui ${badge.color} mini label">${badge.label}</span>
                             <strong style="color:#fbbf24; font-size:1.05em;">${titreLotAffiche}</strong>
                             <button type="button" class="ui mini basic grey button" style="margin:0; padding:3px 7px;" title="Renommer ce lot" onclick="renommerLotVip('${lot.lotId}', '${String(lot.lotNom).replace(/'/g, "\\'")}')">✏️</button>${badgeAlertesLot}
-                            <span style="color:#a8a29e; font-size:0.86em;">(${lieuActuel} • Usure max ${usureMax}%)</span>
+                            <span style="color:#a8a29e; font-size:0.86em;">(${lieuActuel} • Usure max ${usureMax}%${infoDebitLotHtml})</span>
                         </div>
                         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
                             ${btnRehabLotHtml}
