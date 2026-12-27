@@ -3864,27 +3864,49 @@ async function chargerPanneauBauxParcelles() {
             `;
         }).join('');
 
-    const rowsMesBaux = [
-        ...(data.mesOffres || []).map(l => {
+    const mesOffresAttente = (data.mesOffres || []).filter(l => l.statut !== 'EN_COURS');
+    const mesOffresLouees = (data.mesOffres || []).filter(l => l.statut === 'EN_COURS');
+    const mesLocationsActives = Array.isArray(data.mesBaux) ? data.mesBaux : [];
+
+    const rowsMesOffres = mesOffresAttente.length === 0
+        ? '<tr><td colspan="5" style="text-align:center; color:#a8a29e;">Vous n’avez aucune annonce en attente de preneur actuellement.</td></tr>'
+        : mesOffresAttente.map(l => {
             const royPct = Math.round((parseFloat(l.royalty_pct) || 0.15) * 100);
             const acEur = Math.round(parseFloat(l.acompte_euros) || 0);
             const debitReq = Math.max(0, Math.round(parseFloat(l.debit_min_th) || 0));
             const infoAc = acEur > 0 ? ` • Acompte ${acEur.toLocaleString()} €` : '';
             const infoDeb = debitReq > 0 ? ` • Débit ≥ ${debitReq.toLocaleString()} t/h` : '';
-            const isEnCours = l.statut === 'EN_COURS';
             const nomEsc = String(l.parcelle_nom || 'Parcelle').replace(/'/g, "\\'");
             const btnPubBail = `<button type="button" class="ui mini yellow button" style="margin-right:4px;" onclick="diffuserPubBailParcelle(${l.id}, '${nomEsc}', ${l.profondeur_metres || 20}, ${royPct})">📣 Pub</button>`;
             return `
                 <tr>
+                    <td><strong>${l.parcelle_nom}</strong> (${l.profondeur_metres} m)</td>
+                    <td>${libelleStadeBail(l)}</td>
+                    <td><strong class="gold-text">${royPct}%</strong>${infoAc}${infoDeb}</td>
+                    <td><span class="ui orange mini label">⏳ En attente</span></td>
+                    <td style="white-space:nowrap;">${btnPubBail}<button class="ui mini red button" onclick="annulerOuResilierBail(${l.id})">↩️ Retirer</button></td>
+                </tr>
+            `;
+        }).join('');
+
+    const rowsLocationsEnCours = [
+        ...mesOffresLouees.map(l => {
+            const royPct = Math.round((parseFloat(l.royalty_pct) || 0.15) * 100);
+            const acEur = Math.round(parseFloat(l.acompte_euros) || 0);
+            const debitReq = Math.max(0, Math.round(parseFloat(l.debit_min_th) || 0));
+            const infoAc = acEur > 0 ? ` • Acompte ${acEur.toLocaleString()} €` : '';
+            const infoDeb = debitReq > 0 ? ` • Débit ≥ ${debitReq.toLocaleString()} t/h` : '';
+            return `
+                <tr>
                     <td><span class="ui purple mini label">Propriétaire</span> <strong>${l.parcelle_nom}</strong> (${l.profondeur_metres} m)</td>
                     <td>${libelleStadeBail(l)}</td>
-                    <td>${isEnCours ? `Locataire : <strong>${l.renter_name || 'PDG'}</strong>` : 'En attente de preneur'}</td>
+                    <td>Locataire : <strong>${l.renter_name || 'PDG'}</strong></td>
                     <td><strong class="gold-text">${royPct}%</strong> (${+(parseFloat(l.total_royalties_or) || 0).toFixed(1)} g reçus${infoAc}${infoDeb})</td>
-                    <td style="white-space:nowrap;">${isEnCours ? '<span style="color:#34d399; font-size:0.85em;">Bail actif</span>' : `${btnPubBail}<button class="ui mini red button" onclick="annulerOuResilierBail(${l.id})">↩️ Retirer</button>`}</td>
+                    <td><span style="color:#34d399; font-size:0.85em; font-weight:700;">✅ Bail actif</span></td>
                 </tr>
             `;
         }),
-        ...(data.mesBaux || []).map(l => {
+        ...mesLocationsActives.map(l => {
             const royPct = Math.round((parseFloat(l.royalty_pct) || 0.15) * 100);
             const acEur = Math.round(parseFloat(l.acompte_euros) || 0);
             const debitReq = Math.max(0, Math.round(parseFloat(l.debit_min_th) || 0));
@@ -3902,6 +3924,11 @@ async function chargerPanneauBauxParcelles() {
         })
     ].join('');
 
+    window._bauxSubTab = window._bauxSubTab || 'sub-baux-offres';
+    const nbDispo = (data.disponibles || []).length;
+    const nbMesOffres = mesOffresAttente.length;
+    const nbEnCours = mesOffresLouees.length + mesLocationsActives.length;
+
     panel.innerHTML = `
         <h3 class="ui dividing header mine-header">🤝 Location de Concessions entre PDG & Royalties sur la Récolte</h3>
         <p style="color:#d6d3d1; font-size:0.9em; margin-bottom:12px;">
@@ -3909,58 +3936,94 @@ async function chargerPanneauBauxParcelles() {
             <br><small style="color:#fbbf24;">⚖️ Obligation environnementale : le locataire doit réhabiliter la fosse dans les 3 jours suivant son épuisement, sous peine d’une amende de +30% sur le coût de réhabilitation, -25 pts de notoriété et -15 pts de Prestige.</small>
         </p>
 
-        <div style="background:#1c1917; border:1px solid #44403c; border-radius:8px; padding:12px; margin-bottom:14px; display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
-            <strong style="color:#c084fc;">📜 Proposer une de mes parcelles :</strong>
-            <select id="lease-parcelle-select" onchange="majApercuAcompteBail()" style="padding:6px 10px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:5px;">
-                ${optionsLouables || '<option value="">Aucune parcelle disponible (retirez d’abord vos engins)</option>'}
-            </select>
-            <label style="color:#d6d3d1; font-size:0.9em;">Royalties (${minRoyPct}–${maxRoyPct}%) :</label>
-            <input type="number" id="lease-royalty-input" min="${minRoyPct}" max="${maxRoyPct}" value="15" oninput="majApercuAcompteBail()" style="width:68px; padding:6px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:5px; font-weight:700;">
-            <span style="color:#fbbf24; font-weight:700;">%</span>
-            <label style="color:#d6d3d1; font-size:0.9em;">Débit min. (0–${maxDebitTh} t/h) :</label>
-            <input type="number" id="lease-debit-input" min="0" max="${maxDebitTh}" value="0" style="width:74px; padding:6px; background:#141210; color:#38bdf8; border:1px solid #57534e; border-radius:5px; font-weight:700;" title="Cadence minimale d'exploitation exigée du locataire (0 = libre)">
-            <span style="color:#38bdf8; font-weight:700;">t/h</span>
-            <label style="color:#d6d3d1; font-size:0.9em;">Acompte signature (0–${maxAcomptePct}%) :</label>
-            <input type="number" id="lease-acompte-input" min="0" max="${maxAcomptePct}" value="5" oninput="majApercuAcompteBail()" style="width:64px; padding:6px; background:#141210; color:#34d399; border:1px solid #57534e; border-radius:5px; font-weight:700;">
-            <span style="color:#34d399; font-weight:700;">%</span>
-            <span id="lease-acompte-apercu" style="font-size:0.86em; color:#34d399; font-weight:700;"></span>
-            <button type="button" class="ui purple button" ${!optionsLouables ? 'disabled' : ''} onclick="publierBailParcelle()">📤 Mettre en location</button>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:16px; background:#141210; padding:6px; border-radius:8px; border:1px solid #44403c;">
+            <button type="button" id="btn-baux-offres" class="ui small ${window._bauxSubTab === 'sub-baux-offres' ? 'yellow' : ''} button baux-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletBaux('sub-baux-offres', this)">🌍 Les Offres (${nbDispo})</button>
+            <button type="button" id="btn-baux-mes-offres" class="ui small ${window._bauxSubTab === 'sub-baux-mes-offres' ? 'yellow' : ''} button baux-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletBaux('sub-baux-mes-offres', this)">📜 Mes Offres (${nbMesOffres})</button>
+            <button type="button" id="btn-baux-encours" class="ui small ${window._bauxSubTab === 'sub-baux-encours' ? 'yellow' : ''} button baux-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletBaux('sub-baux-encours', this)">🤝 Locations en Cours (${nbEnCours})</button>
         </div>
 
-        <h4 style="color:#fbbf24; margin:8px 0;">🌍 Concessions Disponibles à la Location</h4>
-        <table class="ui table" style="margin-bottom:16px;">
-            <thead>
-                <tr>
-                    <th>Propriétaire</th>
-                    <th>Concession</th>
-                    <th>Stade actuel</th>
-                    <th>Réserve</th>
-                    <th>Royalties</th>
-                    <th>Débit min.</th>
-                    <th>Acompte signature</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
-            <tbody>${rowsDispo}</tbody>
-        </table>
-
-        ${rowsMesBaux ? `
-            <h4 style="color:#38bdf8; margin:8px 0;">📋 Mes Baux en Cours & Annonces</h4>
+        <!-- PAGE 1 : LES OFFRES DES AUTRES PDG -->
+        <div id="sub-baux-offres" class="baux-subtab" style="display:${window._bauxSubTab === 'sub-baux-offres' ? 'block' : 'none'};">
+            <h4 style="color:#fbbf24; margin:8px 0;">🌍 Concessions Disponibles à la Location</h4>
             <table class="ui table">
                 <thead>
                     <tr>
-                        <th>Rôle & Concession</th>
+                        <th>Propriétaire</th>
+                        <th>Concession</th>
+                        <th>Stade actuel</th>
+                        <th>Réserve</th>
+                        <th>Royalties</th>
+                        <th>Débit min.</th>
+                        <th>Acompte signature</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>${rowsDispo}</tbody>
+            </table>
+        </div>
+
+        <!-- PAGE 2 : MES OFFRES (PUBLIER + ANNONCES EN ATTENTE) -->
+        <div id="sub-baux-mes-offres" class="baux-subtab" style="display:${window._bauxSubTab === 'sub-baux-mes-offres' ? 'block' : 'none'};">
+            <div style="background:#1c1917; border:1px solid #44403c; border-radius:8px; padding:12px; margin-bottom:14px; display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+                <strong style="color:#c084fc;">📜 Proposer une de mes parcelles :</strong>
+                <select id="lease-parcelle-select" onchange="majApercuAcompteBail()" style="padding:6px 10px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:5px;">
+                    ${optionsLouables || '<option value="">Aucune parcelle disponible (retirez d’abord vos engins)</option>'}
+                </select>
+                <label style="color:#d6d3d1; font-size:0.9em;">Royalties (${minRoyPct}–${maxRoyPct}%) :</label>
+                <input type="number" id="lease-royalty-input" min="${minRoyPct}" max="${maxRoyPct}" value="15" oninput="majApercuAcompteBail()" style="width:68px; padding:6px; background:#141210; color:#fbbf24; border:1px solid #57534e; border-radius:5px; font-weight:700;">
+                <span style="color:#fbbf24; font-weight:700;">%</span>
+                <label style="color:#d6d3d1; font-size:0.9em;">Débit min. (0–${maxDebitTh} t/h) :</label>
+                <input type="number" id="lease-debit-input" min="0" max="${maxDebitTh}" value="0" style="width:74px; padding:6px; background:#141210; color:#38bdf8; border:1px solid #57534e; border-radius:5px; font-weight:700;" title="Cadence minimale d'exploitation exigée du locataire (0 = libre)">
+                <span style="color:#38bdf8; font-weight:700;">t/h</span>
+                <label style="color:#d6d3d1; font-size:0.9em;">Acompte signature (0–${maxAcomptePct}%) :</label>
+                <input type="number" id="lease-acompte-input" min="0" max="${maxAcomptePct}" value="5" oninput="majApercuAcompteBail()" style="width:64px; padding:6px; background:#141210; color:#34d399; border:1px solid #57534e; border-radius:5px; font-weight:700;">
+                <span style="color:#34d399; font-weight:700;">%</span>
+                <span id="lease-acompte-apercu" style="font-size:0.86em; color:#34d399; font-weight:700;"></span>
+                <button type="button" class="ui purple button" ${!optionsLouables ? 'disabled' : ''} onclick="publierBailParcelle()">📤 Mettre en location</button>
+            </div>
+
+            <h4 style="color:#c084fc; margin:8px 0;">📋 Mes Annonces en Attente de Preneur</h4>
+            <table class="ui table">
+                <thead>
+                    <tr>
+                        <th>Concession</th>
+                        <th>Stade</th>
+                        <th>Conditions</th>
+                        <th>Statut</th>
+                        <th>Gestion</th>
+                    </tr>
+                </thead>
+                <tbody>${rowsMesOffres}</tbody>
+            </table>
+        </div>
+
+        <!-- PAGE 3 : LOCATIONS EN COURS (PROPRIÉTAIRE & LOCATAIRE) -->
+        <div id="sub-baux-encours" class="baux-subtab" style="display:${window._bauxSubTab === 'sub-baux-encours' ? 'block' : 'none'};">
+            <h4 style="color:#38bdf8; margin:8px 0;">🤝 Contrats de Location Actifs</h4>
+            <table class="ui table">
+                <thead>
+                    <tr>
+                        <th>Rôle &amp; Concession</th>
                         <th>Stade</th>
                         <th>Partenaire</th>
                         <th>Royalties</th>
                         <th>Gestion</th>
                     </tr>
                 </thead>
-                <tbody>${rowsMesBaux}</tbody>
+                <tbody>${rowsLocationsEnCours || '<tr><td colspan="5" style="text-align:center; color:#a8a29e;">Aucun bail en cours actuellement (ni en tant que propriétaire, ni en tant que locataire).</td></tr>'}</tbody>
             </table>
-        ` : ''}
+        </div>
     `;
     majApercuAcompteBail();
+}
+
+function afficherSousOngletBaux(subId, btnEl) {
+    window._bauxSubTab = subId;
+    document.querySelectorAll('.baux-subtab').forEach(el => { el.style.display = 'none'; });
+    const cible = document.getElementById(subId);
+    if (cible) cible.style.display = 'block';
+    document.querySelectorAll('.baux-subnav-btn').forEach(b => b.classList.remove('yellow'));
+    if (btnEl) btnEl.classList.add('yellow');
 }
 
 function majApercuAcompteBail() {
