@@ -12,9 +12,10 @@ body {
     background-image: radial-gradient(circle at top, #292524 0%, #0c0a09 100%);
     color: #e7e5e4;
     font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    line-height: 1.5;
+    font-size: 13.5px;
+    line-height: 1.45;
     min-height: 100vh;
-    padding-bottom: 50px;
+    padding-bottom: 40px;
 }
 
 a {
@@ -129,52 +130,52 @@ a:hover {
 .ui.segment.mine-card {
     background: #292524;
     border: 1px solid #44403c;
-    border-top: 4px solid #d97706;
-    border-radius: 10px;
-    padding: 24px;
-    margin-bottom: 24px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    border-top: 3px solid #d97706;
+    border-radius: 8px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
     overflow-x: auto;
 }
 
 .ui.inverted.segment {
     background: #1c1917;
     border: 1px solid #44403c;
-    border-radius: 8px;
-    padding: 16px;
+    border-radius: 7px;
+    padding: 12px;
 }
 
 .ui.dividing.header.mine-header {
     color: #fbbf24;
-    font-size: 1.4em;
+    font-size: 1.18em;
     font-weight: 700;
-    padding-bottom: 12px;
-    margin-bottom: 18px;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
     border-bottom: 1px solid #44403c;
 }
 
 /* --- FORMULAIRES & CHAMPS --- */
 .ui.form .field {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
 }
 .ui.form label {
     display: block;
     color: #d6d3d1;
     font-weight: 600;
-    margin-bottom: 6px;
-    font-size: 0.92em;
+    margin-bottom: 4px;
+    font-size: 0.9em;
 }
 .ui.form input,
 .ui.form select,
 .ui.form textarea,
 .ui.action.input input {
     width: 100%;
-    padding: 11px 14px;
+    padding: 8px 11px;
     background: #141210;
     border: 1px solid #57534e;
-    border-radius: 6px;
+    border-radius: 5px;
     color: #f5f5f4;
-    font-size: 1em;
+    font-size: 0.95em;
     outline: none;
     transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -182,7 +183,7 @@ a:hover {
 .ui.form select:focus,
 .ui.form textarea:focus {
     border-color: #fbbf24;
-    box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.2);
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.2);
 }
 
 /* --- BOUTONS --- */
@@ -190,11 +191,11 @@ a:hover {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 11px 18px;
+    gap: 6px;
+    padding: 8px 14px;
     border: none;
-    border-radius: 6px;
-    font-size: 0.98em;
+    border-radius: 5px;
+    font-size: 0.92em;
     font-weight: 700;
     cursor: pointer;
     transition: transform 0.1s, filter 0.2s;
@@ -209,8 +210,8 @@ a:hover {
     transform: translateY(0);
 }
 .ui.fluid.button { width: 100%; }
-.ui.huge.button { padding: 15px 24px; font-size: 1.15em; }
-.ui.mini.button { padding: 6px 10px; font-size: 0.82em; }
+.ui.huge.button { padding: 11px 18px; font-size: 1.05em; }
+.ui.mini.button { padding: 5px 8px; font-size: 0.8em; }
 
 .ui.yellow.button { background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%); color: #141210; }
 .ui.green.button  { background: linear-gradient(180deg, #34d399 0%, #059669 100%); color: #064e3b; }
@@ -262,31 +263,31 @@ a:hover {
 .ui.statistics .statistic {
     background: #1c1917;
     border: 1px solid #44403c;
-    border-radius: 8px;
-    padding: 14px 8px;
+    border-radius: 7px;
+    padding: 10px 6px;
 }
 .ui.statistics .statistic > .value {
-    font-size: 1.5em;
+    font-size: 1.25em;
     font-weight: 800;
     color: #fbbf24;
 }
 .ui.statistics .statistic > .label {
-    font-size: 0.8em;
+    font-size: 0.75em;
     color: #a8a29e;
     text-transform: uppercase;
-    margin-top: 4px;
+    margin-top: 3px;
 }
 
 /* --- TABLEAUX --- */
 .ui.table {
     width: 100%;
     border-collapse: collapse;
-    margin-top: 10px;
-    font-size: 0.92em;
+    margin-top: 8px;
+    font-size: 0.9em;
 }
 .ui.table th,
 .ui.table td {
-    padding: 9px 7px;
+    padding: 7px 6px;
     text-align: left;
     border-bottom: 1px solid #44403c;
     vertical-align: middle;
