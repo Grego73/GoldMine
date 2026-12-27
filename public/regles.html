@@ -115,6 +115,8 @@
                     <li><strong>Plafond d'endettement :</strong> Le cumul de vos emprunts bancaires ne peut pas dépasser <strong><span data-cfg="ratioEndettementMaxPct">33</span> % de votre patrimoine net</strong>.</li>
                     <li><strong>Encadrement des prix de l'or &amp; Achat à la carte :</strong> Sur le marché entre PDG, la remise maximale autorisée sous le cours officiel est plafonnée à <strong>-<span data-cfg="remiseMaxVenteOrPct">30</span> %</strong> (commission <span data-cfg="commissionBrocantePct">5</span> %). Sur les ventes directes, les acheteurs peuvent acheter <strong>à la carte (quantité libre dès 1 g)</strong> ou racheter tout le lot, et les vendeurs peuvent diffuser une <strong>publicité sur le bandeau rotatif</strong> sous le menu principal (<strong>500 €/h</strong>, <strong>+2 pts notoriété</strong>, limité à 8 annonces simultanées).</li>
                     <li><strong>Écart de niveaux (Occasion) :</strong> L'achat ou la location de matériel entre PDG est limité à un écart maximal de <strong><span data-cfg="ecartMaxNiveauOccasion">3</span> niveaux géologiques</strong>.</li>
+                    <li><strong>Baux de Concessions & Royalties :</strong> Tout PDG peut louer une parcelle (vierge, sondée ou prête) à un confrère contre un taux de <strong>royalties sur l'or extrait (5 % à 50 %)</strong>, un débit minimum (<code>t/h</code>) et un acompte optionnel (max 20 %). Le locataire a l'obligation légale de réhabiliter la fosse sous <strong>3 jours</strong> après épuisement (sous peine d'amende +30 %, -25 pts notoriété et -15 pts Prestige).</li>
+                    <li><strong>Holdings, Filiales & Bourse des Entreprises :</strong> Dès le <strong>Niveau 3</strong>, les PDG peuvent fonder des Filiales et une Maison-Mère, nommer des joueurs aux postes de direction (PDG, DG, DAF, DT) et ouvrir jusqu'à <strong>49 %</strong> du capital en Bourse (les fondateurs conservent 51 % minimum et les dividendes quotidiens sont soumis à une fiscalité boursière de 10 %).</li>
                     <li><strong>Saisons Mondiales & Nouveau Monde :</strong> Dès que <strong><span data-cfg="seuilSaturationMondePct">70</span> % des PDG actifs</strong> atteignent le Niveau <span data-cfg="niveauSaturationMonde">10</span> (1 000 m), le Top 10 est inscrit au <strong>Panthéon</strong> et une nouvelle saison démarre collectivement pour tous.</li>
                 </ul>
             </div>
@@ -189,11 +191,23 @@
             </ul>
         </div>
 
-        <!-- 5. MISSIONS DE CARRIÈRE & CONTRATS QUOTIDIENS -->
+        <!-- 5B. EMPIRE INDUSTRIEL : MAISON-MÈRE, FILIALES, BAUX & BOURSE DES ENTREPRISES -->
+        <div class="ui segment mine-card" style="border-left:4px solid #38bdf8;">
+            <h2 class="ui dividing header mine-header">🏢 6. Baux entre PDG, Maison-Mère (Holding), Filiales &amp; Bourse des Entreprises</h2>
+            <ul style="color:#d6d3d1; line-height:1.8; padding-left:20px;">
+                <li><strong>Baux &amp; Location de Concessions (Royalties) :</strong> Dans <em>Exploitation &rarr; Baux &amp; Location Parcelles</em>, louez vos parcelles inutilisées à d'autres PDG pour percevoir automatiquement un pourcentage de leur production d'or (royalties) ainsi qu'un acompte à la signature.</li>
+                <li><strong>Filiales Minières (Niveau 3+) :</strong> Dans <em>Réseau &amp; Monde &rarr; Maison-Mère &amp; Filiales</em>, fondez jusqu'à <strong>8 Filiales spécialisées</strong> (<em>Extraction Haute Capacité</em>, <em>Affinage Haute Pureté</em> ou <em>Prospection Profonde</em>) qui produisent de l'or en continu 24h/24.</li>
+                <li><strong>Maison-Mère (Holding) &amp; Gestion des Grosses Masses :</strong> Regroupez toutes vos filiales dans une Maison-Mère unique pour <strong>rapatrier en un clic</strong> toute la trésorerie et l'or consolidé, vendre en gros au cours mondial ou injecter du capital pour agrandir la capacité (<code>t/h</code>) de vos filiales.</li>
+                <li><strong>Gouvernance &amp; Nomination de Joueurs :</strong> Recrutez de vrais joueurs aux postes de <strong>PDG de Filiale</strong>, <strong>Directeur Général (DG)</strong>, <strong>Directeur Financier (DAF)</strong> ou <strong>Directeur Technique (DT : +15 % de production sur toutes les filiales)</strong> avec salaire journalier et prime sur les bénéfices versés automatiquement chaque jour.</li>
+                <li><strong>Bourse des Entreprises &amp; Assemblée Générale :</strong> Ouvrez le capital de votre Holding en Bourse (<em>Finance &amp; Or &rarr; Bourse des Entreprises</em>) pour lever des fonds auprès des joueurs. Les actionnaires perçoivent des <strong>dividendes quotidiens</strong> et disposent d'un droit de vote proportionnel à leurs actions (<code>1 action = 1 voix</code>) lors des scrutins d'Assemblée Générale.</li>
+            </ul>
+        </div>
+
+        <!-- 6. MISSIONS DE CARRIÈRE & CONTRATS QUOTIDIENS -->
         <div class="ui segment mine-card">
-            <h2 class="ui dividing header mine-header">🎓 6. Tableau des 10 Missions de Carrière &amp; Contrats Quotidiens</h2>
+            <h2 class="ui dividing header mine-header">🎓 7. Tableau des 12 Missions de Carrière &amp; Contrats Quotidiens</h2>
             <p style="color:#d6d3d1; margin-bottom:14px;">
-                Suivez ces <strong>10 étapes de progression</strong> pour débloquer des primes croissantes en <strong>€</strong>, des <strong>Points de Prestige</strong> et jusqu'à <strong><span data-cfg="totalJetonsMissionsCarriere">210</span> 🪙 Jetons VIP</strong> cumulés sur l'ensemble de votre carrière :
+                Suivez ces <strong>12 étapes de progression</strong> couvrant l'ensemble des mécaniques du jeu pour débloquer des primes croissantes en <strong>€</strong>, des <strong>Points de Prestige</strong> et jusqu'à <strong>255 🪙 Jetons VIP</strong> cumulés :
             </p>
             <table class="ui table">
                 <thead>
@@ -221,38 +235,48 @@
                     </tr>
                     <tr>
                         <td><span class="ui yellow label">Mission 4</span></td>
-                        <td><strong>Notoriété commerciale :</strong> Atteindre 20 points de marketing.</td>
-                        <td>Prime € + <strong>+<span data-cfg-jeton="4">10</span> 🪙 VIP</strong> — Augmente votre part de marché face aux concurrents.</td>
+                        <td><strong>Permis d'utilisation des eaux :</strong> Déposer une demande de permis d'eau sur une parcelle sondée (B à L).</td>
+                        <td>Prime € + <strong>+<span data-cfg-jeton="4">10</span> 🪙 VIP</strong> — Obligatoire pour autoriser le lavage industriel.</td>
                     </tr>
                     <tr>
                         <td><span class="ui yellow label">Mission 5</span></td>
-                        <td><strong>Première offre de vente :</strong> Déposer une offre d'or dans <em>Acheteurs &amp; Ventes</em>.</td>
-                        <td>Prime € + <strong>+<span data-cfg-jeton="5">15</span> 🪙 VIP</strong> — Résolue lors de la prochaine clôture 4h.</td>
+                        <td><strong>Notoriété commerciale :</strong> Atteindre 20 points de marketing.</td>
+                        <td>Prime € + <strong>+<span data-cfg-jeton="5">10</span> 🪙 VIP</strong> — Augmente votre part de marché face aux concurrents.</td>
                     </tr>
                     <tr>
-                        <td><span class="ui orange label">Mission 6</span></td>
-                        <td><strong>Chaîne industrielle complète :</strong> Déployer 7 engins actifs sur vos chantiers.</td>
-                        <td>Prime € + <strong>+<span data-cfg-prestige="1">25</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="6">20</span> 🪙 VIP</strong> — Alignez les 7 maillons d'extraction.</td>
+                        <td><span class="ui yellow label">Mission 6</span></td>
+                        <td><strong>Première offre de vente :</strong> Déposer une offre d'or dans <em>Acheteurs &amp; Ventes</em>.</td>
+                        <td>Prime € + <strong>+<span data-cfg-jeton="6">15</span> 🪙 VIP</strong> — Résolue lors de la prochaine clôture 4h.</td>
                     </tr>
                     <tr>
                         <td><span class="ui orange label">Mission 7</span></td>
-                        <td><strong>État-Major &amp; Innovation R&amp;D :</strong> Recruter 2 Cadres et débloquer 1 niveau R&amp;D.</td>
-                        <td>Prime € + <strong>+<span data-cfg-prestige="2">50</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="7">25</span> 🪙 VIP</strong> — Bonus permanents sur toute la mine.</td>
+                        <td><strong>Chaîne industrielle complète (7/7) :</strong> Déployer 7 engins actifs sur vos chantiers.</td>
+                        <td>Prime € + <strong>+<span data-cfg-prestige="1">25</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="7">20</span> 🪙 VIP</strong> — Alignez les 7 maillons d'extraction.</td>
                     </tr>
                     <tr>
                         <td><span class="ui orange label">Mission 8</span></td>
-                        <td><strong>Expansion Géologique :</strong> Atteindre le Niveau 2 (200 m) ou 3 concessions ouvertes.</td>
-                        <td>Prime € + <strong>+<span data-cfg-prestige="3">75</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="8">30</span> 🪙 VIP</strong> — Multipliez vos fronts d'extraction.</td>
+                        <td><strong>État-Major &amp; Innovation R&amp;D :</strong> Recruter 2 Cadres et débloquer 1 niveau R&amp;D.</td>
+                        <td>Prime € + <strong>+<span data-cfg-prestige="2">50</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="8">25</span> 🪙 VIP</strong> — Bonus permanents sur toute la mine.</td>
                     </tr>
                     <tr>
-                        <td><span class="ui purple label">Mission 9</span></td>
+                        <td><span class="ui orange label">Mission 9</span></td>
+                        <td><strong>Concessions &amp; Baux entre PDG :</strong> Signer ou proposer 1 bail de parcelle contre royalties, ou exploiter 3 concessions ouvertes.</td>
+                        <td>Prime € + <strong>+<span data-cfg-prestige="3">75</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="9">30</span> 🪙 VIP</strong> — Valorisez vos parcelles disponibles.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui purple label">Mission 10</span></td>
                         <td><strong>Alliance &amp; Coopération :</strong> Rejoindre un Consortium et contribuer à hauteur de 50 000 €.</td>
-                        <td>Prime € + <strong>+<span data-cfg-prestige="4">100</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="9">40</span> 🪙 VIP</strong> — Débloquez les bonus d'Alliance.</td>
+                        <td>Prime € + <strong>+<span data-cfg-prestige="4">100</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="10">35</span> 🪙 VIP</strong> — Débloquez les bonus d'Alliance.</td>
                     </tr>
                     <tr>
-                        <td><span class="ui green label">Mission 10</span></td>
-                        <td><strong>Magnat &amp; Privilège VIP :</strong> Accumuler 500 000 € en trésorerie, 200 pts de Prestige et effectuer <strong>1 achat à la Boutique VIP</strong>.</td>
-                        <td>Prime majeure € + <strong>+<span data-cfg-prestige="5">125</span> pts Prestige</strong> + <strong>+<span data-cfg="bonusJetonsMissionFinale">50</span> 🪙 Jetons VIP</strong> !</td>
+                        <td><span class="ui purple label">Mission 11</span></td>
+                        <td><strong>Filiales &amp; Bourse des Entreprises :</strong> Fonder 1 Filiale minière (Niv. 3+) ou détenir au moins 10 actions en Bourse.</td>
+                        <td>Prime € + <strong>+<span data-cfg-prestige="5">125</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="11">45</span> 🪙 VIP</strong> — Développez votre groupe industriel.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui green label">Mission 12</span></td>
+                        <td><strong>Magnat de l'Or &amp; Maison-Mère :</strong> Constituer votre Maison-Mère (Holding) ou accumuler 500 000 €, 200 pts Prestige &amp; 1 achat VIP.</td>
+                        <td>Prime majeure € + <strong>+<span data-cfg-prestige="6">150</span> pts Prestige</strong> + <strong>+<span data-cfg="bonusJetonsMissionFinale">50</span> 🪙 Jetons VIP</strong> !</td>
                     </tr>
                 </tbody>
             </table>
@@ -330,7 +354,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     el.textContent = cfg[key];
                 }
             });
-            const multJetons = new Array(1, 1, 2, 2, 3, 4, 5, 6, 8);
+            const multJetons = new Array(1, 1, 2, 2, 2, 3, 4, 5, 6, 7, 9);
             const baseJetons = parseInt(cfg.bonusJetonsMissionBase, 10) || 5;
             document.querySelectorAll('[data-cfg-jeton]').forEach(el => {
                 const stepIdx = (parseInt(el.getAttribute('data-cfg-jeton'), 10) || 1) - 1;

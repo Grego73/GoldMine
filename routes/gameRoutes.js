@@ -1170,7 +1170,7 @@ router.get('/ranking', requireAuth, async (req, res) => {
     }
 });
 
-// 6. VALIDATION D'UNE ÉTAPE DES MISSIONS DE CARRIÈRE (1 À 10) & VERSEMENT DE LA RÉCOMPENSE
+// 6. VALIDATION D'UNE ÉTAPE DES MISSIONS DE CARRIÈRE (1 À 12) & VERSEMENT DE LA RÉCOMPENSE
 router.post('/claim-tutorial', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     const cfg = getGameConfig();
@@ -1187,9 +1187,9 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
         const mine = mineRes.rows.at(0);
         const step = parseInt(mine.tutorial_step) || 1;
 
-        if (step > 10) {
+        if (step > 12) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ error: 'Vous avez déjà terminé les 10 Missions de Carrière !' });
+            return res.status(400).json({ error: 'Vous avez déjà terminé les 12 Missions de Carrière !' });
         }
 
         let conditionRemplie = false;
@@ -1207,37 +1207,49 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
             conditionRemplie = parseInt(fleetRes.rows.at(0).count) >= 2;
             nomMission = 'Équipement lourd (2 engins dans la flotte)';
         } else if (step === 4) {
-            conditionRemplie = parseFloat(mine.marketing_points) >= 20;
-            nomMission = 'Campagne commerciale (20 pts de notoriété)';
+            const nbPermis = (mine.parcelles || []).filter((p, idx) =>
+                idx > 0 && ['EN_INSTRUCTION', 'ACCORDE'].includes(p.permisEauStatut)
+            ).length;
+            conditionRemplie = nbPermis >= 1;
+            nomMission = 'Conformité Hydraulique (1 demande ou permis d’utilisation des eaux)';
         } else if (step === 5) {
+            conditionRemplie = parseFloat(mine.marketing_points) >= 20;
+            nomMission = 'Notoriété commerciale (20 pts de notoriété)';
+        } else if (step === 6) {
             const venteRes = await client.query(`SELECT COUNT(*) FROM player_logs WHERE user_id = $1 AND category = 'FINANCE' AND (details LIKE '💰 Vente%' OR details LIKE '📋 Offre de vente déposée%')`, [userId]);
             conditionRemplie = parseInt(venteRes.rows.at(0).count) >= 1;
             nomMission = 'Première offre de vente d’or sur le marché';
-        } else if (step === 6) {
+        } else if (step === 7) {
             const fleetActRes = await client.query(`SELECT COUNT(*) FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index >= 0`, [userId]);
             conditionRemplie = parseInt(fleetActRes.rows.at(0).count) >= 7;
             nomMission = 'Chaîne industrielle complète (7 engins actifs sur chantier)';
-        } else if (step === 7) {
+        } else if (step === 8) {
             const cadres = Array.isArray(mine.cadres) ? mine.cadres : [];
             const rdObj = (mine.research_levels && typeof mine.research_levels === 'object') ? mine.research_levels : {};
             const totalRd = Object.values(rdObj).reduce((acc, v) => acc + (parseInt(v, 10) || 0), 0);
             conditionRemplie = cadres.length >= 2 && totalRd >= 1;
             nomMission = 'État-Major & Innovation (2 Cadres + 1 niveau R&D)';
-        } else if (step === 8) {
+        } else if (step === 9) {
+            const bauxRes = await client.query(`SELECT COUNT(*) AS cnt FROM parcel_leases WHERE owner_id = $1 OR renter_id = $1`, [userId]);
             const nbOuvertes = (mine.parcelles || []).filter((p, idx) =>
                 !p.enCoursRehab && (p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || idx === mine.parcelle_active)) && (parseFloat(p.reserveReelle) || 0) > 0
             ).length;
-            conditionRemplie = (parseInt(mine.niveau, 10) || 1) >= 2 || nbOuvertes >= 3;
-            nomMission = 'Expansion Géologique (Niveau 2 ou 3 concessions ouvertes)';
-        } else if (step === 9) {
+            conditionRemplie = (parseInt(bauxRes.rows.at(0).cnt, 10) || 0) >= 1 || nbOuvertes >= 3;
+            nomMission = 'Concessions & Baux (1 bail de parcelle ou 3 concessions ouvertes)';
+        } else if (step === 10) {
             const conRes = await client.query('SELECT contribution_euros FROM consortium_members WHERE user_id = $1', [userId]);
             conditionRemplie = conRes.rows.length > 0 && (parseFloat(conRes.rows.at(0).contribution_euros) || 0) >= 50000;
             nomMission = 'Alliance & Coopération (Membre d’un Consortium avec 50 000 € de contribution)';
-        } else if (step === 10) {
+        } else if (step === 11) {
+            const subRes = await client.query(`SELECT COUNT(*) AS cnt FROM holding_subsidiaries WHERE owner_id = $1 AND actif = TRUE`, [userId]);
+            const shRes = await client.query(`SELECT COALESCE(SUM(actions_detenues), 0) AS act FROM holding_shares WHERE user_id = $1`, [userId]);
+            conditionRemplie = (parseInt(subRes.rows.at(0).cnt, 10) || 0) >= 1 || (parseInt(shRes.rows.at(0).act, 10) || 0) >= 10;
+            nomMission = 'Empire & Bourse (1 Filiale minière fondée ou 10 actions détenues en Bourse)';
+        } else if (step === 12) {
+            const holdRes = await client.query(`SELECT COUNT(*) AS cnt FROM holdings WHERE founder_id = $1`, [userId]);
             const vipRes = await client.query(`SELECT COUNT(*) AS cnt FROM vip_transactions WHERE user_id = $1 AND jetons_delta < 0`, [userId]);
-            const nbAchatsVip = parseInt(vipRes.rows.at(0).cnt, 10) || 0;
-            conditionRemplie = (parseFloat(mine.argent) || 0) >= 500000 && (parseInt(mine.prestige_points, 10) || 0) >= 200 && nbAchatsVip >= 1;
-            nomMission = 'Magnat & Privilège VIP (500 000 €, 200 pts Prestige & 1 achat Boutique VIP)';
+            conditionRemplie = (parseInt(holdRes.rows.at(0).cnt, 10) || 0) >= 1 || ((parseFloat(mine.argent) || 0) >= 500000 && (parseInt(mine.prestige_points, 10) || 0) >= 200 && (parseInt(vipRes.rows.at(0).cnt, 10) || 0) >= 1);
+            nomMission = 'Magnat de l’Or (Maison-Mère fondée ou 500 000 € + 200 pts Prestige + 1 achat VIP)';
         }
 
         if (!conditionRemplie) {
@@ -1245,11 +1257,11 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Objectif de la mission non encore atteint !' });
         }
 
-        const multiplicateurs = new Array(1, 1, 1.5, 1.5, 2.5, 5, 8, 12, 20, 40);
-        const multJetons = new Array(1, 1, 2, 2, 3, 4, 5, 6, 8);
+        const multiplicateurs = new Array(1, 1, 1.5, 1.5, 2, 2.5, 5, 8, 12, 20, 30, 50);
+        const multJetons = new Array(1, 1, 2, 2, 2, 3, 4, 5, 6, 7, 9);
         const gain = Math.round(primeBase * (multiplicateurs.at(step - 1) || 1));
-        const gainPrestige = step >= 6 ? bonusPrestigeBase * (step - 5) : 0;
-        const gainJetons = step === 10 ? bonusJetonsFin : Math.round(bonusJetonsBase * (multJetons.at(step - 1) || 1));
+        const gainPrestige = step >= 7 ? bonusPrestigeBase * (step - 6) : 0;
+        const gainJetons = step === 12 ? bonusJetonsFin : Math.round(bonusJetonsBase * (multJetons.at(step - 1) || 1));
 
         await client.query(
             `UPDATE mines
@@ -1266,7 +1278,7 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
             gainJetons > 0 ? `+${gainJetons} 🪙 Jetons VIP` : ''
         ].filter(Boolean).join(' • ');
 
-        const msg = `🎓 Mission Carrière ${step}/10 validée (${nomMission}) : +${gain.toLocaleString()} €${extras ? ` (${extras})` : ''} !`;
+        const msg = `🎓 Mission Carrière ${step}/12 validée (${nomMission}) : +${gain.toLocaleString()} €${extras ? ` (${extras})` : ''} !`;
         await client.query(
             `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'TUTORIEL', $3)`,
             [userId, userRes.rows.at(0).username, msg]

@@ -271,6 +271,13 @@ async function chargerEtatJeu() {
 
             afficherModaleEvenement(etat.pendingEvent);
         }
+
+        if (typeof chargerModuleHolding === 'function' && !window._holdingSyncEnCours) {
+            window._holdingSyncEnCours = true;
+            chargerModuleHolding()
+                .then(() => { afficherTutoriel(); })
+                .finally(() => { window._holdingSyncEnCours = false; });
+        }
     } catch (err) {
         console.error('Erreur chargement jeu :', err);
     }
@@ -708,8 +715,10 @@ const POLE_PAR_ONGLET = {
     materiel: 'exploitation',
     research: 'exploitation',
     marche: 'finance',
+    'bourse-groupes': 'finance',
     clients: 'finance',
     banque: 'finance',
+    holding: 'monde',
     consortium: 'monde',
     classement: 'monde',
     forum: 'monde'
@@ -769,6 +778,7 @@ function allerVersMissionTutoriel(ongletCible) {
     if (ongletCible === 'rh' && typeof chargerModuleRH === 'function') chargerModuleRH();
     if (ongletCible === 'research' && typeof chargerModuleResearch === 'function') chargerModuleResearch();
     if (ongletCible === 'banque' && typeof chargerModuleBanque === 'function') chargerModuleBanque();
+    if ((ongletCible === 'holding' || ongletCible === 'bourse-groupes') && typeof chargerModuleHolding === 'function') chargerModuleHolding();
     if (ongletCible === 'consortium' && typeof chargerModuleConsortium === 'function') chargerModuleConsortium();
     if (ongletCible === 'classement' && typeof chargerClassement === 'function') chargerClassement();
     if (ongletCible === 'forum' && typeof chargerModuleForum === 'function') chargerModuleForum();
@@ -805,13 +815,19 @@ function afficherTutoriel() {
     const bonusPrestigeBase = parseInt(CONFIG.bonusPrestigeMissionCarriere, 10) || 25;
     const bonusJetonsBase = parseInt(CONFIG.bonusJetonsMissionBase, 10) || 5;
     const bonusJetonsFin = parseInt(CONFIG.bonusJetonsMissionFinale, 10) || 50;
-    const mults = new Array(1, 1, 1.5, 1.5, 2.5, 5, 8, 12, 20, 40);
-    const multJetons = new Array(1, 1, 2, 2, 3, 4, 5, 6, 8);
+    const mults = new Array(1, 1, 1.5, 1.5, 2, 2.5, 5, 8, 12, 20, 30, 50);
+    const multJetons = new Array(1, 1, 2, 2, 2, 3, 4, 5, 6, 7, 9);
     const gain = Math.round(primeBase * (mults.at(step - 1) || 1));
-    const gainPrestige = step >= 6 ? bonusPrestigeBase * (step - 5) : 0;
-    const gainJetons = step === 10 ? bonusJetonsFin : Math.round(bonusJetonsBase * (multJetons.at(step - 1) || 1));
+    const gainPrestige = step >= 7 ? bonusPrestigeBase * (step - 6) : 0;
+    const gainJetons = step === 12 ? bonusJetonsFin : Math.round(bonusJetonsBase * (multJetons.at(step - 1) || 1));
 
     const nbSondees = Array.isArray(parcelles) ? parcelles.filter(p => p.estSondee).length : 0;
+    const nbPermisEau = Array.isArray(parcelles)
+        ? parcelles.filter((p, idx) => idx > 0 && ['EN_INSTRUCTION', 'ACCORDE'].includes(p.permisEauStatut)).length
+        : 0;
+    const nbBauxActifs = Array.isArray(parcelles)
+        ? parcelles.filter(p => p.isLeased || p.enLocationPdg).length
+        : 0;
     const nbEnginsActifs = Array.isArray(etat.fleetAll)
         ? etat.fleetAll.filter(f => f.statut === 'ACTIF' && parseInt(f.parcelle_index, 10) >= 0).length
         : 0;
@@ -821,11 +837,17 @@ function afficherTutoriel() {
     const nbOuvertes = Array.isArray(parcelles)
         ? parcelles.filter((p, idx) => !p.enCoursRehab && (p.estOuverte !== undefined ? p.estOuverte : (idx === 0 || idx === etat.parcelleActive)) && (parseFloat(p.reserveReelle) || 0) > 0).length
         : 0;
+    const holdCache = typeof _holdingStateCache !== 'undefined' ? _holdingStateCache : null;
+    const nbFiliales = holdCache && Array.isArray(holdCache.subsidiaries) ? holdCache.subsidiaries.length : 0;
+    const nbActions = holdCache && Array.isArray(holdCache.myPortfolio)
+        ? holdCache.myPortfolio.reduce((acc, sh) => acc + (parseInt(sh.actions_detenues, 10) || 0), 0)
+        : 0;
+    const aHolding = Boolean(holdCache && holdCache.myHolding);
 
     const missions = [
         {
             titre: 'Prospection géologique',
-            desc: 'Allez dans l’onglet Prospection et sondez au moins 1 nouvelle parcelle vierge.',
+            desc: 'Allez dans Prospection & Chantiers et sondez au moins 1 nouvelle parcelle vierge.',
             pret: nbSondees >= 2,
             onglet: 'prospection'
         },
@@ -837,9 +859,15 @@ function afficherTutoriel() {
         },
         {
             titre: 'Équiper la flotte',
-            desc: 'Achetez un 2e engin neuf dans Matériel (objectif : 2 engins en flotte).',
+            desc: 'Achetez un 2e engin neuf dans Matériel & Flotte (objectif : 2 engins en flotte).',
             pret: (parseInt(etat.foreuses, 10) || 0) >= 2,
             onglet: 'materiel'
+        },
+        {
+            titre: 'Permis d’utilisation des eaux',
+            desc: 'Déposez une demande de permis d’eau sur une parcelle sondée (B à L) pour autoriser le lavage industriel.',
+            pret: nbPermisEau >= 1,
+            onglet: 'prospection'
         },
         {
             titre: 'Notoriété commerciale',
@@ -854,7 +882,7 @@ function afficherTutoriel() {
             onglet: 'clients'
         },
         {
-            titre: 'Chaîne industrielle complète',
+            titre: 'Chaîne industrielle complète (7/7)',
             desc: `Déployez au moins 7 engins actifs sur vos chantiers (actuel : ${nbEnginsActifs}/7).`,
             pret: nbEnginsActifs >= 7,
             onglet: 'prospection'
@@ -866,10 +894,10 @@ function afficherTutoriel() {
             onglet: 'rh'
         },
         {
-            titre: 'Expansion Géologique',
-            desc: `Passez au Niveau 2 (200 m) ou exploitez 3 concessions ouvertes simultanément (${nbOuvertes}/3).`,
-            pret: (parseInt(etat.niveau, 10) || 1) >= 2 || nbOuvertes >= 3,
-            onglet: 'prospection'
+            titre: 'Concessions & Baux entre PDG',
+            desc: `Signez ou proposez 1 bail de parcelle contre royalties, ou exploitez 3 concessions ouvertes (${nbOuvertes}/3).`,
+            pret: nbBauxActifs >= 1 || nbOuvertes >= 3,
+            onglet: 'baux'
         },
         {
             titre: 'Alliance & Coopération',
@@ -878,10 +906,16 @@ function afficherTutoriel() {
             onglet: 'consortium'
         },
         {
-            titre: 'Magnat & Privilège VIP',
-            desc: `Accumulez 500 000 € en trésorerie, 200 pts de Prestige (${parseInt(etat.prestigePoints, 10) || 0}/200 pts) et effectuez 1 achat à la Boutique VIP (${parseInt(etat.vipShopPurchases, 10) || 0}/1).`,
-            pret: (parseFloat(etat.argent) || 0) >= 500000 && (parseInt(etat.prestigePoints, 10) || 0) >= 200 && (parseInt(etat.vipShopPurchases, 10) || 0) >= 1,
-            onglet: 'vip'
+            titre: 'Filiales & Bourse des Entreprises',
+            desc: 'Fondez 1 Filiale minière (Niv. 3+) dans Maison-Mère & Filiales ou achetez au moins 10 actions en Bourse des Entreprises.',
+            pret: nbFiliales >= 1 || nbActions >= 10,
+            onglet: 'holding'
+        },
+        {
+            titre: 'Magnat de l’Or & Maison-Mère',
+            desc: `Constituez votre Maison-Mère (Holding) ou accumulez 500 000 €, 200 pts Prestige (${parseInt(etat.prestigePoints, 10) || 0}/200) et 1 achat VIP (${parseInt(etat.vipShopPurchases, 10) || 0}/1).`,
+            pret: aHolding || ((parseFloat(etat.argent) || 0) >= 500000 && (parseInt(etat.prestigePoints, 10) || 0) >= 200 && (parseInt(etat.vipShopPurchases, 10) || 0) >= 1),
+            onglet: 'holding'
         }
     ];
 
@@ -890,7 +924,7 @@ function afficherTutoriel() {
         gainJetons > 0 ? `+${gainJetons} 🪙 VIP` : ''
     ].filter(Boolean).join(' • ');
 
-    const headerCarriereHtml = step <= 10
+    const headerCarriereHtml = step <= 12
         ? (() => {
             const m = missions.at(step - 1);
             const btnHtml = m.pret
@@ -898,7 +932,7 @@ function afficherTutoriel() {
                 : `<button class="ui yellow button" onclick="allerVersMissionTutoriel('${m.onglet}')">👉 Voir</button>`;
             return `
                 <div>
-                    <span class="ui yellow label">🎓 Mission Carrière ${step} / 10</span>
+                    <span class="ui yellow label">🎓 Mission Carrière ${step} / 12</span>
                     <strong style="color:#fbbf24; margin-left:8px; font-size:1.05em;">${m.titre} — +${gain.toLocaleString()} €${recompenseExtras ? ` (${recompenseExtras})` : ''}</strong>
                     <p style="color:#d6d3d1; margin-top:6px; margin-bottom:0;">${m.desc}</p>
                 </div>
@@ -913,7 +947,7 @@ function afficherTutoriel() {
         })()
         : `
             <div>
-                <span class="ui green label">🏆 Carrière Accomplie (10/10)</span>
+                <span class="ui green label">🏆 Carrière Accomplie (12/12)</span>
                 <strong style="color:#fbbf24; margin-left:8px; font-size:1.05em;">Contrats Quotidiens du Jour ${etat.jour}</strong>
                 <p style="color:#d6d3d1; margin-top:4px; margin-bottom:0;">Complétez vos 3 objectifs quotidiens chaque jour pour gagner des primes et des points de Prestige.</p>
             </div>
