@@ -1264,7 +1264,7 @@ function dessinerCarte() {
                 const carenceEauMs = p.permisEauProchaineDemandeAt ? new Date(p.permisEauProchaineDemandeAt).getTime() : 0;
                 const permisEauValide = (p.permisEauStatut === 'ACCORDE' && expEauMs > Date.now()) || (i === 0 && !p.permisEauStatut);
 
-                const estEpuiseBadge = (parseFloat(p.reserveReelle) || 0) <= 0 || (!p.enCoursRehab && !st.estEnDecapage && permisEauValide && ((parseFloat(p.reserveReelle) || 0) - (+(st.totalTerreTh * multChefCarte).toFixed(2)) * heuresDejaEcoulees) <= 0.05);
+                const estEpuiseBadge = (parseFloat(p.reserveReelle) || 0) <= 0.05;
                 let badgeTop = `<div class="ui green label">ACTIF • ${prof}m</div>`;
                 if (p.enCoursRehab) badgeTop = `<div class="ui teal label">🌱 RÉHAB • ${prof}m</div>`;
                 else if (estEpuiseBadge) badgeTop = `<div class="ui red label">ÉPUISÉ • ${prof}m</div>`;
