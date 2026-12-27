@@ -74,7 +74,7 @@ router.get('/state', requireAuth, async (req, res) => {
         const nbTotalEngins = parseInt(totalFleetCountRes.rows.at(0).count) || 0;
 
         await pool.query(
-            `UPDATE active_rentals SET statut = 'TERMINE', parcelle_index = -1 WHERE renter_id = $1 AND statut = 'EN_COURS' AND jours_restants <= 0`,
+            `UPDATE active_rentals SET statut = 'TERMINE', parcelle_index = -1 WHERE renter_id = $1 AND ((statut = 'EN_COURS' AND jours_restants <= 0) OR (statut = 'TERMINE' AND parcelle_index >= 0))`,
             [req.session.userId]
         );
         const fleetSectorRes = await pool.query(
