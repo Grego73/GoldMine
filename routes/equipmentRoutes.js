@@ -1650,7 +1650,23 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
         const membres = membresRes.rows;
         const ref = membres.at(0);
 
+        if (action === 'RENAME') {
+            const nomClean = String(req.body.nouveauNom || '').trim().slice(0, 80);
+            if (!nomClean) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Veuillez saisir un nom valide pour le lot.' });
+            }
+            await client.query(
+                `UPDATE player_fleet SET lot_nom = $1 WHERE owner_id = $2 AND lot_id = $3`,
+                [nomClean, userId, lotId]
+            );
+            await logEquipement(client, userId, `✏️ Lot VIP "${ref.lot_nom}" renommé en "${nomClean}".`);
+            await client.query('COMMIT');
+            return res.json({ success: true, message: `✏️ Lot renommé en "${nomClean}" !` });
+        }
+
         if (action === 'DISSOLVE') {
+
             await client.query(
                 `UPDATE player_fleet SET lot_id = NULL, lot_nom = NULL, lot_type = NULL WHERE owner_id = $1 AND lot_id = $2`,
                 [userId, lotId]
