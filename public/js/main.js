@@ -2551,6 +2551,8 @@ function rendreChantierSecteur(idx) {
 
     const autres = fleetAll
         .filter(e => {
+            if (e.targetType === 'FLEET' && e.statut !== 'ACTIF') return false;
+            if (e.targetType === 'RENTAL' && e.statut !== 'EN_COURS') return false;
             const pIdx = (e.parcelle_index === null || e.parcelle_index === undefined) ? -1 : parseInt(e.parcelle_index, 10);
             if (!isNaN(pIdx) && pIdx >= 0) return false;
             if ((e.categorie || '').toLowerCase().includes('forag')) {
@@ -3026,9 +3028,6 @@ function rendreChantierSecteur(idx) {
     const countAssEl = document.getElementById('sector-assigned-count');
     if (countAssEl) countAssEl.innerText = affectesFiltres.length;
 
-    const countAvEl = document.getElementById('sector-available-count');
-    if (countAvEl) countAvEl.innerText = autres.length;
-
     const typesLotsEtape = !p.estSondee
         ? new Array('SONDAGE', 'HOMOGENE')
         : (st.estEnDecapage || estEnRehab)
@@ -3048,6 +3047,13 @@ function rendreChantierSecteur(idx) {
         } else if (!e.lot_id) {
             autresLibresHorsLot.push(e);
         }
+    }
+
+    const countAvEl = document.getElementById('sector-available-count');
+    if (countAvEl) {
+        countAvEl.innerText = lotsDepotMap.size > 0
+            ? `${autresLibresHorsLot.length} libre(s) + ${lotsDepotMap.size} lot(s)`
+            : `${autresLibresHorsLot.length}`;
     }
 
     const availEl = document.getElementById('sector-available-fleet');
