@@ -38,6 +38,15 @@ let emailEnAttenteValidation = '';
     } catch (err) {
         console.error("Erreur chargement liens :", err);
     }
+
+    // Détection automatique du lien de parrainage (?ref=CODE)
+    const paramsUrl = new URLSearchParams(window.location.search);
+    const refParam = (paramsUrl.get('ref') || '').trim().toUpperCase();
+    if (refParam) {
+        afficherBloc('register');
+        const inputRef = document.getElementById('reg-ref');
+        if (inputRef) inputRef.value = refParam;
+    }
 })();
 
 // 2. BASCULE ENTRE CONNEXION, INSCRIPTION, VALIDATION MAIL ET MOT DE PASSE PERDU
@@ -94,7 +103,8 @@ document.getElementById('form-register').onsubmit = async (e) => {
         body: JSON.stringify({
             username: document.getElementById('reg-user').value,
             email: document.getElementById('reg-email').value,
-            password: document.getElementById('reg-pass').value
+            password: document.getElementById('reg-pass').value,
+            refCode: (document.getElementById('reg-ref')?.value || '').trim().toUpperCase()
         })
     });
     const data = await res.json();

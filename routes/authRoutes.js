@@ -59,9 +59,101 @@ router.get('/public-config', (req, res) => {
     }
 });
 
+async function verifierEtCrediterParrainage(filleulId) {
+    const cfg = getGameConfig();
+    if ((parseInt(cfg.parrainageActif, 10) ?? 1) !== 1) return false;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const uRes = await client.query(
+            `SELECT u.id, u.username, u.is_verified, u.referred_by_id, u.referral_rewarded, u.register_ip, u.last_ip,
+                    COALESCE(m.jour, 1) AS jour,
+                    p.username AS parrain_name, p.register_ip AS parrain_reg_ip, p.last_ip AS parrain_last_ip, p.is_banned AS parrain_banned
+             FROM users u
+             LEFT JOIN mines m ON m.user_id = u.id
+             LEFT JOIN users p ON p.id = u.referred_by_id
+             WHERE u.id = $1
+             FOR UPDATE OF u`,
+            [filleulId]
+        );
+        const f = uRes.rows.at(0);
+        if (!f || !f.referred_by_id || f.referral_rewarded || !f.is_verified || !f.parrain_name || f.parrain_banned) {
+            await client.query('ROLLBACK');
+            return false;
+        }
+
+        const jourReq = Math.max(1, parseInt(cfg.parrainageJourFilleulRequis, 10) || 2);
+        if ((parseInt(f.jour, 10) || 1) < jourReq) {
+            await client.query('ROLLBACK');
+            return false;
+        }
+
+        const ipsFilleul = new Set([f.register_ip, f.last_ip].filter(Boolean));
+        const memeIp = (f.parrain_reg_ip && ipsFilleul.has(f.parrain_reg_ip)) || (f.parrain_last_ip && ipsFilleul.has(f.parrain_last_ip));
+        if (memeIp) {
+            await client.query(`UPDATE users SET referred_by_id = NULL WHERE id = $1`, [f.id]);
+            await client.query('COMMIT');
+            return false;
+        }
+
+        const primeParrain = Math.max(0, Math.round(parseFloat(cfg.parrainagePrimeParrainEuros) || 25000));
+        const jetonsParrain = Math.max(0, parseInt(cfg.parrainageJetonsParrain, 10) || 10);
+        const prestigeParrain = Math.max(0, parseInt(cfg.parrainagePrestigeParrain, 10) || 15);
+        const primeFilleul = Math.max(0, Math.round(parseFloat(cfg.parrainagePrimeFilleulEuros) || 15000));
+        const jetonsFilleul = Math.max(0, parseInt(cfg.parrainageJetonsFilleul, 10) || 5);
+
+        await client.query(
+            `UPDATE mines
+             SET argent = argent + $1,
+                 vip_tokens = COALESCE(vip_tokens, 0) + $2,
+                 prestige_points = COALESCE(prestige_points, 0) + $3
+             WHERE user_id = $4`,
+            [primeParrain, jetonsParrain, prestigeParrain, f.referred_by_id]
+        );
+
+        await client.query(
+            `UPDATE mines
+             SET argent = argent + $1,
+                 vip_tokens = COALESCE(vip_tokens, 0) + $2
+             WHERE user_id = $3`,
+            [primeFilleul, jetonsFilleul, f.id]
+        );
+
+        await client.query(
+            `UPDATE users SET referral_rewarded = TRUE, referral_rewarded_at = CURRENT_TIMESTAMP WHERE id = $1`,
+            [f.id]
+        );
+
+        await client.query(
+            `INSERT INTO referral_logs (parrain_id, filleul_id, prime_parrain_euros, jetons_parrain, prestige_parrain, prime_filleul_euros, jetons_filleul)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             ON CONFLICT (filleul_id) DO NOTHING`,
+            [f.referred_by_id, f.id, primeParrain, jetonsParrain, prestigeParrain, primeFilleul, jetonsFilleul]
+        );
+
+        const msgParrain = `🤝 Parrainage validé ! Votre filleul ${f.username} a atteint le Jour ${jourReq} : +${primeParrain.toLocaleString()} € • +${jetonsParrain} 🪙 VIP • +${prestigeParrain} pts Prestige !`;
+        const msgFilleul = `🎁 Bonus de parrainage débloqué (parrain : ${f.parrain_name}) : +${primeFilleul.toLocaleString()} € • +${jetonsFilleul} 🪙 VIP !`;
+
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PARRAINAGE', $3), ($4, $5, 'PARRAINAGE', $6)`,
+            [f.referred_by_id, f.parrain_name, msgParrain, f.id, f.username, msgFilleul]
+        );
+
+        await client.query('COMMIT');
+        return true;
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur verifierEtCrediterParrainage :', err);
+        return false;
+    } finally {
+        client.release();
+    }
+}
+
 // 1. INSCRIPTION
 router.post('/register', async (req, res) => {
-    const { username, email, password } = req.body;
+    const { username, email, password, refCode } = req.body;
     const cleanEmail = nettoyerEmail(email);
 
     if (!username || !cleanEmail || !password || password.length < 6) {
@@ -78,11 +170,29 @@ router.post('/register', async (req, res) => {
         const codeValidation = genererCodeSecurite();
         const clientIp = extraireIpClient(req);
 
+        let parrainId = null;
+        const cleanRef = String(refCode || '').trim().toUpperCase();
+        if (cleanRef) {
+            const parRes = await client.query(
+                `SELECT id, register_ip, last_ip FROM users WHERE UPPER(referral_code) = $1 AND is_banned = FALSE AND COALESCE(is_bot, FALSE) = FALSE`,
+                [cleanRef]
+            );
+            const par = parRes.rows.at(0);
+            if (par) {
+                const memeIp = clientIp && (par.register_ip === clientIp || par.last_ip === clientIp);
+                if (!memeIp) {
+                    parrainId = par.id;
+                }
+            }
+        }
+
         const userRes = await client.query(
-            'INSERT INTO users (username, email, password_hash, role, is_verified, verification_code, register_ip, last_ip) VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING id, username, role',
-            [username.trim(), cleanEmail, hash, role, false, codeValidation, clientIp]
+            'INSERT INTO users (username, email, password_hash, role, is_verified, verification_code, register_ip, last_ip, referred_by_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8) RETURNING id, username, role',
+            [username.trim(), cleanEmail, hash, role, false, codeValidation, clientIp, parrainId]
         );
         const user = userRes.rows.at(0);
+        const nouveauCodeRef = `GM-${user.id}${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+        await client.query(`UPDATE users SET referral_code = $1 WHERE id = $2`, [nouveauCodeRef, user.id]);
 
         const cfg = getGameConfig();
         const parcellesInit = genererParcellesInitiales();
@@ -164,6 +274,7 @@ router.post('/verify-email', async (req, res) => {
         req.session.user = user;
         req.session.userId = user.id;
         await logJoueur(user.id, user.username, 'AUTH', 'Compte validé par e-mail (Inscription terminée)');
+        await verifierEtCrediterParrainage(user.id);
         await synchroniserCompteTchatGC(user.id, user.username, cleanEmail);
 
         res.json({ success: true, user });
@@ -307,3 +418,4 @@ router.post('/logout', async (req, res) => {
 
 module.exports = router;
 module.exports.synchroniserCompteTchatGC = synchroniserCompteTchatGC;
+module.exports.verifierEtCrediterParrainage = verifierEtCrediterParrainage;

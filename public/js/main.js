@@ -256,16 +256,9 @@ async function chargerEtatJeu() {
         }
 
         majAffichage(data.logs);
-        dessinerGraphiqueCours(market.historique, 'chartCoursOr', '#fbbf24');
-        const histCarb = (Array.isArray(market.historiqueCarburant) && market.historiqueCarburant.length > 0)
-            ? market.historiqueCarburant
-            : [{ label: 'Actuel', cours: parseFloat(market.coursCarburant) || 1.85 }];
-        dessinerGraphiqueCours(histCarb, 'chartCoursCarburant', '#38bdf8');
-
-        const histEau = (Array.isArray(market.historiqueEau) && market.historiqueEau.length > 0)
-            ? market.historiqueEau
-            : [{ label: 'Actuel', cours: parseFloat(market.coursEau) || 2.40 }];
-        dessinerGraphiqueCours(histEau, 'chartCoursEau', '#22d3ee');
+        if (window._courseModalOpenType) {
+            ouvrirModaleCourbeCours(window._courseModalOpenType);
+        }
 
         if (etat.pendingEvent) {
 
@@ -598,6 +591,63 @@ function majAffichage(logs = null) {
     if (typeof rendreChantierSecteur === 'function') rendreChantierSecteur(secteurInspecteIdx);
 }
 
+function ouvrirModaleCourbeCours(type = 'OR') {
+    const modal = document.getElementById('courseChartModal');
+    if (!modal) return;
+    const t = String(type || 'OR').toUpperCase();
+    window._courseModalOpenType = t;
+
+    const titleEl = document.getElementById('courseModalTitle');
+    const subEl = document.getElementById('courseModalSubtitle');
+
+    let hist = [];
+    let couleur = '#fbbf24';
+
+    if (t === 'CARBURANT') {
+        const coursCarb = parseFloat(market.coursCarburant) || parseFloat(CONFIG.coursCarburantInitial) || 1.85;
+        const carbRef = parseFloat(CONFIG.coursCarburantInitial) || 1.85;
+        const diffPct = Math.round(((coursCarb - carbRef) / carbRef) * 100);
+        const col = diffPct > 0 ? '#f87171' : (diffPct < 0 ? '#34d399' : '#38bdf8');
+        if (titleEl) titleEl.innerHTML = `⛽ Cours du Carburant (<span style="color:#38bdf8;">${coursCarb.toFixed(2)} €/L</span>)`;
+        if (subEl) subEl.innerHTML = `Variation vs base (${carbRef.toFixed(2)} €/L) : <strong style="color:${col};">${diffPct > 0 ? '+' : ''}${diffPct}%</strong> sur la facture carburant.`;
+        hist = (Array.isArray(market.historiqueCarburant) && market.historiqueCarburant.length > 0)
+            ? market.historiqueCarburant
+            : [{ label: 'Actuel', cours: coursCarb }];
+        couleur = '#38bdf8';
+    } else if (t === 'EAU') {
+        const coursEau = parseFloat(market.coursEau) || parseFloat(CONFIG.coursEauInitial) || 2.40;
+        const eauRef = parseFloat(CONFIG.coursEauInitial) || 2.40;
+        const diffPct = Math.round(((coursEau - eauRef) / eauRef) * 100);
+        const col = diffPct > 0 ? '#f87171' : (diffPct < 0 ? '#34d399' : '#22d3ee');
+        const consoT = parseFloat(CONFIG.consoEauParTonneLavage) || 2.5;
+        if (titleEl) titleEl.innerHTML = `💧 Cours de l'Eau Industrielle (<span style="color:#22d3ee;">${coursEau.toFixed(2)} €/m³</span>)`;
+        if (subEl) subEl.innerHTML = `Variation vs base (${eauRef.toFixed(2)} €/m³) : <strong style="color:${col};">${diffPct > 0 ? '+' : ''}${diffPct}%</strong> (${consoT} m³/t lavée).`;
+        hist = (Array.isArray(market.historiqueEau) && market.historiqueEau.length > 0)
+            ? market.historiqueEau
+            : [{ label: 'Actuel', cours: coursEau }];
+        couleur = '#22d3ee';
+    } else {
+        const coursOr = parseFloat(market.coursOr) || parseFloat(CONFIG.coursOrInitial) || 60;
+        if (titleEl) titleEl.innerHTML = `🥇 Cours Mondial de l'Or (<span class="gold-text">${coursOr.toFixed(2)} €/g</span>)`;
+        if (subEl) subEl.innerHTML = `Cotation officielle mondiale actualisée à chaque cycle de marché.`;
+        hist = (Array.isArray(market.historique) && market.historique.length > 0)
+            ? market.historique
+            : [{ label: 'Actuel', cours: coursOr }];
+        couleur = '#fbbf24';
+    }
+
+    modal.classList.add('open');
+    requestAnimationFrame(() => {
+        dessinerGraphiqueCours(hist, 'chartCoursModalCanvas', couleur);
+    });
+}
+
+function fermerModaleCourbeCours() {
+    window._courseModalOpenType = null;
+    const modal = document.getElementById('courseChartModal');
+    if (modal) modal.classList.remove('open');
+}
+
 function toggleDetailFrais() {
     const box = document.getElementById('detail-frais-box');
     if (!box) return;
@@ -714,7 +764,6 @@ const POLE_PAR_ONGLET = {
     baux: 'exploitation',
     materiel: 'exploitation',
     research: 'exploitation',
-    marche: 'finance',
     'bourse-groupes': 'finance',
     clients: 'finance',
     banque: 'finance',
@@ -2002,17 +2051,6 @@ function changerOnglet(nomOnglet, elMenu) {
     if (nomOnglet === 'baux' && typeof chargerPanneauBauxParcelles === 'function') {
         chargerPanneauBauxParcelles();
     }
-    if (nomOnglet === 'marche') {
-        dessinerGraphiqueCours(market.historique, 'chartCoursOr', '#fbbf24');
-        const histCarb = (Array.isArray(market.historiqueCarburant) && market.historiqueCarburant.length > 0)
-            ? market.historiqueCarburant
-            : [{ label: 'Actuel', cours: parseFloat(market.coursCarburant) || 1.85 }];
-        dessinerGraphiqueCours(histCarb, 'chartCoursCarburant', '#38bdf8');
-        const histEau = (Array.isArray(market.historiqueEau) && market.historiqueEau.length > 0)
-            ? market.historiqueEau
-            : [{ label: 'Actuel', cours: parseFloat(market.coursEau) || 2.40 }];
-        dessinerGraphiqueCours(histEau, 'chartCoursEau', '#22d3ee');
-    }
     if (nomOnglet === 'clients') {
         styliserSousOngletsVentes('.clients-subnav-btn', document.querySelector('.clients-subnav-btn.yellow') || document.querySelector('.clients-subnav-btn'));
         styliserSousOngletsVentes('.pdg-subnav-btn', document.querySelector('.pdg-subnav-btn.yellow') || document.querySelector('.pdg-subnav-btn'));
@@ -2157,7 +2195,7 @@ function confirmerChangementNiveau() {
     actionMine('changer_niveau');
 }
 
-window._rankCache = { joueurs: [], alliances: [], myCid: 0, maxMembres: 10, hof: [] };
+window._rankCache = { joueurs: [], alliances: [], myCid: 0, maxMembres: 10, hof: [], referrals: null };
 window._rankSort = {
     general: { col: 'niveau', dir: 'desc' },
     industrie: { col: 'foreuses', dir: 'desc' },
@@ -2346,11 +2384,150 @@ function rendreTableauxClassement() {
     }
 }
 
+function copierLienParrainage(url) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+            afficherToast('📋 Lien de parrainage copié dans le presse-papiers !', false);
+        }).catch(() => {
+            prompt('Copiez votre lien de parrainage :', url);
+        });
+    } else {
+        prompt('Copiez votre lien de parrainage :', url);
+    }
+}
+
+function rendrePanneauParrainage() {
+    const box = document.getElementById('referral-panel-container');
+    if (!box) return;
+    const refData = window._rankCache.referrals;
+    if (!refData) {
+        box.innerHTML = '<p style="color:#a8a29e;">Chargement de votre espace parrainage...</p>';
+        return;
+    }
+
+    const r = refData.recompenses || {};
+    const lienInvite = `${window.location.origin}/?ref=${encodeURIComponent(refData.referralCode || '')}`;
+    const mesFilleuls = Array.isArray(refData.mesFilleuls) ? refData.mesFilleuls : [];
+    const topParrains = Array.isArray(refData.classementParrains) ? refData.classementParrains : [];
+    const nbValides = mesFilleuls.filter(f => f.referral_rewarded).length;
+    const totalEuros = mesFilleuls.reduce((s, f) => s + (parseFloat(f.prime_parrain_euros) || 0), 0);
+    const totalJetons = mesFilleuls.reduce((s, f) => s + (parseInt(f.jetons_parrain, 10) || 0), 0);
+    const totalPrestige = mesFilleuls.reduce((s, f) => s + (parseInt(f.prestige_parrain, 10) || 0), 0);
+
+    const rowsFilleuls = mesFilleuls.length === 0
+        ? '<tr><td colspan="5" style="text-align:center; color:#a8a29e;">Vous n’avez pas encore invité de PDG. Partagez votre lien ci-dessus !</td></tr>'
+        : mesFilleuls.map(f => {
+            const dt = new Date(f.created_at).toLocaleDateString('fr-FR');
+            const statutHtml = f.referral_rewarded
+                ? `<span class="ui green mini label">✅ Validé</span>`
+                : !f.is_verified
+                ? `<span class="ui grey mini label">📧 E-mail non validé</span>`
+                : `<span class="ui orange mini label">⏳ Jour ${f.jour || 1} / ${r.jourFilleulRequis || 2}</span>`;
+            const gainsHtml = f.referral_rewarded
+                ? `<span class="money-text">+${Math.round(parseFloat(f.prime_parrain_euros) || 0).toLocaleString()} €</span> • <strong style="color:#fbbf24;">+${f.jetons_parrain || 0} 🪙</strong> • <strong style="color:#c084fc;">+${f.prestige_parrain || 0} pts</strong>`
+                : '<span style="color:#a8a29e;">En attente du palier</span>';
+            return `
+                <tr>
+                    <td><strong>${f.username}</strong></td>
+                    <td style="color:#a8a29e;">${dt}</td>
+                    <td>Niv. ${f.niveau || 1} • Jour ${f.jour || 1}</td>
+                    <td>${statutHtml}</td>
+                    <td>${gainsHtml}</td>
+                </tr>
+            `;
+        }).join('');
+
+    const myName = (document.getElementById('stat-username')?.innerText || '').trim().toLowerCase();
+    const rowsTop = topParrains.length === 0
+        ? '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucun parrainage enregistré sur ce serveur pour le moment. Soyez le #1 !</td></tr>'
+        : topParrains.map((p, idx) => {
+            const estMoi = myName && (p.username || '').toLowerCase() === myName;
+            const medaille = idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`;
+            const tagHtml = p.consortium_tag ? `<span class="ui purple mini label" style="margin-right:4px;">[${p.consortium_tag}]</span>` : '';
+            const badgeVip = p.vip_actif ? ' 👑' : '';
+            return `
+                <tr style="${estMoi ? 'background:rgba(52,211,153,0.14);' : ''}">
+                    <td><strong>${medaille}</strong></td>
+                    <td>${tagHtml}<strong style="${p.vip_actif ? 'color:#fbbf24;' : ''}">${p.username}</strong>${badgeVip}</td>
+                    <td><span class="ui green mini label">✅ ${p.filleuls_valides || 0} validé(s)</span> <small style="color:#a8a29e;">/ ${p.filleuls_inscrits || 0}</small></td>
+                    <td class="money-text">${Math.round(parseFloat(p.total_euros_gagnes) || 0).toLocaleString()} €</td>
+                    <td style="color:#fbbf24; font-weight:700;">+${parseInt(p.total_jetons_gagnes, 10) || 0} 🪙</td>
+                    <td style="color:#c084fc; font-weight:700;">+${parseInt(p.total_prestige_gagne, 10) || 0} pts</td>
+                </tr>
+            `;
+        }).join('');
+
+    box.innerHTML = `
+        <h3 class="ui dividing header mine-header">🎁 Programme de Parrainage & Classement des Recruteurs</h3>
+        ${refData.parrainName ? `<div style="margin-bottom:10px; font-size:0.9em; color:#38bdf8;">🤝 Vous avez été parrainé par <strong>${refData.parrainName}</strong>.</div>` : ''}
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:16px;">
+            <div style="background:#141210; border:1px solid #059669; border-radius:8px; padding:12px;">
+                <div style="color:#34d399; font-weight:800; margin-bottom:6px;">👑 Récompenses Parrain (par filleul validé)</div>
+                <div style="color:#f5f5f4; font-size:0.95em;">
+                    • <strong class="money-text">+${(r.primeParrainEuros || 0).toLocaleString()} €</strong> en trésorerie<br>
+                    • <strong style="color:#fbbf24;">+${r.jetonsParrain || 0} 🪙 Jetons VIP</strong><br>
+                    • <strong style="color:#c084fc;">+${r.prestigeParrain || 0} pts Prestige</strong>
+                </div>
+            </div>
+            <div style="background:#141210; border:1px solid #d97706; border-radius:8px; padding:12px;">
+                <div style="color:#fbbf24; font-weight:800; margin-bottom:6px;">🎉 Bonus de Bienvenue Filleul (au Jour ${r.jourFilleulRequis || 2})</div>
+                <div style="color:#f5f5f4; font-size:0.95em;">
+                    • <strong class="money-text">+${(r.primeFilleulEuros || 0).toLocaleString()} €</strong> de dotation initiale<br>
+                    • <strong style="color:#fbbf24;">+${r.jetonsFilleul || 0} 🪙 Jetons VIP</strong> offerts<br>
+                    <small style="color:#a8a29e;">Débloqué dès que votre filleul valide son e-mail et atteint le Jour ${r.jourFilleulRequis || 2}.</small>
+                </div>
+            </div>
+        </div>
+
+        <div style="background:#1c1917; border:1px solid #44403c; border-radius:8px; padding:12px; margin-bottom:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <span style="color:#fbbf24; font-weight:800;">🔗 Votre Lien & Code d'Invitation Personnel : <span class="ui yellow label">${refData.referralCode}</span></span>
+                <span style="font-size:0.86em; color:#34d399; font-weight:700;">Bilan : ${nbValides} validé(s) • +${Math.round(totalEuros).toLocaleString()} € • +${totalJetons} 🪙 • +${totalPrestige} pts</span>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <input type="text" readonly value="${lienInvite}" onclick="this.select()" style="flex:1; min-width:220px; padding:8px 10px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:6px; font-weight:600;">
+                <button type="button" class="ui green button" style="margin:0;" onclick="copierLienParrainage('${lienInvite.replace(/'/g, "\\'")}')">📋 Copier le lien</button>
+            </div>
+        </div>
+
+        <h4 style="color:#fbbf24; margin-bottom:8px;">🏆 Top 25 des Meilleurs Parrains du Serveur</h4>
+        <table class="ui table" style="margin-bottom:20px;">
+            <thead>
+                <tr>
+                    <th>Rang</th>
+                    <th>Parrain (PDG)</th>
+                    <th>Filleuls Validés</th>
+                    <th>Primes Encaissées</th>
+                    <th>Jetons VIP</th>
+                    <th>Prestige</th>
+                </tr>
+            </thead>
+            <tbody>${rowsTop}</tbody>
+        </table>
+
+        <h4 style="color:#38bdf8; margin-bottom:8px;">👥 Mes Filleuls Invités (${mesFilleuls.length})</h4>
+        <table class="ui table">
+            <thead>
+                <tr>
+                    <th>Filleul</th>
+                    <th>Inscription</th>
+                    <th>Progression</th>
+                    <th>Statut</th>
+                    <th>Récompense Parrain</th>
+                </tr>
+            </thead>
+            <tbody>${rowsFilleuls}</tbody>
+        </table>
+    `;
+}
+
 async function chargerClassement() {
-    const [res, resHof, resCon] = await Promise.all([
+    const [res, resHof, resCon, resRef] = await Promise.all([
         fetch('/api/game/ranking'),
         fetch('/api/game/hall-of-fame'),
-        fetch('/api/consortium')
+        fetch('/api/consortium'),
+        fetch('/api/game/referrals')
     ]);
 
     if (res.ok) {
@@ -2385,7 +2562,12 @@ async function chargerClassement() {
         window._rankCache.maxMembres = dataCon.maxMembres || 10;
     }
 
+    if (resRef && resRef.ok) {
+        window._rankCache.referrals = await resRef.json();
+    }
+
     rendreTableauxClassement();
+    rendrePanneauParrainage();
 }
 
 async function deconnexion() {

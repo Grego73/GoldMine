@@ -1015,6 +1015,41 @@ async function initDB() {
             ON CONFLICT (key) DO NOTHING;
         `);
 
+        // 25. Système de Parrainage, Récompenses & Classement Recruteurs
+        await client.query(`
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code VARCHAR(24) UNIQUE DEFAULT NULL;
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by_id INTEGER REFERENCES users(id) ON DELETE SET NULL DEFAULT NULL;
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_rewarded BOOLEAN DEFAULT FALSE;
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_rewarded_at TIMESTAMP DEFAULT NULL;
+
+            UPDATE users
+            SET referral_code = 'GM-' || UPPER(SUBSTRING(MD5(id::text || '-' || username) FROM 1 FOR 6))
+            WHERE referral_code IS NULL OR referral_code = '';
+
+            CREATE TABLE IF NOT EXISTS referral_logs (
+                id SERIAL PRIMARY KEY,
+                parrain_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                filleul_id INTEGER REFERENCES users(id) ON DELETE CASCADE UNIQUE,
+                prime_parrain_euros NUMERIC DEFAULT 0,
+                jetons_parrain INTEGER DEFAULT 0,
+                prestige_parrain INTEGER DEFAULT 0,
+                prime_filleul_euros NUMERIC DEFAULT 0,
+                jetons_filleul INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_referral_logs_parrain ON referral_logs (parrain_id, created_at DESC);
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('parrainageActif', 1, 'Activer le système de parrainage entre PDG (1 = Oui, 0 = Non)'),
+                ('parrainagePrimeParrainEuros', 25000, 'Prime en trésorerie versée au Parrain lors de la validation d’un filleul (€)'),
+                ('parrainageJetonsParrain', 10, 'Jetons VIP crédités au Parrain lors de la validation d’un filleul'),
+                ('parrainagePrestigeParrain', 15, 'Points de Prestige gagnés par le Parrain par filleul validé'),
+                ('parrainagePrimeFilleulEuros', 15000, 'Bonus de bienvenue en trésorerie versé au Filleul validé (€)'),
+                ('parrainageJetonsFilleul', 5, 'Jetons VIP de bienvenue crédités au Filleul validé'),
+                ('parrainageJourFilleulRequis', 2, 'Jour d’exploitation minimum du filleul requis pour débloquer les primes (2 = Jour 2)')
+            ON CONFLICT (key) DO NOTHING;
+        `);
+
         await client.query('COMMIT');
         console.log('✅ Structure PostgreSQL propre initialisée avec succès.');
     } catch (err) {

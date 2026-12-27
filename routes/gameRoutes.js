@@ -5,6 +5,7 @@ const { getGameConfig, calculerProfondeurSecteur } = require('../config/gameConf
 const { synchroniserHorlogeServeur } = require('../utils/gameEngine');
 const { getEtatSaisonMondiale } = require('../utils/worldSeasonEngine');
 const { calculerBonusRecherche } = require('../utils/researchEngine');
+const { verifierEtCrediterParrainage } = require('./authRoutes');
 
 function getSessionUserId(req) {
     if (!req.session) return null;
@@ -33,6 +34,7 @@ async function logJoueur(userId, username, category, details) {
 router.get('/state', requireAuth, async (req, res) => {
     try {
         await synchroniserHorlogeServeur();
+        await verifierEtCrediterParrainage(req.session.userId);
         const cfg = getGameConfig();
 
         const userRes = await pool.query('SELECT id, username, role FROM users WHERE id = $1', [req.session.userId]);
@@ -2231,6 +2233,84 @@ router.post('/parcel-leases/cancel', requireAuth, async (req, res) => {
         res.status(500).json({ error: 'Erreur lors de la résiliation du bail' });
     } finally {
         client.release();
+    }
+});
+
+// 12. SYSTÈME DE PARRAINAGE : LIEN PERSONNEL, FILLEULS & CLASSEMENT RECRUTEURS
+router.get('/referrals', requireAuth, async (req, res) => {
+    try {
+        const userId = req.session.userId;
+        const cfg = getGameConfig();
+
+        let uRes = await pool.query(
+            `SELECT u.id, u.username, u.referral_code, p.username AS parrain_name
+             FROM users u
+             LEFT JOIN users p ON p.id = u.referred_by_id
+             WHERE u.id = $1`,
+            [userId]
+        );
+        let me = uRes.rows.at(0);
+        if (!me) return res.status(404).json({ error: 'Utilisateur introuvable' });
+
+        if (!me.referral_code) {
+            const genCode = `GM-${me.id}${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+            await pool.query(`UPDATE users SET referral_code = $1 WHERE id = $2`, [genCode, userId]);
+            me.referral_code = genCode;
+        }
+
+        const [filleulsRes, topRes] = await Promise.all([
+            pool.query(`
+                SELECT u.id, u.username, u.is_verified, u.referral_rewarded, u.referral_rewarded_at, u.created_at,
+                       COALESCE(m.jour, 1) AS jour,
+                       COALESCE(m.niveau, 1) AS niveau,
+                       rl.prime_parrain_euros, rl.jetons_parrain, rl.prestige_parrain
+                FROM users u
+                LEFT JOIN mines m ON m.user_id = u.id
+                LEFT JOIN referral_logs rl ON rl.filleul_id = u.id
+                WHERE u.referred_by_id = $1
+                ORDER BY u.created_at DESC
+            `, [userId]),
+            pool.query(`
+                SELECT u.id, u.username,
+                       (m.vip_until IS NOT NULL AND m.vip_until > NOW()) AS vip_actif,
+                       c.tag AS consortium_tag,
+                       COUNT(f.id) FILTER (WHERE f.referral_rewarded = TRUE) AS filleuls_valides,
+                       COUNT(f.id) AS filleuls_inscrits,
+                       COALESCE(SUM(rl.prime_parrain_euros), 0) AS total_euros_gagnes,
+                       COALESCE(SUM(rl.jetons_parrain), 0) AS total_jetons_gagnes,
+                       COALESCE(SUM(rl.prestige_parrain), 0) AS total_prestige_gagne
+                FROM users u
+                JOIN users f ON f.referred_by_id = u.id
+                LEFT JOIN mines m ON m.user_id = u.id
+                LEFT JOIN consortium_members cm ON cm.user_id = u.id
+                LEFT JOIN consortiums c ON c.id = cm.consortium_id
+                LEFT JOIN referral_logs rl ON rl.filleul_id = f.id
+                WHERE u.is_banned = FALSE AND COALESCE(u.is_bot, FALSE) = FALSE
+                GROUP BY u.id, u.username, m.vip_until, c.tag
+                HAVING COUNT(f.id) > 0
+                ORDER BY filleuls_valides DESC, total_prestige_gagne DESC, filleuls_inscrits DESC, u.id ASC
+                LIMIT 25
+            `)
+        ]);
+
+        res.json({
+            actif: (parseInt(cfg.parrainageActif, 10) ?? 1) === 1,
+            referralCode: me.referral_code,
+            parrainName: me.parrain_name || null,
+            recompenses: {
+                primeParrainEuros: Math.round(parseFloat(cfg.parrainagePrimeParrainEuros) || 25000),
+                jetonsParrain: parseInt(cfg.parrainageJetonsParrain, 10) || 10,
+                prestigeParrain: parseInt(cfg.parrainagePrestigeParrain, 10) || 15,
+                primeFilleulEuros: Math.round(parseFloat(cfg.parrainagePrimeFilleulEuros) || 15000),
+                jetonsFilleul: parseInt(cfg.parrainageJetonsFilleul, 10) || 5,
+                jourFilleulRequis: Math.max(1, parseInt(cfg.parrainageJourFilleulRequis, 10) || 2)
+            },
+            mesFilleuls: filleulsRes.rows,
+            classementParrains: topRes.rows
+        });
+    } catch (err) {
+        console.error('Erreur GET /referrals :', err);
+        res.status(500).json({ error: 'Erreur chargement module parrainage' });
     }
 });
 
