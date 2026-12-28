@@ -50,6 +50,10 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
         if (catId === 'PANNES') return sourceListe.filter(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION').length;
         if (catId === 'INACTIFS') return sourceListe.filter(f => f.statut !== 'ACTIF' || parseInt(f.parcelle_index, 10) < 0).length;
         if (catId === 'EN_LOT') return sourceListe.filter(f => Boolean(f.lot_id)).length;
+        if (catId === 'Levage') return sourceListe.filter(f => {
+            const c = (f.categorie || '').toLowerCase();
+            return c.includes('levag') || c.includes('grue');
+        }).length;
         return sourceListe.filter(f => f.categorie === catId).length;
     };
 
@@ -238,6 +242,11 @@ function rendreMaFlotte() {
         maFlotteFiltree = maFlotteFiltree.filter(f => !foreusesMobiliseesMap.has(`FLEET:${f.id}`) && (f.statut !== 'ACTIF' || parseInt(f.parcelle_index) < 0));
     } else if (eqFiltres.flotte.cat === 'EN_LOT') {
         maFlotteFiltree = maFlotteFiltree.filter(f => Boolean(f.lot_id));
+    } else if (eqFiltres.flotte.cat === 'Levage') {
+        maFlotteFiltree = maFlotteFiltree.filter(f => {
+            const c = (f.categorie || '').toLowerCase();
+            return c.includes('levag') || c.includes('grue');
+        });
     } else if (eqFiltres.flotte.cat !== 'TOUS') {
         maFlotteFiltree = maFlotteFiltree.filter(f => f.categorie === eqFiltres.flotte.cat);
     }
