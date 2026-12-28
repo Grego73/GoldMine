@@ -37,24 +37,28 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
         else if (zone === 'brocante') sourceListe = Array.isArray(eqData.auctions) ? eqData.auctions : [];
     }
 
+    const estCatMatch = (catVal, catId) => {
+        if (catId === 'Levage') {
+            const c = (catVal || '').toLowerCase();
+            return c.includes('levag') || c.includes('grue');
+        }
+        return (catVal || '') === catId;
+    };
+
     const compterCat = (catId) => {
         if (zone === 'concession') {
             if (!eqData || !eqData.piecesStock) return 0;
             const entries = Object.entries(eqData.piecesStock);
             if (catId === 'TOUS') return entries.reduce((acc, pair) => acc + (parseInt(pair.at(1), 10) || 0), 0);
             return entries
-                .filter(pair => pair.at(0).startsWith(`${catId}:`))
+                .filter(pair => estCatMatch(pair.at(0).split(':').at(0), catId))
                 .reduce((acc, pair) => acc + (parseInt(pair.at(1), 10) || 0), 0);
         }
         if (catId === 'TOUS') return sourceListe.length;
         if (catId === 'PANNES') return sourceListe.filter(f => f.statut === 'EN_PANNE' || f.statut === 'EN_REPARATION').length;
         if (catId === 'INACTIFS') return sourceListe.filter(f => f.statut !== 'ACTIF' || parseInt(f.parcelle_index, 10) < 0).length;
         if (catId === 'EN_LOT') return sourceListe.filter(f => Boolean(f.lot_id)).length;
-        if (catId === 'Levage') return sourceListe.filter(f => {
-            const c = (f.categorie || '').toLowerCase();
-            return c.includes('levag') || c.includes('grue');
-        }).length;
-        return sourceListe.filter(f => f.categorie === catId).length;
+        return sourceListe.filter(f => estCatMatch(f.categorie, catId)).length;
     };
 
     const nbPannesFlotte = zone === 'flotte' ? compterCat('PANNES') : 0;
@@ -709,7 +713,16 @@ function rendreConcessionnaires() {
         const tarifs = eqData.tarifsPieces[fam] || {};
         const lignes = gabarits.map(gab => {
             const key = `${fam}:${gab}`;
-            const enStock = parseInt(stock[key]) || 0;
+            const enStock = fam === 'Levage'
+                ? Object.entries(stock).reduce((acc, pair) => {
+                    const parts = pair.at(0).split(':');
+                    const fLow = (parts.at(0) || '').toLowerCase();
+                    if ((fLow.includes('levag') || fLow.includes('grue')) && parts.at(1) === gab) {
+                        return acc + (parseInt(pair.at(1), 10) || 0);
+                    }
+                    return acc;
+                }, 0)
+                : (parseInt(stock[key], 10) || 0);
             const prix = tarifs[gab] || 0;
             const inputId = `qty-part-${fam}-${gab}`;
             const cmdHtml = estVipDealers
