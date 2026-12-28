@@ -1365,11 +1365,11 @@ function rendreMesLotsVip() {
                 const maxFP = (parseFloat(cfgLotFor.profondeurMaxForagePetit) || 20) + palLotFor;
                 const maxFM = (parseFloat(cfgLotFor.profondeurMaxForageMoyen) || 40) + palLotFor;
                 const maxFG = Math.min(1000, (parseFloat(cfgLotFor.profondeurMaxForageGeant) || 60) + palLotFor);
-                const capForItem = (m) => {
+                const profMaxLot = actifsLot.reduce((mx, m) => {
                     const g = (m.gabarit || 'Petit').toLowerCase();
-                    return g.includes('g') ? maxFG : (g === 'moyen' ? maxFM : maxFP);
-                };
-                const profMaxLot = actifsLot.length > 0 ? Math.max(...actifsLot.map(m => capForItem(m))) : 0;
+                    const cap = g.includes('g') ? maxFG : (g === 'moyen' ? maxFM : maxFP);
+                    return Math.max(mx, cap);
+                }, 0);
                 const vitForReg = Math.round(actifsLot.reduce((s, m) => s + (parseFloat(m.vitesse_reglee_th) || parseFloat(m.vitesse_max_th) || 0), 0));
                 const vitForMax = Math.round(actifsLot.reduce((s, m) => s + (parseFloat(m.vitesse_max_th) || 0), 0));
                 infoDebitLotHtml = ` • <strong style="color:#38bdf8;">🛢️ ${profMaxLot} m</strong> • <strong style="color:#34d399;">⚡ ${vitForReg.toLocaleString()} t/h</strong> <span style="color:#38bdf8;">(max ${vitForMax.toLocaleString()} t/h)</span>`;
