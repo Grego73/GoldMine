@@ -2,7 +2,6 @@ const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
 const { getGameConfig } = require('../config/gameConfig');
-const { synchroniserHorlogeServeur } = require('../utils/gameEngine');
 
 function requireAuth(req, res, next) {
     const uid = req.session && (req.session.userId || (req.session.user && req.session.user.id));
@@ -1327,6 +1326,7 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
     if (isNaN(pIdx) || pIdx < -1 || pIdx > 20) return res.status(400).json({ error: 'Secteur invalide.' });
 
     try {
+        try { await require('../utils/gameEngine').synchroniserHorlogeServeur(); } catch (eSync) {}
         const table = targetType === 'RENTAL' ? 'active_rentals' : 'player_fleet';
         const ownerCol = targetType === 'RENTAL' ? 'renter_id' : 'owner_id';
 
