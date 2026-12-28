@@ -1370,9 +1370,19 @@ function rendreMesLotsVip() {
                     const cap = g.includes('g') ? maxFG : (g === 'moyen' ? maxFM : maxFP);
                     return Math.max(mx, cap);
                 }, 0);
-                const vitForReg = Math.round(actifsLot.reduce((s, m) => s + (parseFloat(m.vitesse_reglee_th) || parseFloat(m.vitesse_max_th) || 0), 0));
-                const vitForMax = Math.round(actifsLot.reduce((s, m) => s + (parseFloat(m.vitesse_max_th) || 0), 0));
-                infoDebitLotHtml = ` • <strong style="color:#38bdf8;">🛢️ ${profMaxLot} m</strong> • <strong style="color:#34d399;">⚡ ${vitForReg.toLocaleString()} t/h</strong> <span style="color:#38bdf8;">(max ${vitForMax.toLocaleString()} t/h)</span>`;
+                const vitBaseMh = Math.max(0.5, parseFloat(cfgLotFor.vitesseForageMetresHeure) || 5);
+                const estVipForLot = Boolean(typeof etat !== 'undefined' && etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+                const multVipForLot = estVipForLot ? (1 / Math.max(0.2, 1 - (parseFloat(cfgLotFor.vipBonusVitesseForagePct) || 0.20))) : 1;
+                const hasGeoForLot = Boolean(typeof etat !== 'undefined' && Array.isArray(etat.cadres) && etat.cadres.includes('GEOLOGUE'));
+                const multGeoForLot = hasGeoForLot ? (1 / 0.7) : 1;
+                const puissLotFor = actifsLot.reduce((acc, m) => {
+                    const vMax = Math.max(1, parseFloat(m.vitesse_max_th) || 1);
+                    const vReg = Math.min(vMax, parseFloat(m.vitesse_reglee_th) || vMax);
+                    return acc + Math.max(0.2, vReg / vMax);
+                }, 0);
+                const vitesseForageMh = +(vitBaseMh * puissLotFor * multVipForLot * multGeoForLot).toFixed(1);
+                const colForMh = vitesseForageMh > 0 ? '#34d399' : '#f87171';
+                infoDebitLotHtml = ` • <strong style="color:#38bdf8;">🛢️ ${profMaxLot} m</strong> • <strong style="color:${colForMh};">⏱️ ${vitesseForageMh.toLocaleString()} m/h</strong>`;
             } else {
                 const vitHomReg = Math.round(actifsLot.reduce((s, m) => s + (parseFloat(m.vitesse_reglee_th) || parseFloat(m.vitesse_max_th) || 0), 0));
                 const vitHomMax = Math.round(actifsLot.reduce((s, m) => s + (parseFloat(m.vitesse_max_th) || 0), 0));
