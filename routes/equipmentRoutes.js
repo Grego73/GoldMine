@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
 const { getGameConfig } = require('../config/gameConfig');
+const { synchroniserHorlogeServeur } = require('../utils/gameEngine');
 
 function requireAuth(req, res, next) {
     const uid = req.session && (req.session.userId || (req.session.user && req.session.user.id));
@@ -993,6 +994,7 @@ router.post('/set-speed', requireAuth, async (req, res) => {
     if (isNaN(val)) return res.status(400).json({ error: 'Vitesse invalide.' });
 
     try {
+        await synchroniserHorlogeServeur();
         const table = targetType === 'RENTAL' ? 'active_rentals' : 'player_fleet';
         const ownerCol = targetType === 'RENTAL' ? 'renter_id' : 'owner_id';
 
@@ -1953,6 +1955,7 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
         const ref = membres.at(0);
 
         if (action === 'MOVE') {
+            await synchroniserHorlogeServeur();
             const pIdx = parseInt(parcelleIndex, 10);
             if (isNaN(pIdx) || pIdx < -1 || pIdx > 20) {
                 await client.query('ROLLBACK');
