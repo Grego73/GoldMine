@@ -993,7 +993,6 @@ router.post('/set-speed', requireAuth, async (req, res) => {
     if (isNaN(val)) return res.status(400).json({ error: 'Vitesse invalide.' });
 
     try {
-        try { await require('../utils/gameEngine').synchroniserHorlogeServeur(); } catch (eSync) {}
         const table = targetType === 'RENTAL' ? 'active_rentals' : 'player_fleet';
         const ownerCol = targetType === 'RENTAL' ? 'renter_id' : 'owner_id';
 
@@ -1955,7 +1954,6 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
         const ref = membres.at(0);
 
         if (action === 'MOVE') {
-            try { await require('../utils/gameEngine').synchroniserHorlogeServeur(); } catch (eSync) {}
             const pIdx = parseInt(parcelleIndex, 10);
             if (isNaN(pIdx) || pIdx < -1 || pIdx > 20) {
                 await client.query('ROLLBACK');
