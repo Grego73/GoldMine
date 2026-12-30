@@ -260,11 +260,16 @@ function filtrerJoueursAdmin() {
             : u.role === 'moderator'
             ? '<span class="ui blue label">MODO</span>'
             : '';
+        const badgeStatut = u.is_banned
+            ? '<span class="ui red label">Banni</span>'
+            : !u.is_verified
+            ? '<span class="ui orange label">📧 Non vérifié</span>'
+            : '<span class="ui green label">Actif</span>';
         return `
         <tr style="${selectedAdminUserId === u.id ? 'background:rgba(251,191,36,0.12);' : ''}">
             <td>#${u.id}</td>
             <td><strong>${u.username}</strong> ${estVip ? '<span class="ui yellow mini label">👑 VIP</span>' : ''} ${badgeRole}</td>
-            <td>${u.is_banned ? '<span class="ui red label">Banni</span>' : '<span class="ui green label">Actif</span>'}</td>
+            <td>${badgeStatut}</td>
             <td><button class="ui mini yellow button" onclick="afficherFicheJoueurAdmin(${u.id})">🔍 Inspecter</button></td>
         </tr>
     `;
@@ -318,6 +323,7 @@ function afficherFicheJoueurAdmin(userId) {
                 </select>
             ` : ''}
             ${['admin', 'super_admin'].includes(window.currentAdminRole) ? `
+                ${!u.is_verified ? `<button class="ui mini blue button" onclick="validerEmailAdmin(${u.id}, '${safeName}')">✅ Valider e-mail</button>` : ''}
                 <button class="ui mini green button" onclick="donnerArgent(${u.id})">+/- €</button>
                 <button class="ui mini yellow button" onclick="donnerOr(${u.id})">+/- Or</button>
                 <button class="ui mini orange button" onclick="razCompte(${u.id}, '${safeName}')">🔄 RAZ</button>
@@ -425,6 +431,18 @@ async function basculerBan(userId) {
     });
     notifAdmin('Statut du compte modifié.');
     chargerJoueurs();
+}
+
+async function validerEmailAdmin(userId, username) {
+    if (!confirm(`Valider manuellement l'adresse e-mail de "${username}" (#${userId}) ?`)) return;
+    const res = await fetch(`/api/admin/users/${userId}/verify-email`, { method: 'POST' });
+    const data = await res.json();
+    if (res.ok && data.success) {
+        notifAdmin(`E-mail de "${username}" validé avec succès !`);
+        chargerJoueurs();
+    } else {
+        notifAdmin(data.error || 'Erreur validation e-mail.', true);
+    }
 }
 
 async function razCompte(userId, username) {

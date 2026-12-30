@@ -224,6 +224,19 @@ router.post('/toggle-ban', requireAdmin, async (req, res) => {
     res.json({ success: true });
 });
 
+router.post('/users/:id/verify-email', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const uid = parseInt(req.params.id, 10);
+    if (isNaN(uid) || uid <= 0) return res.status(400).json({ error: 'ID joueur invalide.' });
+    const upd = await pool.query(
+        'UPDATE users SET is_verified = TRUE, verification_code = NULL WHERE id = $1 RETURNING username',
+        [uid]
+    );
+    if (upd.rows.length === 0) return res.status(404).json({ error: 'Compte introuvable.' });
+    await logAdmin(req.adminUsername, `Validation manuelle de l'e-mail du joueur #${uid} (${upd.rows.at(0).username})`);
+    res.json({ success: true });
+});
+
+
 
 router.post('/users/:id/role', requireAdmin, requireSuperAdmin, async (req, res) => {
     const uid = parseInt(req.params.id, 10);
