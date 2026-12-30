@@ -2757,12 +2757,21 @@ function rendreChantierSecteur(idx) {
 
     const st = calculerStatsSecteur(idx);
     const nivSiteUi = Math.max(1, parseInt(etat.niveau, 10) || 1);
-    const maxBaseSiteUi = Math.max(1, parseInt(CONFIG.maxEnginsParParcelleBase, 10) || 14);
-    const bonusNivSiteUi = Math.max(0, parseInt(CONFIG.bonusEnginsParcelleParNiveau, 10) || 7);
-    const maxEnginsSiteUi = maxBaseSiteUi + (nivSiteUi - 1) * bonusNivSiteUi;
-    const nbEnginsSiteUi = st.affectes.length;
-    const colQuotaEnginsUi = nbEnginsSiteUi >= maxEnginsSiteUi ? '#f87171' : '#34d399';
-    const badgeQuotaEnginsUi = `<span style="color:${colQuotaEnginsUi}; font-weight:700;">🚜 Engins : ${nbEnginsSiteUi}/${maxEnginsSiteUi}</span>`;
+    const coeffNivSiteUi = Math.pow(Math.max(1, parseFloat(CONFIG.multTonnageEnginParNiveau) || 2.0), nivSiteUi - 1);
+    const palierSiteUi = (nivSiteUi - 1) * (parseFloat(CONFIG.profondeurParNiveauMetres) || 100);
+    const maxProfPUi = (parseFloat(CONFIG.profondeurMaxForagePetit) || 20) + palierSiteUi;
+    const maxProfMUi = (parseFloat(CONFIG.profondeurMaxForageMoyen) || 40) + palierSiteUi;
+    const profSiteUi = parseInt(p.profondeurMetres, 10) || 20;
+    const tailleSiteLabelUi = profSiteUi <= maxProfPUi ? 'Petit' : (profSiteUi <= maxProfMUi ? 'Moyen' : 'Géant');
+    const multTailleSiteUi = tailleSiteLabelUi === 'Petit'
+        ? 1
+        : tailleSiteLabelUi === 'Moyen'
+            ? (parseFloat(CONFIG.multDebitParcelleMoyen) || 1.5)
+            : (parseFloat(CONFIG.multDebitParcelleGeant) || 2.2);
+    const debitBaseSiteUi = Math.max(10, parseFloat(CONFIG.maxDebitParcelleBaseTh) || 150);
+    const plancherUnEnginSiteUi = Math.max(60, Math.round(60 * coeffNivSiteUi));
+    const plafondTailleSiteThUi = Math.max(plancherUnEnginSiteUi, Math.round(debitBaseSiteUi * coeffNivSiteUi * multTailleSiteUi));
+    const badgeGabaritParcelleUi = `<span style="color:#38bdf8; font-weight:700;">📐 Parcelle ${tailleSiteLabelUi} (max ${plafondTailleSiteThUi.toLocaleString()} t/h)</span>`;
     const estEnRehab = p.estSondee && (p.enCoursRehab === true || (parseFloat(p.reserveReelle) || 0) <= 0);
     const etapesAutorisees = !p.estSondee
         ? ['Forage']
@@ -2859,7 +2868,7 @@ function rendreChantierSecteur(idx) {
         }
 
         document.getElementById('sector-chantier-title').innerHTML = `
-            <div>🛢️ Carottage Géologique — ${p.nom} (${prof} m) | ${badgeQuotaEnginsUi} | Pureté : <span style="color:#a8a29e;">❓ Inconnue</span> | Réserve : <span style="color:#a8a29e;">❓ Inconnue</span></div>
+            <div>🛢️ Carottage Géologique — ${p.nom} (${prof} m) | ${badgeGabaritParcelleUi} | Pureté : <span style="color:#a8a29e;">❓ Inconnue</span> | Réserve : <span style="color:#a8a29e;">❓ Inconnue</span></div>
             <div style="font-size:0.86em; color:#fb923c; margin-top:4px;">${statutForageTxt}</div>
         `;
 
@@ -2904,8 +2913,8 @@ function rendreChantierSecteur(idx) {
         const heuresMinDecapUi = Math.max(0.25, parseFloat(CONFIG.dureeMinChantierHeures) || 0.5);
         const nivDecapUi = Math.max(1, parseInt(etat.niveau, 10) || 1);
         const coeffDecapUi = Math.pow(Math.max(1, parseFloat(CONFIG.multTonnageEnginParNiveau) || 2.0), nivDecapUi - 1);
-        const debitMaxDecapUi = Math.max(Math.round(60 * coeffDecapUi), Math.round(rest / heuresMinDecapUi));
-        document.getElementById('sector-chantier-title').innerHTML = `🚧 Décapage — ${p.nom} | ${badgeQuotaEnginsUi} | Stériles restants : ${rest} / ${tot} t (${pct}%) | Vitesse : ${st.debitDecapage} / ${debitMaxDecapUi.toLocaleString()} t/h max (${heuresEst})`;
+        const debitMaxDecapUi = Math.min(plafondTailleSiteThUi, Math.max(Math.round(60 * coeffDecapUi), Math.round(rest / heuresMinDecapUi)));
+        document.getElementById('sector-chantier-title').innerHTML = `🚧 Décapage — ${p.nom} (${tailleSiteLabelUi}) | Stériles restants : ${rest} / ${tot} t (${pct}%) | Vitesse : ${st.debitDecapage} / ${debitMaxDecapUi.toLocaleString()} t/h max (${heuresEst})`;
 
         const maillonsDecap = [
             { key: 'Decapage', nom: '1. 🚜 Bulldozer', val: st.debits.Decapage, nb: st.counts.Decapage },
@@ -2941,10 +2950,10 @@ function rendreChantierSecteur(idx) {
         const heuresMinRehabUi = Math.max(0.25, parseFloat(CONFIG.dureeMinChantierHeures) || 0.5);
         const nivRehabUi = Math.max(1, parseInt(etat.niveau, 10) || 1);
         const coeffRehabUi = Math.pow(Math.max(1, parseFloat(CONFIG.multTonnageEnginParNiveau) || 2.0), nivRehabUi - 1);
-        const debitMaxRehabUi = Math.max(Math.round(60 * coeffRehabUi), Math.round(rest / heuresMinRehabUi));
+        const debitMaxRehabUi = Math.min(plafondTailleSiteThUi, Math.max(Math.round(60 * coeffRehabUi), Math.round(rest / heuresMinRehabUi)));
         const titrePhase = p.enCoursRehab
-            ? `🌱 Réhabilitation en cours — ${p.nom} | ${badgeQuotaEnginsUi} | Remblai : ${rest} / ${tot} t | Vitesse : ${st.debitDecapage} / ${debitMaxRehabUi.toLocaleString()} t/h max (${st.debitDecapage > 0 ? '~' + Math.ceil(rest / st.debitDecapage) + 'h' : 'À l’arrêt'})`
-            : `🌱 Préparation réhabilitation — ${p.nom} | ${badgeQuotaEnginsUi} (Fosse épuisée)`;
+            ? `🌱 Réhabilitation en cours — ${p.nom} (${tailleSiteLabelUi}) | Remblai : ${rest} / ${tot} t | Vitesse : ${st.debitDecapage} / ${debitMaxRehabUi.toLocaleString()} t/h max (${st.debitDecapage > 0 ? '~' + Math.ceil(rest / st.debitDecapage) + 'h' : 'À l’arrêt'})`
+            : `🌱 Préparation réhabilitation — ${p.nom} (${tailleSiteLabelUi}) | Plafond : ${plafondTailleSiteThUi.toLocaleString()} t/h max (Fosse épuisée)`;
         document.getElementById('sector-chantier-title').innerHTML = titrePhase;
 
         const maillonsRehab = [
@@ -3022,10 +3031,10 @@ function rendreChantierSecteur(idx) {
         const nivUi = Math.max(1, parseInt(etat.niveau, 10) || 1);
         const coeffNivUi = Math.pow(Math.max(1, parseFloat(CONFIG.multTonnageEnginParNiveau) || 2.0), nivUi - 1);
         const plancherUnEnginUi = Math.max(60, Math.round(60 * coeffNivUi));
-        const debitMaxParcelleUi = Math.max(plancherUnEnginUi, Math.round(resRestante / heuresMinChantierUi));
+        const debitMaxParcelleUi = Math.min(plafondTailleSiteThUi, Math.max(plancherUnEnginUi, Math.round(resRestante / heuresMinChantierUi)));
 
         document.getElementById('sector-chantier-title').innerHTML = `
-            <div>🏗️ Chantier — ${p.nom} | ${badgeQuotaEnginsUi} | Débit : ${debitChantierAffiche} / ${debitMaxParcelleUi.toLocaleString()} t/h max | Pureté : ${pureteAffichee} | Réserve : ${reserveAffichee}</div>
+            <div>🏗️ Chantier — ${p.nom} (${tailleSiteLabelUi}) | Débit : ${debitChantierAffiche} / ${debitMaxParcelleUi.toLocaleString()} t/h max | Pureté : ${pureteAffichee} | Réserve : ${reserveAffichee}</div>
             <div style="font-size:0.86em; color:${permisEauChantierTitreOk ? '#38bdf8' : '#f87171'}; margin-top:4px;">⏳ Fin estimée : ${tempsFinStr}</div>
         `;
 

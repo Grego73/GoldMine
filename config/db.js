@@ -1047,8 +1047,9 @@ async function initDB() {
                 ('parrainagePrimeFilleulEuros', 15000, 'Bonus de bienvenue en trésorerie versé au Filleul validé (€)'),
                 ('parrainageJetonsFilleul', 5, 'Jetons VIP de bienvenue crédités au Filleul validé'),
                 ('parrainageJourFilleulRequis', 2, 'Jour d’exploitation minimum du filleul requis pour débloquer les primes (2 = Jour 2)'),
-                ('maxEnginsParParcelleBase', 14, 'Nombre maximum de base d’engins déployables simultanément sur une parcelle (Niv. 1)'),
-                ('bonusEnginsParcelleParNiveau', 7, 'Nombre d’engins supplémentaires autorisés par parcelle à chaque niveau (+7 = +1 chaîne 7/7)')
+                ('maxDebitParcelleBaseTh', 150, 'Débit maximum de base par maillon sur une petite parcelle au Niveau 1 (t/h)'),
+                ('multDebitParcelleMoyen', 1.5, 'Multiplicateur de débit maximum sur une parcelle de profondeur moyenne (1.5 = +50%)'),
+                ('multDebitParcelleGeant', 2.2, 'Multiplicateur de débit maximum sur une grande parcelle profonde (2.2 = +120%)')
             ON CONFLICT (key) DO NOTHING;
         `);
 

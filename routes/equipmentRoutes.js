@@ -1298,15 +1298,20 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
         [userId, pIdx]
     );
 
-    const maxBase = Math.max(1, parseInt(cfg.maxEnginsParParcelleBase, 10) || 14);
-    const bonusNiv = Math.max(0, parseInt(cfg.bonusEnginsParcelleParNiveau, 10) || 7);
-    const maxEnginsSite = maxBase + (niv - 1) * bonusNiv;
-    const nbEnginsActuelsSite = existFleetRes.rows.length + existRentRes.rows.length;
-    const nbEnginsApres = nbEnginsActuelsSite + enginsAjoutes.length;
-    if (nbEnginsApres > maxEnginsSite) {
-        const nomSecLim = pCible.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
-        return `🚧 Limite d'engins atteinte sur ${nomSecLim} : ${nbEnginsApres}/${maxEnginsSite} engin(s) (plafond Niv. ${niv} : ${maxEnginsSite} engins max par parcelle).`;
-    }
+    const palierNiv = (niv - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
+    const maxProfPetit = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palierNiv;
+    const maxProfMoyen = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palierNiv;
+    const profParcelle = parseInt(pCible.profondeurMetres, 10) || 20;
+    const tailleParcelleLabel = profParcelle <= maxProfPetit ? 'Petit' : (profParcelle <= maxProfMoyen ? 'Moyen' : 'Géant');
+    const multTailleParcelle = tailleParcelleLabel === 'Petit'
+        ? 1
+        : tailleParcelleLabel === 'Moyen'
+            ? (parseFloat(cfg.multDebitParcelleMoyen) || 1.5)
+            : (parseFloat(cfg.multDebitParcelleGeant) || 2.2);
+
+    const debitBaseTh = Math.max(10, parseFloat(cfg.maxDebitParcelleBaseTh) || 150);
+    const plafondTailleTh = Math.max(plancherUnEnginTh, Math.round(debitBaseTh * coeffNiv * multTailleParcelle));
+    const plafondEffectifTh = Math.min(plafondDebitTh, plafondTailleTh);
 
     const debitParEtape = {};
     for (const row of [...existFleetRes.rows, ...existRentRes.rows]) {
@@ -1319,10 +1324,9 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
         const et = detecterEtapeCategorie(eng.categorie);
         if (!et) continue;
         debitParEtape[et] = (debitParEtape[et] || 0) + (parseFloat(eng.vitesse_reglee_th) || parseFloat(eng.vitesse_max_th) || 0);
-        if (debitParEtape[et] > plafondDebitTh) {
+        if (debitParEtape[et] > plafondEffectifTh) {
             const nomSec = pCible.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
-            const dureeMinLabel = heuresMinChantier < 1 ? `${Math.round(heuresMinChantier * 60)} min` : `${heuresMinChantier}h`;
-            return `🚧 Capacité maximale atteinte sur ${nomSec} : le débit sur le maillon ${et} (${Math.round(debitParEtape[et]).toLocaleString()} t/h) dépasserait le plafond de ${plafondDebitTh.toLocaleString()} t/h (calculé pour ${Math.round(masseRestante).toLocaleString()} t sur ${dureeMinLabel} min au Niv. ${niv}).`;
+            return `🚧 Capacité maximale atteinte sur ${nomSec} (Gabarit ${tailleParcelleLabel} • Niv. ${niv}) : le débit sur le maillon ${et} (${Math.round(debitParEtape[et]).toLocaleString()} t/h) dépasserait le plafond de ${plafondEffectifTh.toLocaleString()} t/h max.`;
         }
     }
     return null;
