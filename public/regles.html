@@ -5,11 +5,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gold Mine — Règles du Jeu & Guide du PDG</title>
     <meta name="description" content="Découvrez les règles officielles et le guide stratégique complet de Gold Mine : prospection géologique, chaîne logistique 7 étapes, bourse de l'or, R&D, consortiums et missions de carrière.">
-    <meta name="keywords" content="Gold Mine règles, guide Gold Mine, jeu simulation minière, gestion mine or, stratégie ruée vers l'or, bourse de l'or jeu">
-    <meta name="robots" content="index, follow">
+    <meta name="keywords" content="Gold Mine règles, guide Gold Mine, jeu simulation minière, gestion mine or, stratégie ruée vers l'or, bourse de l'or jeu, tutoriel jeu navigateur">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <link rel="canonical" href="https://goldmine-m1nl.onrender.com">
     <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Gold Mine">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:url" content="https://goldmine-m1nl.onrender.com">
     <meta property="og:title" content="Gold Mine — Règles du Jeu & Guide Stratégique du PDG">
-    <meta property="og:description" content="Maîtrisez les 7 étapes d'extraction, la prospection des 12 secteurs, le marché de l'or 4h et les 10 missions de carrière de Gold Mine.">
+    <meta property="og:description" content="Maîtrisez les 7 étapes d'extraction, la prospection des 12 secteurs, le marché de l'or 4h et les 12 missions de carrière de Gold Mine.">
+    <meta property="og:image" content="https://goldmine-m1nl.onrender.com">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Gold Mine — Règles du Jeu & Guide du PDG">
+    <meta name="twitter:description" content="Guide complet du jeu de simulation et gestion minière Gold Mine sur navigateur.">
+    <meta name="twitter:image" content="https://goldmine-m1nl.onrender.com">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "headline": "Gold Mine — Règles du Jeu & Guide Stratégique du PDG",
+      "description": "Guide complet et règles officielles du jeu de gestion minière multijoueur Gold Mine.",
+      "inLanguage": "fr",
+      "image": "https://goldmine-m1nl.onrender.com",
+      "author": {
+        "@type": "Organization",
+        "name": "Gold Mine"
+      }
+    }
+    </script>
     <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -102,6 +125,7 @@
                 <h3 class="ui dividing header mine-header">⛏️ 3. Règles d'Exploitation & Environnement</h3>
                 <ul style="color:#d6d3d1; line-height:1.75; padding-left:18px;">
                     <li><strong>Quota de concessions actives :</strong> Maximum <strong><span data-cfg="maxConcessionsActives">5</span> fosses ouvertes simultanément</strong> (ou <strong><span data-cfg="maxConcessionsVip">10</span></strong> avec le Pass VIP). Une fosse épuisée (<code>0 t</code>) ou en réhabilitation est libérée du quota.</li>
+                    <li><strong>Limite d'engins par parcelle :</strong> Chaque chantier peut accueillir jusqu'à <strong><span data-cfg="maxEnginsParParcelleBase">14</span> engins simultanés</strong> au Niveau 1 (soit 2 chaînes complètes 7/7), augmenté de <strong>+<span data-cfg="bonusEnginsParcelleParNiveau">7</span> engins</strong> à chaque niveau géologique supérieur.</li>
                     <li><strong>Capacité maximale par chantier (t/h) :</strong> Pour garantir une durée minimale d'exploitation de <strong>30 minutes</strong> par phase (décapage, extraction ou réhabilitation), chaque parcelle dispose d'un <strong>débit maximum autorisé (t/h)</strong> calculé dynamiquement selon sa réserve restante et le niveau géologique.</li>
                     <li><strong>Permis d'Utilisation des Eaux :</strong> Obligatoire sur chaque nouvelle concession (hors Secteur A initial) pour faire tourner l'étape <em>Lavage</em>. Validité de <strong><span data-cfg="dureeValiditePermisEauHeures">72</span>h</strong> après instruction administrative.</li>
                     <li><strong>Décapage préalable :</strong> Aucune extraction d'or n'est possible tant que les terres stériles de couverture n'ont pas été évacuées.</li>
