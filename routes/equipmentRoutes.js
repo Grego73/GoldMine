@@ -1298,6 +1298,16 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
         [userId, pIdx]
     );
 
+    const maxBase = Math.max(1, parseInt(cfg.maxEnginsParParcelleBase, 10) || 14);
+    const bonusNiv = Math.max(0, parseInt(cfg.bonusEnginsParcelleParNiveau, 10) || 7);
+    const maxEnginsSite = maxBase + (niv - 1) * bonusNiv;
+    const nbEnginsActuelsSite = existFleetRes.rows.length + existRentRes.rows.length;
+    const nbEnginsApres = nbEnginsActuelsSite + enginsAjoutes.length;
+    if (nbEnginsApres > maxEnginsSite) {
+        const nomSecLim = pCible.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
+        return `🚧 Limite d'engins atteinte sur ${nomSecLim} : ${nbEnginsApres}/${maxEnginsSite} engin(s) (plafond Niv. ${niv} : ${maxEnginsSite} engins max par parcelle).`;
+    }
+
     const debitParEtape = {};
     for (const row of [...existFleetRes.rows, ...existRentRes.rows]) {
         const et = detecterEtapeCategorie(row.categorie);
