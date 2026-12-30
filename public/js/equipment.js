@@ -1265,9 +1265,13 @@ function rendreMesLotsVip() {
                             const stTag = m.statut === 'EN_PANNE' ? ' 🚨 PANNE' : m.statut === 'EN_REPARATION' ? ' 🔧 ATELIER' : '';
                             const stColor = m.statut === 'EN_PANNE' ? 'red' : m.statut === 'EN_REPARATION' ? 'orange' : 'basic';
                             const estPreselect = Number(m.id) === Number(idPreselect);
+                            const btnReplaceBadge = m.statut !== 'ACTIF'
+                                ? `<button type="button" onclick="remplacerEnginUniqueLotVip('${lot.lotId}', ${m.id})" title="Remplacer #${m.id} par un engin libre équivalent" style="background:rgba(20,184,166,0.28); color:#5eead4; border:1px solid #14b8a6; border-radius:3px; padding:0 4px; font-weight:800; cursor:pointer; line-height:1.2;">🔄</button>`
+                                : '';
                             return `<span class="ui mini ${stColor} label lot-member-badge-${lot.lotId}" data-mid="${m.id}" style="display:inline-flex; align-items:center; gap:5px; margin:2px; ${estPreselect ? 'outline:2px solid #fbbf24;' : ''}">
                                 <input type="checkbox" class="lot-rem-chk-${lot.lotId}" value="${m.id}" title="Cocher pour retirer plusieurs engins" style="cursor:pointer; margin:0;">
                                 <span onclick="selectionnerEnginDansLot('${lot.lotId}', ${m.id})" title="Cliquer pour sélectionner #${m.id}" style="cursor:pointer;">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%${stTag})</span>
+                                ${btnReplaceBadge}
                                 <button type="button" onclick="retirerEnginUniqueLotVip('${lot.lotId}', ${m.id})" title="Retirer #${m.id} du lot" style="background:rgba(239,68,68,0.25); color:#fca5a5; border:1px solid #ef4444; border-radius:3px; padding:0 4px; font-weight:800; cursor:pointer; line-height:1.2;">×</button>
                             </span>`;
                         }).join('');
@@ -1696,6 +1700,18 @@ async function retirerEnginUniqueLotVip(lotId, fleetId) {
     if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
 }
 
+async function remplacerEnginUniqueLotVip(lotId, fleetId) {
+    const res = await fetch('/api/equipment/vip-lots/modify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lotId, action: 'REPLACE_DEFECTIVE', fleetIds: Array.of(parseInt(fleetId, 10)) })
+    });
+    const data = await res.json();
+    notifierEq(data);
+    await chargerModuleMateriel();
+    if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+}
+
 async function modifierLotVip(lotId, action) {
     let payload = { lotId, action };
     if (action === 'ADD') {
@@ -1720,9 +1736,21 @@ async function modifierLotVip(lotId, action) {
             payload.fleetIds = Array.of(idRem);
         }
     } else if (action === 'REPLACE_DEFECTIVE') {
-        const idRem = parseInt(document.getElementById(`lot-rem-sel-${lotId}`)?.value, 10);
-        if (!idRem) return;
-        payload.fleetIds = Array.of(idRem);
+        const flotteLot = (Array.isArray(eqData?.myFleet) ? eqData.myFleet : []).filter(m => String(m.lot_id) === String(lotId));
+        const cochesDef = Array.from(document.querySelectorAll(`.lot-rem-chk-${CSS.escape(String(lotId))}:checked`))
+            .map(chk => parseInt(chk.value, 10))
+            .filter(id => {
+                const eng = flotteLot.find(m => Number(m.id) === id);
+                return eng && eng.statut !== 'ACTIF';
+            });
+        const idSel = parseInt(document.getElementById(`lot-rem-sel-${lotId}`)?.value, 10);
+        const engSel = flotteLot.find(m => Number(m.id) === idSel);
+        const cibleDef = cochesDef.at(0)
+            || (engSel && engSel.statut !== 'ACTIF' ? idSel : null)
+            || flotteLot.find(m => m.statut === 'EN_PANNE')?.id
+            || flotteLot.find(m => m.statut === 'EN_REPARATION')?.id;
+        if (!cibleDef) return;
+        payload.fleetIds = Array.of(parseInt(cibleDef, 10));
     } else if (action === 'SPLIT') {
         payload.splitCount = parseInt(document.getElementById(`lot-split-qty-${lotId}`)?.value, 10) || 1;
     }

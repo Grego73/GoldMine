@@ -1049,8 +1049,26 @@ async function initDB() {
                 ('parrainageJourFilleulRequis', 2, 'Jour d’exploitation minimum du filleul requis pour débloquer les primes (2 = Jour 2)'),
                 ('maxDebitParcelleBaseTh', 150, 'Débit maximum de base par maillon sur une petite parcelle au Niveau 1 (t/h)'),
                 ('multDebitParcelleMoyen', 1.5, 'Multiplicateur de débit maximum sur une parcelle de profondeur moyenne (1.5 = +50%)'),
-                ('multDebitParcelleGeant', 2.2, 'Multiplicateur de débit maximum sur une grande parcelle profonde (2.2 = +120%)')
+                ('multDebitParcelleGeant', 2.2, 'Multiplicateur de débit maximum sur une grande parcelle profonde (2.2 = +120%)'),
+                ('jacJeuId', 990, 'ID numérique officiel de Gold Mine sur Jeux-Alternatifs (990)'),
+                ('voteRecompenseEuros', 10000, 'Prime en trésorerie créditée par vote quotidien validé (€)'),
+                ('voteRecompenseJetons', 3, 'Jetons VIP crédités par vote quotidien validé'),
+                ('voteRecompensePrestige', 5, 'Points de Prestige gagnés par vote quotidien validé')
             ON CONFLICT (key) DO NOTHING;
+            UPDATE game_settings SET value = 990 WHERE key = 'jacJeuId' AND value = 0;
+            CREATE TABLE IF NOT EXISTS player_votes (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                site_source VARCHAR(40) NOT NULL DEFAULT 'JEUX_ALTERNATIFS',
+                vote_date DATE NOT NULL DEFAULT CURRENT_DATE,
+                ip_voter VARCHAR(64) DEFAULT '',
+                recompense_euros NUMERIC DEFAULT 0,
+                recompense_jetons INTEGER DEFAULT 0,
+                recompense_prestige INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (user_id, site_source, vote_date)
+            );
+            CREATE INDEX IF NOT EXISTS idx_player_votes_date ON player_votes (vote_date DESC, user_id);
         `);
 
         await client.query('COMMIT');

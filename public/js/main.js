@@ -2195,7 +2195,7 @@ function confirmerChangementNiveau() {
     actionMine('changer_niveau');
 }
 
-window._rankCache = { joueurs: [], alliances: [], myCid: 0, maxMembres: 10, hof: [], referrals: null };
+window._rankCache = { joueurs: [], alliances: [], myCid: 0, maxMembres: 10, hof: [], referrals: null, votes: null };
 window._rankSort = {
     general: { col: 'niveau', dir: 'desc' },
     industrie: { col: 'foreuses', dir: 'desc' },
@@ -2522,12 +2522,140 @@ function rendrePanneauParrainage() {
     `;
 }
 
+function ouvrirOngletVoteJeuxAlternatifs() {
+    allerVersMissionTutoriel('classement');
+    setTimeout(() => {
+        const btnSub = document.getElementById('btn-sub-rank-votes');
+        afficherSousOngletClassement('sub-rank-votes', btnSub);
+    }, 50);
+}
+
+async function reclamerVoteJeuxAlternatifs() {
+    const btn = document.getElementById('btn-claim-vote-jac');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch('/api/game/votes/claim', { method: 'POST' });
+        const data = await res.json();
+        afficherToast(data.message || data.error, !data.success);
+        if (data.success) {
+            await chargerEtatJeu();
+            await chargerClassement();
+        }
+    } catch (e) {
+        afficherToast('Erreur réseau lors de la vérification du vote.', true);
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+function rendrePanneauVotes() {
+    const box = document.getElementById('votes-panel-container');
+    if (!box) return;
+    const vData = window._rankCache.votes;
+    if (!vData) {
+        box.innerHTML = '<p style="color:#a8a29e;">Chargement de l’espace de vote Jeux-Alternatifs...</p>';
+        return;
+    }
+
+    const r = vData.recompenses || {};
+    const st = vData.mesStats || {};
+    const voteUrl = vData.voteUrl || 'https://jeux-alternatifs.com';
+    const topVoteurs = Array.isArray(vData.classementVoteurs) ? vData.classementVoteurs : [];
+    const myName = (document.getElementById('stat-username')?.innerText || '').trim().toLowerCase();
+
+    const btnHeaderVote = document.getElementById('nav-vote-btn');
+    if (btnHeaderVote) {
+        if (vData.aVoteAujourdhui) {
+            btnHeaderVote.className = 'ui basic green mini button';
+            btnHeaderVote.innerText = '✅ Voté';
+        } else {
+            btnHeaderVote.className = 'ui green mini button';
+            btnHeaderVote.innerText = '🗳️ Voter';
+        }
+    }
+
+    const rowsVoteurs = topVoteurs.length === 0
+        ? '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucun vote enregistré ce mois-ci. Soyez le #1 à soutenir Gold Mine !</td></tr>'
+        : topVoteurs.map((v, idx) => {
+            const estMoi = myName && (v.username || '').toLowerCase() === myName;
+            const medaille = idx === 0 ? '🥇 #1' : idx === 1 ? '🥈 #2' : idx === 2 ? '🥉 #3' : `#${idx + 1}`;
+            const tagHtml = v.consortium_tag ? `<span class="ui purple mini label" style="margin-right:4px;">[${v.consortium_tag}]</span>` : '';
+            const badgeVip = v.vip_actif ? ' 👑' : '';
+            return `
+                <tr style="${estMoi ? 'background:rgba(56,189,248,0.14);' : ''}">
+                    <td><strong>${medaille}</strong></td>
+                    <td>${tagHtml}<strong style="${v.vip_actif ? 'color:#fbbf24;' : ''}">${v.username}</strong>${badgeVip}</td>
+                    <td><span class="ui blue mini label">🗳️ ${v.votes_mois || 0} vote(s)</span></td>
+                    <td><strong>${v.total_votes || 0}</strong> vote(s)</td>
+                    <td class="money-text">+${Math.round(parseFloat(v.total_euros) || 0).toLocaleString()} €</td>
+                    <td style="color:#fbbf24; font-weight:700;">+${parseInt(v.total_jetons, 10) || 0} 🪙</td>
+                </tr>
+            `;
+        }).join('');
+
+    box.innerHTML = `
+        <h3 class="ui dividing header mine-header">🗳️ Vote Quotidien sur Jeux-Alternatifs & Classement des Voteurs</h3>
+        <p style="color:#d6d3d1; margin-bottom:14px;">
+            Soutenez <strong>Gold Mine</strong> chaque jour sur le portail <strong>Jeux-Alternatifs</strong> pour faire grimper le jeu dans le classement et recevez immédiatement votre récompense quotidienne !
+        </p>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px; margin-bottom:16px;">
+            <div style="background:#141210; border:1px solid #0284c7; border-radius:8px; padding:12px;">
+                <div style="color:#38bdf8; font-weight:800; margin-bottom:6px;">🎁 Récompense par Vote Validé (1× / jour)</div>
+                <div style="color:#f5f5f4; font-size:0.95em;">
+                    • <strong class="money-text">+${(r.euros || 0).toLocaleString()} €</strong> en trésorerie<br>
+                    • <strong style="color:#fbbf24;">+${r.jetons || 0} 🪙 Jetons VIP</strong><br>
+                    • <strong style="color:#c084fc;">+${r.prestige || 0} pts Prestige</strong>
+                </div>
+            </div>
+
+            <div style="background:#141210; border:1px solid #44403c; border-radius:8px; padding:12px;">
+                <div style="color:#fbbf24; font-weight:800; margin-bottom:6px;">📊 Vos Statistiques de Soutien</div>
+                <div style="color:#f5f5f4; font-size:0.95em;">
+                    • Ce mois-ci : <strong style="color:#38bdf8;">${st.votesMois || 0} vote(s)</strong> • Total : <strong>${st.totalVotes || 0} vote(s)</strong><br>
+                    • Cumul gagné : <strong class="money-text">+${(st.totalEuros || 0).toLocaleString()} €</strong> • <strong style="color:#fbbf24;">+${st.totalJetons || 0} 🪙</strong> • <strong style="color:#c084fc;">+${st.totalPrestige || 0} pts</strong>
+                </div>
+            </div>
+        </div>
+
+        <div style="background:#1c1917; border:1px solid ${vData.aVoteAujourdhui ? '#059669' : '#d97706'}; border-radius:8px; padding:14px; margin-bottom:18px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+            ${vData.aVoteAujourdhui
+                ? `<div style="color:#34d399; font-weight:800; font-size:1.02em;">✅ Votre vote quotidien d'aujourd'hui est déjà validé et crédité ! Revenez demain pour un nouveau vote.</div>`
+                : `<div>
+                       <div style="color:#fbbf24; font-weight:800; margin-bottom:4px;">Comment valider votre vote en 10 secondes :</div>
+                       <div style="color:#d6d3d1; font-size:0.88em;">1️⃣ Cliquez sur <strong>Ouvrir la page de vote</strong> et validez votre vote sur Jeux-Alternatifs.<br>2️⃣ Revenez ici et cliquez sur <strong>Vérifier & Réclamer ma récompense</strong>.</div>
+                   </div>
+                   <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                       <a href="${voteUrl}" target="_blank" rel="noopener noreferrer" class="ui blue button" style="margin:0;">1️⃣ Ouvrir la page de vote</a>
+                       <button type="button" id="btn-claim-vote-jac" class="ui green button" style="margin:0;" onclick="reclamerVoteJeuxAlternatifs()">2️⃣ Vérifier &amp; Réclamer</button>
+                   </div>`
+            }
+        </div>
+
+        <h4 style="color:#38bdf8; margin-bottom:8px;">🏆 Top 25 des Meilleurs Voteurs (Mois en cours &amp; Global)</h4>
+        <table class="ui table">
+            <thead>
+                <tr>
+                    <th>Rang</th>
+                    <th>PDG</th>
+                    <th>Votes ce mois</th>
+                    <th>Votes Totaux</th>
+                    <th>Trésorerie Gagnée</th>
+                    <th>Jetons VIP</th>
+                </tr>
+            </thead>
+            <tbody>${rowsVoteurs}</tbody>
+        </table>
+    `;
+}
+
 async function chargerClassement() {
-    const [res, resHof, resCon, resRef] = await Promise.all([
+    const [res, resHof, resCon, resRef, resVotes] = await Promise.all([
         fetch('/api/game/ranking'),
         fetch('/api/game/hall-of-fame'),
         fetch('/api/consortium'),
-        fetch('/api/game/referrals')
+        fetch('/api/game/referrals'),
+        fetch('/api/game/votes')
     ]);
 
     if (res.ok) {
@@ -2566,8 +2694,13 @@ async function chargerClassement() {
         window._rankCache.referrals = await resRef.json();
     }
 
+    if (resVotes && resVotes.ok) {
+        window._rankCache.votes = await resVotes.json();
+    }
+
     rendreTableauxClassement();
     rendrePanneauParrainage();
+    rendrePanneauVotes();
 }
 
 async function deconnexion() {

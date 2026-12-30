@@ -12,7 +12,11 @@ const LINKS = {
     brevoApiUrl: 'https://api.brevo.com/v3/smtp/email',
 
     // API GitHub pour vérifier le dernier commit de la branche main
-    githubCommitApiUrl: 'https://github.com/repos/Grego73/GoldMine/commits/main'
+    githubCommitApiUrl: 'https://github.com/repos/Grego73/GoldMine/commits/main',
+    
+    // Vote officiel & API vérification IP Jeux-Alternatifs (ID 990)
+    jeuxAlternatifsVoteUrl: 'https://www.jeux-alternatifs.com/Gold-Mine-jeu990_hit-parade_1_1.html',
+    jeuxAlternatifsApiUrl: 'https://www.jeux-alternatifs.com/Gold-Mine-jeu990_generale_1_1.html#google_vignette'
 };
 
 module.exports = LINKS;

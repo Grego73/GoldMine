@@ -78,6 +78,9 @@
             </div>
 
             <div class="gm-top-actions" style="display:flex; align-items:center; gap:6px;">
+                <button type="button" id="nav-vote-btn" class="ui green mini button" style="margin:0; font-weight:800; padding:5px 10px; white-space:nowrap;" onclick="ouvrirOngletVoteJeuxAlternatifs()">
+                    🗳️ Voter
+                </button>
                 <button id="nav-vip" class="ui yellow mini button" style="margin:0; font-weight:800; padding:5px 10px; white-space:nowrap;" onclick="changerOnglet('vip', this); chargerModuleVip();">
                     👑 VIP (<span id="nav-vip-tokens">0</span> 🪙)
                 </button>
@@ -845,6 +848,7 @@
             <button type="button" class="ui small button rank-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClassement('sub-rank-industrie', this)">⛏️ Exploitation & R&D</button>
             <button type="button" class="ui small button rank-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClassement('sub-rank-alliances', this)">🤝 Consortiums</button>
             <button type="button" class="ui small button rank-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClassement('sub-rank-parrainage', this)">🎁 Parrainage & Recruteurs</button>
+            <button type="button" id="btn-sub-rank-votes" class="ui small button rank-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClassement('sub-rank-votes', this)">🗳️ Vote & Voteurs</button>
             <button type="button" class="ui small button rank-subnav-btn" style="width:100%; margin:0;" onclick="afficherSousOngletClassement('sub-rank-pantheon', this)">🌍 Saison & Panthéon</button>
         </div>
 
@@ -973,6 +977,13 @@
             </div>
         </div>
 
+        <!-- SOUS-ONGLET 4B : VOTE QUOTIDIEN JEUX-ALTERNATIFS & CLASSEMENT DES VOTEURS -->
+        <div id="sub-rank-votes" class="rank-subtab" style="display:none;">
+            <div id="votes-panel-container" class="ui segment mine-card" style="border-left:4px solid #38bdf8;">
+                <p style="color:#a8a29e;">Chargement de l'espace vote & classement...</p>
+            </div>
+        </div>
+
         <!-- SOUS-ONGLET 5 : SAISON MONDIALE & PANTHÉON -->
         <div id="sub-rank-pantheon" class="rank-subtab" style="display:none;">
             <div class="ui segment mine-card" style="border-left: 4px solid #38bdf8;">
@@ -1051,6 +1062,7 @@
             </div>
 
             <div style="display:flex; flex-direction:column; gap:6px;">
+                <a href="#" onclick="event.preventDefault(); ouvrirOngletVoteJeuxAlternatifs();" style="color:#34d399; font-weight:800; text-decoration:none;">🗳️ Voter sur Jeux-Alternatifs</a>
                 <a href="https://www.facebook.com/profile.php?id=61597949047093" target="_blank" rel="noopener noreferrer" style="color:#60a5fa; font-weight:700; text-decoration:none;">📘 Page Officielle Facebook</a>
                 <a href="https://discord.gg/Ee7Vj2ruzZ" target="_blank" rel="noopener noreferrer" style="color:#818cf8; font-weight:700; text-decoration:none;">💬 Serveur Discord Officiel</a>
                 <a href="#" onclick="event.preventDefault(); changerOnglet('forum'); if (typeof chargerModuleForum === 'function') chargerModuleForum();" style="color:#d6d3d1; text-decoration:none;">🏛️ Forum & Entraide</a>

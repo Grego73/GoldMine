@@ -6,6 +6,7 @@ const { synchroniserHorlogeServeur } = require('../utils/gameEngine');
 const { getEtatSaisonMondiale } = require('../utils/worldSeasonEngine');
 const { calculerBonusRecherche } = require('../utils/researchEngine');
 const { verifierEtCrediterParrainage } = require('./authRoutes');
+const LINKS = require('../config/links');
 
 function getSessionUserId(req) {
     if (!req.session) return null;
@@ -2311,6 +2312,193 @@ router.get('/referrals', requireAuth, async (req, res) => {
     } catch (err) {
         console.error('Erreur GET /referrals :', err);
         res.status(500).json({ error: 'Erreur chargement module parrainage' });
+    }
+});
+
+// 13. VOTE QUOTIDIEN JEUX-ALTERNATIFS (VÉRIFICATION API & CLASSEMENT VOTEURS)
+function extraireIpRequeteVote(req) {
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) {
+        return fwd.split(',').at(0).trim();
+    }
+    return (req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/, '').trim();
+}
+
+router.get('/votes', requireAuth, async (req, res) => {
+    try {
+        const userId = req.session.userId;
+        const cfg = getGameConfig();
+
+        const [dejaRes, mesStatsRes, topVoteursRes] = await Promise.all([
+            pool.query(
+                `SELECT id, created_at FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = CURRENT_DATE`,
+                [userId]
+            ),
+            pool.query(
+                `SELECT COUNT(*) AS total_votes,
+                        COUNT(*) FILTER (WHERE DATE_TRUNC('month', vote_date) = DATE_TRUNC('month', CURRENT_DATE)) AS votes_mois,
+                        COALESCE(SUM(recompense_euros), 0) AS total_euros,
+                        COALESCE(SUM(recompense_jetons), 0) AS total_jetons,
+                        COALESCE(SUM(recompense_prestige), 0) AS total_prestige
+                 FROM player_votes
+                 WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS'`,
+                [userId]
+            ),
+            pool.query(`
+                SELECT u.id, u.username,
+                       (m.vip_until IS NOT NULL AND m.vip_until > NOW()) AS vip_actif,
+                       c.tag AS consortium_tag,
+                       COUNT(v.id) FILTER (WHERE DATE_TRUNC('month', v.vote_date) = DATE_TRUNC('month', CURRENT_DATE)) AS votes_mois,
+                       COUNT(v.id) AS total_votes,
+                       COALESCE(SUM(v.recompense_euros), 0) AS total_euros,
+                       COALESCE(SUM(v.recompense_jetons), 0) AS total_jetons,
+                       MAX(v.created_at) AS dernier_vote_at
+                FROM users u
+                JOIN player_votes v ON v.user_id = u.id AND v.site_source = 'JEUX_ALTERNATIFS'
+                LEFT JOIN mines m ON m.user_id = u.id
+                LEFT JOIN consortium_members cm ON cm.user_id = u.id
+                LEFT JOIN consortiums c ON c.id = cm.consortium_id
+                WHERE u.is_banned = FALSE AND COALESCE(u.is_bot, FALSE) = FALSE
+                GROUP BY u.id, u.username, m.vip_until, c.tag
+                ORDER BY votes_mois DESC, total_votes DESC, dernier_vote_at ASC, u.id ASC
+                LIMIT 25
+            `)
+        ]);
+
+        const ms = mesStatsRes.rows.at(0) || {};
+        res.json({
+            voteUrl: LINKS.jeuxAlternatifsVoteUrl,
+            aVoteAujourdhui: dejaRes.rows.length > 0,
+            recompenses: {
+                euros: Math.round(parseFloat(cfg.voteRecompenseEuros) || 10000),
+                jetons: parseInt(cfg.voteRecompenseJetons, 10) || 3,
+                prestige: parseInt(cfg.voteRecompensePrestige, 10) || 5
+            },
+            mesStats: {
+                totalVotes: parseInt(ms.total_votes, 10) || 0,
+                votesMois: parseInt(ms.votes_mois, 10) || 0,
+                totalEuros: Math.round(parseFloat(ms.total_euros) || 0),
+                totalJetons: parseInt(ms.total_jetons, 10) || 0,
+                totalPrestige: parseInt(ms.total_prestige, 10) || 0
+            },
+            classementVoteurs: topVoteursRes.rows
+        });
+    } catch (err) {
+        console.error('Erreur GET /votes :', err);
+        res.status(500).json({ error: 'Erreur chargement module de vote' });
+    }
+});
+
+router.post('/votes/claim', requireAuth, async (req, res) => {
+    const userId = req.session.userId;
+    const cfg = getGameConfig();
+    const idJeu = parseInt(cfg.jacJeuId, 10) || 990;
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const userRes = await client.query('SELECT username, last_ip, register_ip FROM users WHERE id = $1 FOR UPDATE', [userId]);
+        if (userRes.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Compte introuvable.' });
+        }
+        const user = userRes.rows.at(0);
+
+        const dejaRes = await client.query(
+            `SELECT id FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = CURRENT_DATE`,
+            [userId]
+        );
+        if (dejaRes.rows.length > 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Vous avez déjà validé votre vote quotidien aujourd’hui ! Revenez demain.' });
+        }
+
+        const ipCandidates = Array.from(new Set(
+            [extraireIpRequeteVote(req), user.last_ip, user.register_ip]
+                .map(ip => String(ip || '').trim())
+                .filter(ip => ip && ip !== '127.0.0.1' && ip !== '::1')
+        ));
+
+        let voteConfirme = idJeu <= 0;
+        let ipRetenue = ipCandidates.at(0) || '';
+        const dateVoteStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+
+        if (!voteConfirme && ipCandidates.length > 0) {
+            for (const ipTest of ipCandidates) {
+                try {
+                    const bodyParams = new URLSearchParams({
+                        nomFonction: 'IPVote',
+                        idJeu: String(idJeu),
+                        dateVote: dateVoteStr,
+                        IP: ipTest
+                    });
+                    const apiRes = await fetch(LINKS.jeuxAlternatifsApiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: bodyParams.toString()
+                    });
+                    if (apiRes.ok) {
+                        const rawTxt = await apiRes.text();
+                        let parsed = null;
+                        try { parsed = JSON.parse(rawTxt); } catch (eJson) {}
+                        const okApi = parsed
+                            ? (parsed.contenu === true || parsed.contenu === 'true' || parsed.contenu === 1 || parsed.vote === true || parsed.status === true)
+                            : /true|"contenu"\s*:\s*1/i.test(rawTxt);
+                        if (okApi) {
+                            voteConfirme = true;
+                            ipRetenue = ipTest;
+                            break;
+                        }
+                    }
+                } catch (errApi) {
+                    console.warn('Avertissement API Jeux-Alternatifs :', errApi.message);
+                }
+            }
+        }
+
+        if (!voteConfirme) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                error: 'Vote non encore détecté sur Jeux-Alternatifs pour votre IP aujourd’hui. Cliquez d’abord sur « 1. Voter sur Jeux-Alternatifs », validez le vote sur leur page, puis cliquez sur « 2. Vérifier & Réclamer » !'
+            });
+        }
+
+        const gainEuros = Math.max(0, Math.round(parseFloat(cfg.voteRecompenseEuros) || 10000));
+        const gainJetons = Math.max(0, parseInt(cfg.voteRecompenseJetons, 10) || 3);
+        const gainPrestige = Math.max(0, parseInt(cfg.voteRecompensePrestige, 10) || 5);
+
+        await client.query(
+            `INSERT INTO player_votes (user_id, site_source, vote_date, ip_voter, recompense_euros, recompense_jetons, recompense_prestige)
+             VALUES ($1, 'JEUX_ALTERNATIFS', CURRENT_DATE, $2, $3, $4, $5)`,
+            [userId, ipRetenue, gainEuros, gainJetons, gainPrestige]
+        );
+
+        await client.query(
+            `UPDATE mines
+             SET argent = argent + $1,
+                 vip_tokens = COALESCE(vip_tokens, 0) + $2,
+                 prestige_points = COALESCE(prestige_points, 0) + $3
+             WHERE user_id = $4`,
+            [gainEuros, gainJetons, gainPrestige, userId]
+        );
+
+        const msg = `🗳️ Vote quotidien Jeux-Alternatifs validé : +${gainEuros.toLocaleString()} €, +${gainJetons} 🪙 Jetons VIP et +${gainPrestige} pts Prestige ! Merci pour votre soutien !`;
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'VIP', $3)`,
+            [userId, user.username, msg]
+        );
+
+        await client.query('COMMIT');
+        res.json({ success: true, message: msg });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        if (err && err.code === '23505') {
+            return res.status(400).json({ error: 'Vous avez déjà validé votre vote quotidien aujourd’hui !' });
+        }
+        console.error('Erreur POST /votes/claim :', err);
+        res.status(500).json({ error: 'Erreur lors de la validation du vote' });
+    } finally {
+        client.release();
     }
 });
 
