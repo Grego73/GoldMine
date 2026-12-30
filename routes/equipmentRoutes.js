@@ -1695,18 +1695,30 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
                 return res.status(400).json({ error: 'Engins à ajouter introuvables.' });
             }
 
-            const refParc = parseInt(ref.parcelle_index, 10);
-            const refUsure = Math.round(parseFloat(ref.usure_actuelle) || 0);
-            const refCat = parseInt(ref.catalog_id, 10);
+            const membreActifLot = membres.find(m => m.statut === 'ACTIF') || ref;
+            const refParc = parseInt(membreActifLot.parcelle_index, 10);
+            const refUsure = Math.round(parseFloat(membreActifLot.usure_actuelle) || 0);
+            const refCat = parseInt(membreActifLot.catalog_id, 10);
+
+            if ((membres.length + idsAjouter.length) > maxEnginsLot) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Limite atteinte : maximum ${maxEnginsLot} engins par lot VIP.` });
+            }
 
             for (const c of candRes.rows) {
                 if (c.statut !== 'ACTIF' || c.lot_id) {
                     await client.query('ROLLBACK');
                     return res.status(400).json({ error: `${c.nom} n'est pas libre (statut ${c.statut} ou déjà dans un lot).` });
                 }
-                if (parseInt(c.parcelle_index, 10) !== refParc) {
+                const cParc = parseInt(c.parcelle_index, 10);
+                if (cParc !== refParc && cParc !== -1) {
                     await client.query('ROLLBACK');
-                    return res.status(400).json({ error: `${c.nom} doit être sur le même emplacement que le lot.` });
+                    return res.status(400).json({ error: `${c.nom} est affecté à un autre chantier : rapatriez-le d'abord au Dépôt.` });
+                }
+                const errForC = await verifierForeuseDisponiblePourRetrait(client, userId, c);
+                if (errForC) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: errForC });
                 }
                 if (ref.lot_type === 'HOMOGENE' && (parseInt(c.catalog_id, 10) !== refCat || Math.round(parseFloat(c.usure_actuelle) || 0) !== refUsure)) {
                     await client.query('ROLLBACK');
@@ -1718,12 +1730,40 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
                 }
             }
 
+            if (refParc >= 0) {
+                const { mine } = await verifierPassVipActif(client, userId);
+                const errPlafAdd = await verifierPlafondDebitParcelle(client, userId, mine, refParc, candRes.rows);
+                if (errPlafAdd) {
+                    await client.query('ROLLBACK');
+                    return res.status(400).json({ error: errPlafAdd });
+                }
+                const niv = Math.min(10, Math.max(1, parseInt(mine.niveau, 10) || 1));
+                const palier = (niv - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
+                const maxP = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palier;
+                const maxM = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palier;
+                const maxG = Math.min(1000, (parseFloat(cfg.profondeurMaxForageGeant) || 60) + palier);
+                const prof = parseInt(mine.parcelles?.at(refParc)?.profondeurMetres, 10) || 20;
+                for (const c of candRes.rows) {
+                    if (normaliserMaillonLot(c.categorie) === 'Forage') {
+                        const g = (c.gabarit || '').toLowerCase();
+                        const capMax = g.includes('g') ? maxG : (g === 'moyen' ? maxM : maxP);
+                        if (capMax < prof) {
+                            await client.query('ROLLBACK');
+                            return res.status(400).json({ error: `⛔ Foreuse ${c.nom} (${capMax} m) incompatible avec ce secteur (${prof} m).` });
+                        }
+                    }
+                }
+            }
+
             await client.query(
-                `UPDATE player_fleet SET lot_id = $1, lot_nom = $2, lot_type = $3 WHERE owner_id = $4 AND id = ANY($5::int[])`,
-                [lotId, ref.lot_nom, ref.lot_type, userId, idsAjouter]
+                `UPDATE player_fleet SET lot_id = $1, lot_nom = $2, lot_type = $3, parcelle_index = $4 WHERE owner_id = $5 AND id = ANY($6::int[])`,
+                [lotId, ref.lot_nom, ref.lot_type, refParc, userId, idsAjouter]
             );
+            const aDesForeusesAdd = candRes.rows.some(c => normaliserMaillonLot(c.categorie) === 'Forage');
+            await logEquipement(client, userId, `➕ +${idsAjouter.length} engin(s) ajouté(s) au lot VIP "${ref.lot_nom}".`);
             await client.query('COMMIT');
-            return res.json({ success: true, message: `➕ +${idsAjouter.length} engin(s) ajouté(s) au lot "${ref.lot_nom}".` });
+            if (aDesForeusesAdd && refParc >= 0) await recalculerCarottageSecteur(userId, refParc);
+            return res.json({ success: true, message: `➕ +${idsAjouter.length} engin(s) ajouté(s) au lot "${ref.lot_nom}" !` });
         }
 
         if (action === 'ADD_CHAINS') {

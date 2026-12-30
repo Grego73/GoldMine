@@ -1205,7 +1205,8 @@ function rendreMesLotsVip() {
                 listeParcelles.map((sec, idx) => `<option value="${idx}" ${idx === pIdx ? 'selected' : ''}>🗺️ ${sec.nom}</option>`).join('');
 
             const compatiblesAjout = libres.filter(c => {
-                if (parseInt(c.parcelle_index, 10) !== pIdx) return false;
+                const cp = parseInt(c.parcelle_index, 10);
+                if (pIdx === -1 ? cp !== -1 : (cp !== pIdx && cp !== -1)) return false;
                 if (lot.lotType === 'HOMOGENE') {
                     return parseInt(c.catalog_id, 10) === parseInt(ref.catalog_id, 10) &&
                         Math.round(parseFloat(c.usure_actuelle) || 0) === Math.round(parseFloat(ref.usure_actuelle) || 0);
@@ -1216,18 +1217,17 @@ function rendreMesLotsVip() {
                 return true;
             });
 
-            const optsAjout = compatiblesAjout.map(c =>
-                `<option value="${c.id}">#${c.id} — ${c.nom} (${Math.round(parseFloat(c.usure_actuelle) || 0)}% usure)</option>`
-            ).join('');
+            const optsAjout = compatiblesAjout.map(c => {
+                const cp = parseInt(c.parcelle_index, 10);
+                const locTag = cp < 0 ? 'Dépôt' : (listeParcelles.at(cp)?.nom || `Secteur ${String.fromCharCode(65 + cp)}`);
+                return `<option value="${c.id}">#${c.id} — ${c.nom} (${c.categorie} • ${Math.round(parseFloat(c.usure_actuelle) || 0)}% • ${locTag})</option>`;
+            }).join('');
 
-            const estChaineLot = lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE';
             const membresTriesRetrait = [...lot.membres].sort((a, b) => {
                 const prio = (s) => (s === 'EN_PANNE' ? 0 : s === 'EN_REPARATION' ? 1 : 2);
                 return prio(a.statut) - prio(b.statut) || (a.id - b.id);
             });
-            const membresPourSelect = estChaineLot
-                ? membresTriesRetrait.filter(m => m.statut !== 'ACTIF')
-                : membresTriesRetrait;
+            const membresPourSelect = membresTriesRetrait;
 
             const optsRetirer = membresPourSelect.map(m => {
                 const tagSt = m.statut === 'EN_PANNE' ? ' 🚨 PANNE' : m.statut === 'EN_REPARATION' ? ' 🔧 ATELIER' : '';
@@ -1265,7 +1265,11 @@ function rendreMesLotsVip() {
                             const stTag = m.statut === 'EN_PANNE' ? ' 🚨 PANNE' : m.statut === 'EN_REPARATION' ? ' 🔧 ATELIER' : '';
                             const stColor = m.statut === 'EN_PANNE' ? 'red' : m.statut === 'EN_REPARATION' ? 'orange' : 'basic';
                             const estPreselect = Number(m.id) === Number(idPreselect);
-                            return `<span class="ui mini ${stColor} label lot-member-badge-${lot.lotId}" data-mid="${m.id}" onclick="selectionnerEnginDansLot('${lot.lotId}', ${m.id})" title="Cliquer pour sélectionner #${m.id}" style="margin:2px; cursor:pointer; ${estPreselect ? 'outline:2px solid #fbbf24;' : ''}">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%${stTag})</span>`;
+                            return `<span class="ui mini ${stColor} label lot-member-badge-${lot.lotId}" data-mid="${m.id}" style="display:inline-flex; align-items:center; gap:5px; margin:2px; ${estPreselect ? 'outline:2px solid #fbbf24;' : ''}">
+                                <input type="checkbox" class="lot-rem-chk-${lot.lotId}" value="${m.id}" title="Cocher pour retirer plusieurs engins" style="cursor:pointer; margin:0;">
+                                <span onclick="selectionnerEnginDansLot('${lot.lotId}', ${m.id})" title="Cliquer pour sélectionner #${m.id}" style="cursor:pointer;">#${m.id} ${m.nom} (${Math.round(parseFloat(m.usure_actuelle) || 0)}%${stTag})</span>
+                                <button type="button" onclick="retirerEnginUniqueLotVip('${lot.lotId}', ${m.id})" title="Retirer #${m.id} du lot" style="background:rgba(239,68,68,0.25); color:#fca5a5; border:1px solid #ef4444; border-radius:3px; padding:0 4px; font-weight:800; cursor:pointer; line-height:1.2;">×</button>
+                            </span>`;
                         }).join('');
 
                         return `
@@ -1443,26 +1447,37 @@ function rendreMesLotsVip() {
                     <div id="lot-body-${lot.lotId}" style="display:${estDeplie ? 'block' : 'none'};">
                         <div style="margin-bottom:10px;">${listeDetails}</div>
 
-                        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:#141210; padding:8px 10px; border-radius:6px; border:1px solid #292524;">
-                            <div style="display:flex; align-items:center; gap:6px;">
-                                ${blocAjoutHtml}
+                        <div style="display:flex; flex-direction:column; gap:8px; background:#141210; padding:8px 10px; border-radius:6px; border:1px solid #292524;">
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+                                <div style="display:flex; align-items:center; gap:6px;">
+                                    ${blocAjoutHtml}
+                                </div>
+
+                                <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; flex:1; min-width:260px;">
+                                    ${membresPourSelect.length > 0 ? `
+                                        <select id="lot-rem-sel-${lot.lotId}" onchange="selectionnerEnginDansLot('${lot.lotId}', this.value)" style="max-width:260px; min-width:150px; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                                            ${optsRetirer}
+                                        </select>
+                                        <button type="button" class="ui mini orange button" style="margin:0;" title="Retirer les engins cochés ou l'engin sélectionné" onclick="modifierLotVip('${lot.lotId}', 'REMOVE')">➖ Enlever</button>
+                                        ${(nbPannesLot + nbRepLot) > 0 ? `<button type="button" class="ui mini teal button" style="margin:0;" title="Sortir l'engin sélectionné (panne/atelier) et le remplacer par un engin libre équivalent" onclick="modifierLotVip('${lot.lotId}', 'REPLACE_DEFECTIVE')">🔄 Remplacer</button>` : ''}
+                                    ` : ''}
+                                </div>
+
+                                <div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; margin-left:auto;">
+                                    <input type="number" id="lot-split-qty-${lot.lotId}" min="1" max="${Math.max(1, lot.membres.length - 1)}" value="1" style="width:58px; padding:4px 6px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:4px; text-align:center; font-weight:700;">
+                                    <span style="color:#a8a29e; font-size:0.82em;">${uniteSplit}</span>
+                                    <button type="button" class="ui mini purple button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'SPLIT')" ${lot.membres.length < 2 ? 'disabled' : ''}>✂️ Diviser</button>
+                                </div>
                             </div>
 
-                            <div style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; flex:1; min-width:260px;">
-                                ${membresPourSelect.length > 0 ? `
-                                    <select id="lot-rem-sel-${lot.lotId}" onchange="selectionnerEnginDansLot('${lot.lotId}', this.value)" style="max-width:260px; min-width:150px; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
-                                        ${optsRetirer}
-                                    </select>
-                                    ${!estChaineLot ? `<button type="button" class="ui mini orange button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'REMOVE')">➖ Enlever</button>` : ''}
-                                    ${(nbPannesLot + nbRepLot) > 0 ? `<button type="button" class="ui mini teal button" style="margin:0;" title="Sortir l'engin sélectionné (panne/atelier) et le remplacer par un engin libre équivalent" onclick="modifierLotVip('${lot.lotId}', 'REPLACE_DEFECTIVE')">🔄 Remplacer</button>` : ''}
-                                ` : `<span style="color:#34d399; font-size:0.84em;">✅ Chaîne opérationnelle (aucun engin à remplacer)</span>`}
-                            </div>
-
-                            <div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; margin-left:auto;">
-                                <input type="number" id="lot-split-qty-${lot.lotId}" min="1" max="${Math.max(1, lot.membres.length - 1)}" value="1" style="width:58px; padding:4px 6px; background:#1c1917; color:#fbbf24; border:1px solid #57534e; border-radius:4px; text-align:center; font-weight:700;">
-                                <span style="color:#a8a29e; font-size:0.82em;">${uniteSplit}</span>
-                                <button type="button" class="ui mini purple button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'SPLIT')" ${lot.membres.length < 2 ? 'disabled' : ''}>✂️ Diviser</button>
-                            </div>
+                            ${lot.lotType !== 'HOMOGENE' ? `
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding-top:6px; border-top:1px dashed #292524;">
+                                <span style="color:#a8a29e; font-size:0.82em; font-weight:700;">➕ Ajouter engin(s) libre(s) (Ctrl+clic pour plusieurs) :</span>
+                                <select id="lot-add-sel-${lot.lotId}" multiple size="2" style="flex:1; min-width:220px; padding:3px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
+                                    ${optsAjout || '<option value="">Aucun engin libre au dépôt ou sur ce secteur</option>'}
+                                </select>
+                                <button type="button" class="ui mini green button" style="margin:0;" onclick="modifierLotVip('${lot.lotId}', 'ADD')" ${!optsAjout ? 'disabled' : ''}>➕ Ajouter sélection</button>
+                            </div>` : ''}
                         </div>
                     </div>
                 </div>
@@ -1669,16 +1684,42 @@ async function actionLotVip(lotId, action, parcelleIndex = null) {
     if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
 }
 
+async function retirerEnginUniqueLotVip(lotId, fleetId) {
+    const res = await fetch('/api/equipment/vip-lots/modify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lotId, action: 'REMOVE', fleetIds: Array.of(parseInt(fleetId, 10)) })
+    });
+    const data = await res.json();
+    notifierEq(data);
+    await chargerModuleMateriel();
+    if (typeof chargerEtatJeu === 'function') await chargerEtatJeu();
+}
+
 async function modifierLotVip(lotId, action) {
     let payload = { lotId, action };
     if (action === 'ADD') {
-        const idAdd = parseInt(document.getElementById(`lot-add-sel-${lotId}`)?.value, 10);
-        if (!idAdd) return;
-        payload.fleetIds = Array.of(idAdd);
+        const selAdd = document.getElementById(`lot-add-sel-${lotId}`);
+        const idsMulti = selAdd
+            ? Array.from(selAdd.selectedOptions).map(o => parseInt(o.value, 10)).filter(id => !isNaN(id) && id > 0)
+            : new Array();
+        if (idsMulti.length === 0) return;
+        payload.fleetIds = idsMulti;
     } else if (action === 'ADD_CHAINS') {
         const elChains = document.getElementById(`lot-add-chains-${lotId}`);
         payload.chainCount = elChains ? (parseInt(elChains.value, 10) || 1) : 1;
-    } else if (action === 'REMOVE' || action === 'REPLACE_DEFECTIVE') {
+    } else if (action === 'REMOVE') {
+        const coches = Array.from(document.querySelectorAll(`.lot-rem-chk-${CSS.escape(String(lotId))}:checked`))
+            .map(chk => parseInt(chk.value, 10))
+            .filter(id => !isNaN(id) && id > 0);
+        if (coches.length > 0) {
+            payload.fleetIds = coches;
+        } else {
+            const idRem = parseInt(document.getElementById(`lot-rem-sel-${lotId}`)?.value, 10);
+            if (!idRem) return;
+            payload.fleetIds = Array.of(idRem);
+        }
+    } else if (action === 'REPLACE_DEFECTIVE') {
         const idRem = parseInt(document.getElementById(`lot-rem-sel-${lotId}`)?.value, 10);
         if (!idRem) return;
         payload.fleetIds = Array.of(idRem);
