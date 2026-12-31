@@ -3342,9 +3342,13 @@ function rendreChantierSecteur(idx) {
     }
 
     const tbody = document.getElementById('sector-assigned-tbody');
-    const affectesFiltres = etapeChantierFiltre === 'TOUTES'
-        ? st.affectes
-        : st.affectes.filter(e => correspondEtapeEngin(e.categorie, etapeChantierFiltre));
+    const affectesFiltres = (etapeChantierFiltre === 'TOUTES'
+        ? [...st.affectes]
+        : st.affectes.filter(e => correspondEtapeEngin(e.categorie, etapeChantierFiltre))
+    ).sort((a, b) => {
+        const prio = (s) => (s === 'EN_PANNE' ? 0 : s === 'EN_REPARATION' ? 1 : 2);
+        return prio(a.statut) - prio(b.statut) || (Number(a.id) - Number(b.id));
+    });
 
     if (affectesFiltres.length === 0) {
         tbody.innerHTML = `<tr><td colspan="${estVipChantier ? 5 : 4}" style="text-align:center;color:#a8a29e;">Aucun engin affecté à ce secteur${etapeChantierFiltre !== 'TOUTES' ? ' pour l’étape ' + etapeChantierFiltre : ''}.</td></tr>`;
@@ -3381,16 +3385,26 @@ function rendreChantierSecteur(idx) {
                         </div>
                         <small style="color:#a8a29e;">Plage : ${vMin} à ${vMax} t/h</small>
                    </td>`;
+            const estEnPanneRow = e.statut === 'EN_PANNE';
+            const estEnRepRow = e.statut === 'EN_REPARATION';
+            const usurePctRow = Math.round(e.usure_actuelle || 0);
+            const badgeEtatRow = estEnPanneRow
+                ? `<div style="margin-top:4px;"><span class="ui red mini label">🚨 EN PANNE</span></div>${e.panne_motif ? `<small style="color:#fca5a5; display:block; margin-top:2px;">${e.panne_motif}</small>` : ''}`
+                : estEnRepRow
+                ? `<div style="margin-top:4px;"><span class="ui orange mini label">🔧 EN ATELIER</span></div>`
+                : '';
             const badgeLotRow = estDansLotRow ? `<div style="margin-top:3px;"><span class="ui purple mini label">📦 ${e.lot_nom || 'Lot VIP'}</span></div>` : '';
-            const tdDeplacerRow = estDansLotRow
+            const tdDeplacerRow = estEnPanneRow
+                ? `<td><button type="button" class="ui mini red button" style="margin:0;" onclick="allerVersMissionTutoriel('materiel')">🔧 Réparer / Évacuer</button></td>`
+                : estDansLotRow
                 ? `<td><span style="color:#c084fc; font-size:0.82em;">Géré par le lot ci-dessus</span></td>`
                 : `<td><select onchange="affecterEnginSecteur('${e.targetType}', ${e.id}, this.value)">${optionsSecteurs}</select></td>`;
             return `
-                <tr>
+                <tr style="${estEnPanneRow ? 'background:rgba(239,68,68,0.14);' : ''}">
                     ${tdCheck}
                     <td><strong>${e.nom}</strong><br><small style="color:#a8a29e;">${e.categorie} (${e.gabarit || 'Moyen'})</small>${badgeLotRow}${badgeManqueEq}</td>
                     ${tdRegime}
-                    <td>Usure : <strong>${Math.round(e.usure_actuelle || 0)}%</strong></td>
+                    <td>Usure : <strong style="color:${estEnPanneRow || usurePctRow >= 80 ? '#f87171' : '#f5f5f4'};">${usurePctRow}%</strong>${badgeEtatRow}</td>
                     ${tdDeplacerRow}
                 </tr>
             `;
