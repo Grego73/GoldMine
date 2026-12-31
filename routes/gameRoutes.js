@@ -2426,24 +2426,23 @@ router.post('/votes/claim', requireAuth, async (req, res) => {
         if (!voteConfirme && ipCandidates.length > 0) {
             for (const ipTest of ipCandidates) {
                 try {
-                    const bodyParams = new URLSearchParams({
+                    const queryParams = new URLSearchParams({
                         nomFonction: 'IPVote',
                         idJeu: String(idJeu),
                         dateVote: dateVoteStr,
                         IP: ipTest
                     });
-                    const apiRes = await fetch(LINKS.jeuxAlternatifsApiUrl, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: bodyParams.toString()
+                    const apiRes = await fetch(`${LINKS.jeuxAlternatifsApiUrl}?${queryParams.toString()}`, {
+                        method: 'GET',
+                        headers: { 'Accept': 'application/json, text/plain, */*' }
                     });
                     if (apiRes.ok) {
                         const rawTxt = await apiRes.text();
                         let parsed = null;
                         try { parsed = JSON.parse(rawTxt); } catch (eJson) {}
                         const okApi = parsed
-                            ? (parsed.contenu === true || parsed.contenu === 'true' || parsed.contenu === 1 || parsed.vote === true || parsed.status === true)
-                            : /true|"contenu"\s*:\s*1/i.test(rawTxt);
+                            ? (parsed.contenu === true || parsed.contenu === 'true' || parsed.contenu === 1 || parsed.contenu === '1')
+                            : /"contenu"\s*:\s*(true|1|"true"|"1")/i.test(rawTxt);
                         if (okApi) {
                             voteConfirme = true;
                             ipRetenue = ipTest;
