@@ -227,7 +227,7 @@ router.get('/state', requireAuth, async (req, res) => {
             : [];
 
         const voteAujRes = await pool.query(
-            `SELECT COUNT(*) AS cnt FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = CURRENT_DATE`,
+            `SELECT COUNT(*) AS cnt FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND created_at >= NOW() - INTERVAL '24 hours'`,
             [req.session.userId]
         );
         const aVoteAuj = (parseInt(voteAujRes.rows.at(0)?.cnt, 10) || 0) >= 1;
@@ -1384,7 +1384,7 @@ router.post('/claim-daily', requireAuth, async (req, res) => {
             labelContrat = 'Maintenance & Moral d’Équipe';
         } else if (missionId === 4) {
             const vCheckRes = await client.query(
-                `SELECT COUNT(*) AS cnt FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = CURRENT_DATE`,
+                `SELECT COUNT(*) AS cnt FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND created_at >= NOW() - INTERVAL '24 hours'`,
                 [userId]
             );
             pret = (parseInt(vCheckRes.rows.at(0)?.cnt, 10) || 0) >= 1;
