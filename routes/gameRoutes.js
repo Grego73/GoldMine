@@ -226,6 +226,12 @@ router.get('/state', requireAuth, async (req, res) => {
             ? rawClaimed.slice(prefixeJour.length).split(',').filter(Boolean).map(n => parseInt(n, 10))
             : [];
 
+        const voteAujRes = await pool.query(
+            `SELECT COUNT(*) AS cnt FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = CURRENT_DATE`,
+            [req.session.userId]
+        );
+        const aVoteAuj = (parseInt(voteAujRes.rows.at(0)?.cnt, 10) || 0) >= 1;
+
         const cibleOrJour = Math.max(15, Math.round(25 * nivActuel));
         const primeQuotidienneBase = Math.round((parseFloat(cfg.recompenseContratQuotidienBase) || 4500) * nivActuel);
         const prestigeQuotidien = parseInt(cfg.bonusPrestigeContratQuotidien, 10) || 5;
@@ -266,6 +272,19 @@ router.get('/state', requireAuth, async (req, res) => {
                 reclame: claimedIds.includes(3),
                 gainEuros: Math.round(primeQuotidienneBase * 1.1),
                 gainPrestige: prestigeQuotidien
+            },
+            {
+                id: 4,
+                titre: 'Soutien & Vote Jeux-Alternatifs',
+                desc: 'Effectuer et valider votre vote quotidien pour Gold Mine sur Jeux-Alternatifs.',
+                actuel: aVoteAuj ? 1 : 0,
+                cible: 1,
+                unite: 'vote',
+                pret: aVoteAuj,
+                reclame: claimedIds.includes(4),
+                gainEuros: Math.round(primeQuotidienneBase * 0.8),
+                gainPrestige: prestigeQuotidien,
+                actionOnglet: 'votes'
             }
         ];
 
@@ -1302,7 +1321,7 @@ router.post('/claim-tutorial', requireAuth, async (req, res) => {
 router.post('/claim-daily', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     const missionId = parseInt(req.body.missionId, 10);
-    if (![1, 2, 3].includes(missionId)) return res.status(400).json({ error: 'Contrat quotidien invalide.' });
+    if (![1, 2, 3, 4].includes(missionId)) return res.status(400).json({ error: 'Contrat quotidien invalide.' });
 
     const cfg = getGameConfig();
     const client = await pool.connect();
@@ -1361,11 +1380,20 @@ router.post('/claim-daily', requireAuth, async (req, res) => {
             labelContrat = 'Trésorerie & Négociation';
         } else if (missionId === 3) {
             pret = (parseFloat(mine.usure) || 0) <= 35 && (parseFloat(mine.moral) || 0) >= 80;
-            gainEuros = Math.round(primeBase * 1.1);
+            gainEuros = Math.round(primeQuotidienneBase * 1.1);
             labelContrat = 'Maintenance & Moral d’Équipe';
+        } else if (missionId === 4) {
+            const vCheckRes = await client.query(
+                `SELECT COUNT(*) AS cnt FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = CURRENT_DATE`,
+                [userId]
+            );
+            pret = (parseInt(vCheckRes.rows.at(0)?.cnt, 10) || 0) >= 1;
+            gainEuros = Math.round(primeQuotidienneBase * 0.8);
+            labelContrat = 'Soutien & Vote Jeux-Alternatifs';
         }
 
         if (!pret) {
+
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Objectif du contrat quotidien non encore atteint !' });
         }

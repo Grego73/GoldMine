@@ -987,7 +987,7 @@ function afficherTutoriel() {
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <button type="button" class="ui ${nbDailiesReady > 0 ? 'green' : 'teal'} button" onclick="toggleContratsQuotidiens()">
-                        📋 Contrats du Jour (${nbDailiesDone}/3)${nbDailiesReady > 0 ? ` • 🎁 ${nbDailiesReady} prêt(s)` : ''} ${window._dailyMissionsOpen ? '▲' : '▼'}
+                        📋 Contrats du Jour (${nbDailiesDone}/${dailies.length || 4})${nbDailiesReady > 0 ? ` • 🎁 ${nbDailiesReady} prêt(s)` : ''} ${window._dailyMissionsOpen ? '▲' : '▼'}
                     </button>
                     <a href="/regles.html#guide" class="ui blue button">📘 Guide</a>
                     ${btnHtml}
@@ -1002,20 +1002,22 @@ function afficherTutoriel() {
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                 <button type="button" class="ui ${nbDailiesReady > 0 ? 'green' : 'teal'} button" onclick="toggleContratsQuotidiens()">
-                    📋 Contrats du Jour (${nbDailiesDone}/3)${nbDailiesReady > 0 ? ` • 🎁 ${nbDailiesReady} prêt(s)` : ''} ${window._dailyMissionsOpen ? '▲' : '▼'}
+                    📋 Contrats du Jour (${nbDailiesDone}/${dailies.length || 4})${nbDailiesReady > 0 ? ` • 🎁 ${nbDailiesReady} prêt(s)` : ''} ${window._dailyMissionsOpen ? '▲' : '▼'}
                 </button>
                 <a href="/regles.html#guide" class="ui blue button">📘 Guide</a>
             </div>
         `;
 
     const dailiesBoxHtml = window._dailyMissionsOpen && dailies.length > 0
-        ? `<div style="margin-top:12px; padding-top:12px; border-top:1px solid #44403c; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px;">
+        ? `<div style="margin-top:12px; padding-top:12px; border-top:1px solid #44403c; display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:10px;">
             ${dailies.map(d => {
                 const pct = Math.min(100, Math.round((Math.min(d.actuel, d.cible) / Math.max(1, d.cible)) * 100));
                 const actionBtn = d.reclame
                     ? `<span class="ui green mini label">✅ Encaissé aujourd'hui</span>`
                     : d.pret
                     ? `<button class="ui mini green button" style="margin:0;" onclick="reclamerContratQuotidien(${d.id})">🎁 Encaisser (+${d.gainEuros.toLocaleString()} € & +${d.gainPrestige} pts)</button>`
+                    : d.actionOnglet === 'votes'
+                    ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;"><span style="font-size:0.84em; color:#a8a29e;">Progression : <strong style="color:#fbbf24;">0 / 1 vote</strong></span><button type="button" class="ui mini blue button" style="margin:0;" onclick="ouvrirOngletVoteJeuxAlternatifs()">🗳️ Voter</button></div>`
                     : `<span style="font-size:0.84em; color:#a8a29e;">Progression : <strong style="color:#fbbf24;">${d.actuel} / ${d.cible} ${d.unite}</strong> (${pct}%)</span>`;
                 return `
                     <div style="background:#141210; border:1px solid ${d.pret && !d.reclame ? '#10b981' : '#292524'}; border-radius:6px; padding:10px;">
