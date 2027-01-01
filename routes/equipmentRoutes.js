@@ -1411,10 +1411,11 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
     const plafondDebitTh = Math.max(plancherUnEnginTh, Math.round(masseRestante / heuresMinChantier));
 
     const existFleetRes = await db.query(
-        `SELECT categorie, gabarit, vitesse_min_th, vitesse_max_th, COALESCE(vitesse_reglee_th, vitesse_max_th, 0) AS vit
-         FROM player_fleet
-         WHERE owner_id = $1 AND parcelle_index = $2 AND statut IN ('ACTIF', 'EN_PANNE')
-           AND ($3::text IS NULL OR lot_id IS NULL OR lot_id <> $3)`,
+        `SELECT f.categorie, COALESCE(c.gabarit, 'Moyen') AS gabarit, f.vitesse_min_th, f.vitesse_max_th, COALESCE(f.vitesse_reglee_th, f.vitesse_max_th, 0) AS vit
+         FROM player_fleet f
+         LEFT JOIN equipment_catalog c ON c.id = f.catalog_id
+         WHERE f.owner_id = $1 AND f.parcelle_index = $2 AND f.statut IN ('ACTIF', 'EN_PANNE')
+           AND ($3::text IS NULL OR f.lot_id IS NULL OR f.lot_id <> $3)`,
         [userId, pIdx, lotIdExclu]
     );
     const existRentRes = await db.query(
@@ -1520,20 +1521,21 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
         if (prevIdx !== pIdx) {
             const engVitRes = targetType === 'RENTAL'
                 ? await pool.query(
-                    `SELECT r.categorie, COALESCE(f.gabarit, c.gabarit, 'Moyen') AS gabarit,
+                    `SELECT r.categorie, COALESCE(c.gabarit, 'Moyen') AS gabarit,
                             COALESCE(r.vitesse_min_th, 1) AS vitesse_reglee_th,
                             r.vitesse_min_th, r.vitesse_max_th
                      FROM active_rentals r
-                     LEFT JOIN player_fleet f ON f.id = r.fleet_id
                      LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
                      WHERE r.id = $1`,
                     [targetId]
                 )
                 : await pool.query(
-                    `SELECT categorie, gabarit,
-                            COALESCE(vitesse_min_th, 1) AS vitesse_reglee_th,
-                            vitesse_min_th, vitesse_max_th
-                     FROM player_fleet WHERE id = $1`,
+                    `SELECT f.categorie, COALESCE(c.gabarit, 'Moyen') AS gabarit,
+                            COALESCE(f.vitesse_min_th, 1) AS vitesse_reglee_th,
+                            f.vitesse_min_th, f.vitesse_max_th
+                     FROM player_fleet f
+                     LEFT JOIN equipment_catalog c ON c.id = f.catalog_id
+                     WHERE f.id = $1`,
                     [targetId]
                 );
             const errPlafond = await verifierPlafondDebitParcelle(pool, userId, mineRes.rows.at(0), pIdx, engVitRes.rows);
