@@ -1573,8 +1573,8 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
 
         await pool.query(
             `UPDATE ${table}
-             SET parcelle_index = $1,
-                 vitesse_reglee_th = CASE WHEN $4 <> $1 THEN COALESCE(vitesse_min_th, 1) ELSE vitesse_reglee_th END
+             SET parcelle_index = $1::int,
+                 vitesse_reglee_th = CASE WHEN $4::int <> $1::int THEN COALESCE(vitesse_min_th, 1) ELSE vitesse_reglee_th END
              WHERE id = $2 AND ${ownerCol} = $3`,
             [pIdx, targetId, userId, prevIdx]
         );
