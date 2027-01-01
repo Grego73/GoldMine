@@ -125,6 +125,7 @@ router.get('/', requireAuth, async (req, res) => {
 
         const myRentalsRes = await pool.query(`
             SELECT r.*, u.username AS owner_name,
+                   COALESCE(f.gabarit, c.gabarit, 'Moyen') AS gabarit,
                    COALESCE(f.type_minerai, c.type_minerai, 'ALLUVIONNAIRE') AS type_minerai
             FROM active_rentals r
             LEFT JOIN users u ON u.id = r.owner_id
@@ -856,7 +857,14 @@ router.post('/fix-breakdown', requireAuth, async (req, res) => {
             );
 
             const gruesDispoRes = await client.query(
-                `SELECT id, gabarit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND LOWER(categorie) LIKE '%levag%' ORDER BY id ASC`,
+                `SELECT id, gabarit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND LOWER(categorie) LIKE '%levag%'
+                 UNION ALL
+                 SELECT -r.id AS id, COALESCE(f.gabarit, c.gabarit, 'Moyen') AS gabarit
+                 FROM active_rentals r
+                 LEFT JOIN player_fleet f ON f.id = r.fleet_id
+                 LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
+                 WHERE r.renter_id = $1 AND r.statut = 'EN_COURS' AND LOWER(r.categorie) LIKE '%levag%'
+                 ORDER BY id ASC`,
                 [userId]
             );
             const grueLibre = gruesDispoRes.rows.find(g => niveauGabarit(g.gabarit) >= nivRequis && !gruesOccupIds.has(parseInt(g.id)));
@@ -2313,7 +2321,14 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
             let mecaOccupes = enCoursRes.rows.length;
             const gruesOccupIds = new Set(enCoursRes.rows.map(r => parseInt(r.reparation_grue_id, 10)).filter(id => !isNaN(id) && id > 0));
             const gruesDispoRes = await client.query(
-                `SELECT id, gabarit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND LOWER(categorie) LIKE '%levag%' ORDER BY id ASC`,
+                `SELECT id, gabarit FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND LOWER(categorie) LIKE '%levag%'
+                 UNION ALL
+                 SELECT -r.id AS id, COALESCE(f.gabarit, c.gabarit, 'Moyen') AS gabarit
+                 FROM active_rentals r
+                 LEFT JOIN player_fleet f ON f.id = r.fleet_id
+                 LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
+                 WHERE r.renter_id = $1 AND r.statut = 'EN_COURS' AND LOWER(r.categorie) LIKE '%levag%'
+                 ORDER BY id ASC`,
                 [userId]
             );
 
