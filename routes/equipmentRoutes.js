@@ -1105,16 +1105,22 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
             Math.max(plancherUnEnginSec, Math.round((parseFloat(cfg.maxDebitParcelleBaseTh) || 150) * coeffNivSec * multTailleSec))
         );
 
+        const estRouteSec = Boolean(pCibleSec.estSondee && pCibleSec.estOuverte && pCibleSec.estRouteConstruite === false && (parseFloat(pCibleSec.routeRestanteMetres) || 0) > 0);
+        const ratioBullSec = parseFloat(cfg.ratioVitesseRouteBulldozer) || 0.80;
+        const plafondRouteSec = Math.max(20, Math.round((parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNivSec * multTailleSec));
+        const plafondActifSec = estRouteSec ? plafondRouteSec : plafondParcelleSec;
+
         let debitCibleParEtape = null;
         if (mode === 'SYNC' || mode === 'BALANCE_SURPLUS') {
             const maxParEtape = {};
             for (const e of engins) {
                 const et = detecterEtapeCategorie(e.categorie);
                 const vMax = parseFloat(e.vitesse_max_th) || 5;
-                maxParEtape[et] = (maxParEtape[et] || 0) + vMax;
+                const valEffMax = (estRouteSec && et === 'Decapage') ? +(vMax * ratioBullSec).toFixed(1) : vMax;
+                maxParEtape[et] = (maxParEtape[et] || 0) + valEffMax;
             }
             const valeurs = Object.values(maxParEtape);
-            debitCibleParEtape = valeurs.length > 0 ? Math.min(plafondParcelleSec, ...valeurs) : 0;
+            debitCibleParEtape = valeurs.length > 0 ? Math.min(plafondActifSec, ...valeurs) : 0;
         }
 
         const parEtape = {};
@@ -1150,7 +1156,9 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
             nbRestants += groupe.length;
 
             if (mode === 'SYNC' || mode === 'BALANCE_SURPLUS') {
-                let resteCible = debitCibleParEtape;
+                let resteCible = (estRouteSec && et === 'Decapage')
+                    ? Math.round(debitCibleParEtape / Math.max(0.1, ratioBullSec))
+                    : debitCibleParEtape;
                 const vitesses = groupe.map(item => {
                     const vMin = parseFloat(item.vitesse_min_th) || 2;
                     resteCible -= vMin;
@@ -1366,7 +1374,7 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
 
     const estPhaseRoute = pCible.estSondee && pCible.estOuverte && pCible.estRouteConstruite === false && (parseFloat(pCible.routeRestanteMetres) || 0) > 0;
     const ratioBullRoute = parseFloat(cfg.ratioVitesseRouteBulldozer) || 0.80;
-    const plafondRouteMh = Math.max(20, Math.round((parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNiv));
+    const plafondRouteMh = Math.max(20, Math.round((parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNiv * multTailleParcelle));
 
     const debitParEtape = {};
     for (const row of [...existFleetRes.rows, ...existRentRes.rows]) {

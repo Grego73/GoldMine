@@ -604,7 +604,10 @@ async function executerSynchronisationHorloge() {
             const secteursRoutesFinies = [];
             const ratioBullRoute = parseFloat(cfg.ratioVitesseRouteBulldozer) || 0.80;
             const coeffNivR = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25), nivR - 1);
-            const plafondRouteInstantMh = Math.max(20, Math.round((parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNivR));
+            const palierProfR = (nivR - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
+            const maxPR = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palierProfR;
+            const maxMR = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palierProfR;
+            const multTailleR = (prof) => prof <= maxPR ? 1 : (prof <= maxMR ? (parseFloat(cfg.multDebitParcelleMoyen) || 1.5) : (parseFloat(cfg.multDebitParcelleGeant) || 2.2));
 
             const flRehabRes = await client.query(
                 `SELECT parcelle_index, categorie, vitesse_reglee_th FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index >= 0`,
@@ -635,7 +638,8 @@ async function executerSynchronisationHorloge() {
                     else if (!c.includes('forag') && !c.includes('levag') && !c.includes('grue') && !c.includes('charg') && !c.includes('trém') && !c.includes('trem') && !c.includes('convoy') && !c.includes('traitement') && !c.includes('lavage')) dExc += v;
                 }
                 const debitTrioInstant = Math.min(dDec, dExc, dTra) * multChefR;
-                const debitRouteInstantMh = Math.min(plafondRouteInstantMh, Math.min(dDec * ratioBullRoute, dNiv, dComp) * multChefR);
+                const plafondSecR = Math.max(20, Math.round((parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNivR * multTailleR(parseInt(p.profondeurMetres, 10) || 20)));
+                const debitRouteInstantMh = Math.min(plafondSecR, Math.min(dDec * ratioBullRoute, dNiv, dComp) * multChefR);
 
                 if (p.enCoursRehab || p.enRehabilitation) {
                     const finRehabMs = p.rehabFinAt ? new Date(p.rehabFinAt).getTime() : 0;
@@ -1211,7 +1215,12 @@ async function executerSynchronisationHorloge() {
                     if (p.estOuverte && p.estRouteConstruite === false && (parseFloat(p.routeRestanteMetres) || 0) > 0) {
                         const ratioBullR = parseFloat(cfg.ratioVitesseRouteBulldozer) || 0.80;
                         const coeffNivRoute = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25), nivJoueur - 1);
-                        const maxRouteMetresTick = Math.max(20, (parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNivRoute) * heuresEcoulees;
+                        const palierProfRoute = (nivJoueur - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
+                        const maxPRoute = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palierProfRoute;
+                        const maxMRoute = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palierProfRoute;
+                        const profP = parseInt(p.profondeurMetres, 10) || 20;
+                        const multTailleP = profP <= maxPRoute ? 1 : (profP <= maxMRoute ? (parseFloat(cfg.multDebitParcelleMoyen) || 1.5) : (parseFloat(cfg.multDebitParcelleGeant) || 2.2));
+                        const maxRouteMetresTick = Math.max(20, (parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNivRoute * multTailleP) * heuresEcoulees;
                         const debitRouteMetres = Math.min(maxRouteMetresTick, Math.min(d.Decapage * ratioBullR, d.Niveleuse, d.Compacteur) * multProdChef);
                         if (debitRouteMetres > 0 || (parseFloat(p.routeRestanteMetres) || 0) < 0.5) {
                             const metresFaits = Math.min(parseFloat(p.routeRestanteMetres) || 0, debitRouteMetres);

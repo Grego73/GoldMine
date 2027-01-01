@@ -1135,7 +1135,12 @@ function calculerStatsSecteur(idx) {
 
     const nivCalcRoute = Math.max(1, parseInt(etat.niveau, 10) || 1);
     const coeffNivRoute = Math.pow(Math.max(1, parseFloat(CONFIG.multTonnageEnginParNiveau) || 1.25), nivCalcRoute - 1);
-    const plafondRouteMh = Math.max(20, Math.round((parseFloat(CONFIG.maxDebitRouteBaseMh) || 60) * coeffNivRoute));
+    const palierRouteUi = (nivCalcRoute - 1) * (parseFloat(CONFIG.profondeurParNiveauMetres) || 100);
+    const maxPRoute = (parseFloat(CONFIG.profondeurMaxForagePetit) || 20) + palierRouteUi;
+    const maxMRoute = (parseFloat(CONFIG.profondeurMaxForageMoyen) || 40) + palierRouteUi;
+    const profRoute = parseInt(p?.profondeurMetres, 10) || 20;
+    const multTailleRoute = profRoute <= maxPRoute ? 1 : (profRoute <= maxMRoute ? (parseFloat(CONFIG.multDebitParcelleMoyen) || 1.5) : (parseFloat(CONFIG.multDebitParcelleGeant) || 2.2));
+    const plafondRouteMh = Math.max(20, Math.round((parseFloat(CONFIG.maxDebitRouteBaseMh) || 60) * coeffNivRoute * multTailleRoute));
     const ratioBullRoute = parseFloat(CONFIG.ratioVitesseRouteBulldozer) || 0.80;
     const debitBullRouteMh = +(debits.Decapage * ratioBullRoute).toFixed(1);
     const estEnRoute = Boolean(p && p.estSondee && p.estOuverte && p.estRouteConstruite === false && (parseFloat(p.routeRestanteMetres) || 0) > 0);
@@ -3412,11 +3417,12 @@ function rendreChantierSecteur(idx) {
     }
 
     const estVipChantier = Boolean(etat.vipActif && etat.vipUntil && new Date(etat.vipUntil).getTime() > Date.now());
+    const uniteHeaderRegime = st.estEnRoute ? 'm/h' : 't/h';
     const theadRow = document.getElementById('sector-assigned-thead-row');
     if (theadRow) {
         theadRow.innerHTML = estVipChantier
-            ? `<th style="width:36px; text-align:center;"></th><th>Engin &amp; Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th>`
-            : `<th>Engin &amp; Maillon</th><th>Régime (t/h)</th><th>Usure / État</th><th>Déplacer vers</th>`;
+            ? `<th style="width:36px; text-align:center;"></th><th>Engin &amp; Maillon</th><th>Régime (${uniteHeaderRegime})</th><th>Usure / État</th><th>Déplacer vers</th>`
+            : `<th>Engin &amp; Maillon</th><th>Régime (${uniteHeaderRegime})</th><th>Usure / État</th><th>Déplacer vers</th>`;
     }
 
     const lotsSurSecteurMap = new Map();
@@ -3500,15 +3506,22 @@ function rendreChantierSecteur(idx) {
                 : ratioEq < 1
                 ? `<div style="margin-top:3px;"><span class="ui orange mini label">⚠️ Équipage partiel (1/2)</span></div>`
                 : '';
+            const estVoirieRow = catLowRow.includes('niveleus') || catLowRow.includes('compact');
+            const estBullRouteRow = st.estEnRoute && (catLowRow.includes('décap') || catLowRow.includes('decap'));
+            const uniteEnginRow = estVoirieRow ? 'm/h' : 't/h';
+            const ratioBullAff = parseFloat(CONFIG.ratioVitesseRouteBulldozer) || 0.80;
+            const infoPlageRow = estBullRouteRow
+                ? `Plage : ${vMin} à ${vMax} t/h (≈ ${+(vReg * ratioBullAff).toFixed(1)} m/h sur piste)`
+                : `Plage : ${vMin} à ${vMax} ${uniteEnginRow}`;
             const tdRegime = estForeuseRow
                 ? `<td><span class="ui orange mini label">🛢️ Sondage (m/h)</span>${badgeLoc}<br><small style="color:#a8a29e;">Gabarit ${gabAffiche}</small></td>`
                 : `<td>
                         <div style="display:flex; align-items:center; gap:6px;">
                             <input type="number" id="spd-${e.targetType}-${e.id}" min="${vMin}" max="${vMax}" value="${vReg}" style="width:72px; padding:4px;">
-                            <span>t/h (${pct}%)</span>
+                            <span>${uniteEnginRow} (${pct}%)</span>
                             <button class="ui mini yellow button" onclick="reglerVitesseEngin('${e.targetType}', ${e.id}, document.getElementById('spd-${e.targetType}-${e.id}').value)">OK</button>
                         </div>
-                        <small style="color:#a8a29e;">Plage : ${vMin} à ${vMax} t/h</small>
+                        <small style="color:#a8a29e;">${infoPlageRow}</small>
                    </td>`;
             const estEnPanneRow = e.statut === 'EN_PANNE';
             const estEnRepRow = e.statut === 'EN_REPARATION';
