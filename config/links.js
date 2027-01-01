@@ -16,7 +16,10 @@ const LINKS = {
     
     // Vote officiel & API vérification IP Jeux-Alternatifs (ID 990)
     jeuxAlternatifsVoteUrl: 'https://www.jeux-alternatifs.com/Gold-Mine-jeu990_hit-parade_1_1.html',
-    jeuxAlternatifsApiUrl: 'https://www.jeux-alternatifs.com/Gold-Mine-jeu990_generale_1_1.html#google_vignette'
+    jeuxAlternatifsApiUrl: 'https://www.jeux-alternatifs.com/API.php',
+
+    // API publique détection IPv4 du navigateur (pour vérification vote IPv4/IPv6)
+    ipifyApiUrl: 'https://api.ipify.org?format=json'
 };
 
 module.exports = LINKS;

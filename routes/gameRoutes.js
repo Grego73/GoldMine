@@ -227,7 +227,7 @@ router.get('/state', requireAuth, async (req, res) => {
             : [];
 
         const voteAujRes = await pool.query(
-            `SELECT COUNT(*) AS cnt FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND created_at >= NOW() - INTERVAL '24 hours'`,
+            `SELECT COUNT(*) AS cnt FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = (NOW() AT TIME ZONE 'Europe/Paris')::date`,
             [req.session.userId]
         );
         const aVoteAuj = (parseInt(voteAujRes.rows.at(0)?.cnt, 10) || 0) >= 1;
@@ -1380,15 +1380,15 @@ router.post('/claim-daily', requireAuth, async (req, res) => {
             labelContrat = 'Trésorerie & Négociation';
         } else if (missionId === 3) {
             pret = (parseFloat(mine.usure) || 0) <= 35 && (parseFloat(mine.moral) || 0) >= 80;
-            gainEuros = Math.round(primeQuotidienneBase * 1.1);
+            gainEuros = Math.round(primeBase * 1.1);
             labelContrat = 'Maintenance & Moral d’Équipe';
         } else if (missionId === 4) {
             const vCheckRes = await client.query(
-                `SELECT COUNT(*) AS cnt FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND created_at >= NOW() - INTERVAL '24 hours'`,
+                `SELECT COUNT(*) AS cnt FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = (NOW() AT TIME ZONE 'Europe/Paris')::date`,
                 [userId]
             );
             pret = (parseInt(vCheckRes.rows.at(0)?.cnt, 10) || 0) >= 1;
-            gainEuros = Math.round(primeQuotidienneBase * 0.8);
+            gainEuros = Math.round(primeBase * 0.8);
             labelContrat = 'Soutien & Vote Jeux-Alternatifs';
         }
 
@@ -2359,7 +2359,7 @@ router.get('/votes', requireAuth, async (req, res) => {
 
         const [dejaRes, mesStatsRes, topVoteursRes] = await Promise.all([
             pool.query(
-                `SELECT id, created_at FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = CURRENT_DATE`,
+                `SELECT id, created_at FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = (NOW() AT TIME ZONE 'Europe/Paris')::date`,
                 [userId]
             ),
             pool.query(
@@ -2396,6 +2396,7 @@ router.get('/votes', requireAuth, async (req, res) => {
         const ms = mesStatsRes.rows.at(0) || {};
         res.json({
             voteUrl: LINKS.jeuxAlternatifsVoteUrl,
+            ipifyUrl: LINKS.ipifyApiUrl,
             aVoteAujourdhui: dejaRes.rows.length > 0,
             recompenses: {
                 euros: Math.round(parseFloat(cfg.voteRecompenseEuros) || 10000),
@@ -2433,7 +2434,7 @@ router.post('/votes/claim', requireAuth, async (req, res) => {
         const user = userRes.rows.at(0);
 
         const dejaRes = await client.query(
-            `SELECT id FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = CURRENT_DATE`,
+            `SELECT id FROM player_votes WHERE user_id = $1 AND site_source = 'JEUX_ALTERNATIFS' AND vote_date = (NOW() AT TIME ZONE 'Europe/Paris')::date`,
             [userId]
         );
         if (dejaRes.rows.length > 0) {
@@ -2441,9 +2442,13 @@ router.post('/votes/claim', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Vous avez déjà validé votre vote quotidien aujourd’hui ! Revenez demain.' });
         }
 
+        const rawFwdList = typeof req.headers['x-forwarded-for'] === 'string'
+            ? req.headers['x-forwarded-for'].split(',')
+            : [];
+        const clientIpv4 = typeof req.body?.clientIpv4 === 'string' ? req.body.clientIpv4 : '';
         const ipCandidates = Array.from(new Set(
-            [extraireIpRequeteVote(req), user.last_ip, user.register_ip]
-                .map(ip => String(ip || '').trim())
+            [clientIpv4, ...rawFwdList, extraireIpRequeteVote(req), user.last_ip, user.register_ip]
+                .map(ip => String(ip || '').replace(/^::ffff:/i, '').trim())
                 .filter(ip => ip && ip !== '127.0.0.1' && ip !== '::1')
         ));
 
@@ -2452,41 +2457,48 @@ router.post('/votes/claim', requireAuth, async (req, res) => {
         const dateVoteStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
 
         if (!voteConfirme && ipCandidates.length > 0) {
-            for (const ipTest of ipCandidates) {
-                try {
-                    const queryParams = new URLSearchParams({
-                        nomFonction: 'IPVote',
-                        idJeu: String(idJeu),
-                        dateVote: dateVoteStr,
-                        IP: ipTest
-                    });
-                    const apiRes = await fetch(`${LINKS.jeuxAlternatifsApiUrl}?${queryParams.toString()}`, {
-                        method: 'GET',
-                        headers: { 'Accept': 'application/json, text/plain, */*' }
-                    });
-                    if (apiRes.ok) {
-                        const rawTxt = await apiRes.text();
-                        let parsed = null;
-                        try { parsed = JSON.parse(rawTxt); } catch (eJson) {}
-                        const okApi = parsed
-                            ? (parsed.contenu === true || parsed.contenu === 'true' || parsed.contenu === 1 || parsed.contenu === '1')
-                            : /"contenu"\s*:\s*(true|1|"true"|"1")/i.test(rawTxt);
-                        if (okApi) {
+            try {
+                const bodyStr = [
+                    `nomFonction=IPVote`,
+                    `idJeu=${encodeURIComponent(String(idJeu))}`,
+                    `dateVote=${encodeURIComponent(dateVoteStr)}`,
+                    ...ipCandidates.map(ipItem => `IP[]=${encodeURIComponent(ipItem)}`)
+                ].join('&');
+
+                const apiRes = await fetch(LINKS.jeuxAlternatifsApiUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'User-Agent': 'GoldMine-GameServer/1.0'
+                    },
+                    body: bodyStr
+                });
+                const rawTxt = (await apiRes.text()).replace(/^\uFEFF/, '').trim();
+                let parsed = null;
+                try { parsed = JSON.parse(rawTxt); } catch (eJson) {}
+                const ipsResp = parsed?.contenu?.IP;
+                if (ipsResp && typeof ipsResp === 'object') {
+                    for (const ipTest of ipCandidates) {
+                        const infoIp = ipsResp[ipTest];
+                        if (infoIp && Number(infoIp.etatVote) === 1) {
                             voteConfirme = true;
                             ipRetenue = ipTest;
                             break;
                         }
                     }
-                } catch (errApi) {
-                    console.warn('Avertissement API Jeux-Alternatifs :', errApi.message);
                 }
+                if (!voteConfirme) {
+                    console.log('[JAC API DEBUG] IPs testées:', ipCandidates, 'Date:', dateVoteStr, 'Réponse:', rawTxt.slice(0, 300));
+                }
+            } catch (errApi) {
+                console.warn('Avertissement API Jeux-Alternatifs :', errApi.message);
             }
         }
 
         if (!voteConfirme) {
             await client.query('ROLLBACK');
             return res.status(400).json({
-                error: 'Vote non encore détecté sur Jeux-Alternatifs pour votre IP aujourd’hui. Cliquez d’abord sur « 1. Voter sur Jeux-Alternatifs », validez le vote sur leur page, puis cliquez sur « 2. Vérifier & Réclamer » !'
+                error: `Vote non encore détecté sur Jeux-Alternatifs pour votre IP (${ipCandidates.join(', ') || 'inconnue'}) aujourd’hui (${dateVoteStr}). Vérifiez que vous avez bien cliqué sur le bouton de vote sur leur page puis réessayez !`
             });
         }
 
@@ -2496,7 +2508,7 @@ router.post('/votes/claim', requireAuth, async (req, res) => {
 
         await client.query(
             `INSERT INTO player_votes (user_id, site_source, vote_date, ip_voter, recompense_euros, recompense_jetons, recompense_prestige)
-             VALUES ($1, 'JEUX_ALTERNATIFS', CURRENT_DATE, $2, $3, $4, $5)`,
+             VALUES ($1, 'JEUX_ALTERNATIFS', (NOW() AT TIME ZONE 'Europe/Paris')::date, $2, $3, $4, $5)`,
             [userId, ipRetenue, gainEuros, gainJetons, gainPrestige]
         );
 

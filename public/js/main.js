@@ -2536,7 +2536,23 @@ async function reclamerVoteJeuxAlternatifs() {
     const btn = document.getElementById('btn-claim-vote-jac');
     if (btn) btn.disabled = true;
     try {
-        const res = await fetch('/api/game/votes/claim', { method: 'POST' });
+        let clientIpv4 = '';
+        const ipifyEndpoint = window._rankCache.votes?.ipifyUrl;
+        if (ipifyEndpoint) {
+            try {
+                const ipRes = await fetch(ipifyEndpoint);
+                if (ipRes.ok) {
+                    const ipJson = await ipRes.json();
+                    clientIpv4 = String(ipJson.ip || '').trim();
+                }
+            } catch (eIp) {}
+        }
+
+        const res = await fetch('/api/game/votes/claim', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ clientIpv4 })
+        });
         const data = await res.json();
         afficherToast(data.message || data.error, !data.success);
         if (data.success) {
