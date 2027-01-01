@@ -632,13 +632,22 @@ router.post('/action', requireAuth, async (req, res) => {
                 p.estOuverte = true;
                 p.estDecapee = false;
                 const profFosse = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(id);
+                const baseRouteM = Math.max(50, parseFloat(cfg.longueurRouteBaseMetres) || 150);
+                const multRouteProf = Math.max(0, parseFloat(cfg.multLongueurRouteParMetreProf) || 5);
+                const longueurRoute = id === 0 ? 0 : Math.round(baseRouteM + profFosse * multRouteProf);
+                p.estRouteConstruite = longueurRoute <= 0;
+                p.routeTotalMetres = longueurRoute;
+                p.routeRestanteMetres = longueurRoute;
+
                 const ratioBase = parseFloat(cfg.ratioSterilesDecapage) || 0.15;
                 const coeffProf = parseFloat(cfg.coeffSterilesPar100m) || 0.25;
                 const ratioSterilesReel = ratioBase + (profFosse / 100) * coeffProf;
                 p.sterilesTotal = Math.max(50, Math.round((parseFloat(p.reserveReelle) || 1000) * ratioSterilesReel));
                 p.sterilesRestants = p.sterilesTotal;
 
-                message = `⛏️ Fosse ouverte sur ${p.nom} (-${coutOuverture.toLocaleString()} €) ! Décapage requis : ${p.sterilesTotal} t de terres stériles (Bulldozer + Excavatrice + Camion benne).`;
+                message = longueurRoute > 0
+                    ? `⛏️ Fosse ouverte sur ${p.nom} (-${coutOuverture.toLocaleString()} €) ! Étape 1 : construire ${longueurRoute.toLocaleString()} m de piste d'accès (Bulldozer + Niveleuse + Compacteur), puis décaper ${p.sterilesTotal.toLocaleString()} t de stériles.`
+                    : `⛏️ Fosse ouverte sur ${p.nom} (-${coutOuverture.toLocaleString()} €) ! Décapage requis : ${p.sterilesTotal} t de terres stériles (Bulldozer + Excavatrice + Camion benne).`;
             } else {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: `La fosse ${p.nom} est déjà ouverte (affectez vos orpailleurs depuis la page Ma Mine → Fosse & Équipe).` });
@@ -702,7 +711,7 @@ router.post('/action', requireAuth, async (req, res) => {
             for (const item of fleetSecRes.rows) {
                 const cat = (item.categorie || '').toLowerCase();
                 const stTag = (item.statut && item.statut !== 'ACTIF') ? ` [${item.statut}]` : '';
-                if (cat.includes('forag') || cat.includes('levag') || cat.includes('grue')) {
+                if (cat.includes('forag') || cat.includes('levag') || cat.includes('grue') || cat.includes('niveleus') || cat.includes('compact')) {
                     continue;
                 } else if (cat.includes('décap') || cat.includes('decap')) {
                     nbDecap += 1;
@@ -847,6 +856,9 @@ router.post('/action', requireAuth, async (req, res) => {
                     forageFinAt: null,
                     forageTotalMs: null,
                     estOuverte: false,
+                    estRouteConstruite: idx === 0,
+                    routeTotalMetres: 0,
+                    routeRestanteMetres: 0,
                     estDecapee: false,
                     sterilesTotal: 0,
                     sterilesRestants: 0,

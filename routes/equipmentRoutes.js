@@ -10,7 +10,7 @@ function requireAuth(req, res, next) {
     next();
 }
 
-const FAMILLES_MATERIEL = ['Forage', 'Levage', 'Décapage', 'Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
+const FAMILLES_MATERIEL = ['Forage', 'Levage', 'Décapage', 'Niveleuse', 'Compacteur', 'Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
 
 async function logEquipement(db, userId, details) {
     const uRes = await db.query('SELECT username FROM users WHERE id = $1', [userId]);
@@ -27,6 +27,8 @@ function calculerPrixPiece(cfg, categorie, gabarit) {
     if (cat.includes('forag')) base = parseFloat(cfg.prixPieceForage) || 550;
     else if (cat.includes('levag') || cat.includes('grue')) base = parseFloat(cfg.prixPieceLevage) || 650;
     else if (cat.includes('décap') || cat.includes('decap')) base = parseFloat(cfg.prixPieceDecapage) || 650;
+    else if (cat.includes('niveleus')) base = parseFloat(cfg.prixPieceNiveleuse) || 620;
+    else if (cat.includes('compact')) base = parseFloat(cfg.prixPieceCompacteur) || 580;
     else if (cat.includes('transport')) base = parseFloat(cfg.prixPieceTransport) || 600;
     else if (cat.includes('charg')) base = parseFloat(cfg.prixPieceChargement) || 550;
     else if (cat.includes('trém') || cat.includes('trem')) base = parseFloat(cfg.prixPieceTremie) || 450;
@@ -1019,6 +1021,8 @@ function detecterEtapeCategorie(categorie) {
     const cat = (categorie || '').toLowerCase();
     if (cat.includes('forag') || cat.includes('levag') || cat.includes('grue')) return null;
     if (cat.includes('décap') || cat.includes('decap')) return 'Decapage';
+    if (cat.includes('niveleus')) return 'Niveleuse';
+    if (cat.includes('compact')) return 'Compacteur';
     if (cat.includes('transport')) return 'Transport';
     if (cat.includes('charg')) return 'Chargement';
     if (cat.includes('trém') || cat.includes('trem')) return 'Tremie';
@@ -1313,18 +1317,32 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
     const plafondTailleTh = Math.max(plancherUnEnginTh, Math.round(debitBaseTh * coeffNiv * multTailleParcelle));
     const plafondEffectifTh = Math.min(plafondDebitTh, plafondTailleTh);
 
+    const estPhaseRoute = pCible.estSondee && pCible.estOuverte && pCible.estRouteConstruite === false && (parseFloat(pCible.routeRestanteMetres) || 0) > 0;
+    const ratioBullRoute = parseFloat(cfg.ratioVitesseRouteBulldozer) || 0.80;
+    const plafondRouteMh = Math.max(20, Math.round((parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNiv));
+
     const debitParEtape = {};
     for (const row of [...existFleetRes.rows, ...existRentRes.rows]) {
         const et = detecterEtapeCategorie(row.categorie);
         if (!et) continue;
-        debitParEtape[et] = (debitParEtape[et] || 0) + (parseFloat(row.vit) || 0);
+        const vitRow = parseFloat(row.vit) || 0;
+        const valAjout = (estPhaseRoute && et === 'Decapage') ? +(vitRow * ratioBullRoute).toFixed(1) : vitRow;
+        debitParEtape[et] = (debitParEtape[et] || 0) + valAjout;
     }
 
     for (const eng of enginsAjoutes) {
         const et = detecterEtapeCategorie(eng.categorie);
         if (!et) continue;
-        debitParEtape[et] = (debitParEtape[et] || 0) + (parseFloat(eng.vitesse_reglee_th) || parseFloat(eng.vitesse_max_th) || 0);
-        if (debitParEtape[et] > plafondEffectifTh) {
+        const vitEng = parseFloat(eng.vitesse_reglee_th) || parseFloat(eng.vitesse_max_th) || 0;
+        const valEng = (estPhaseRoute && et === 'Decapage') ? +(vitEng * ratioBullRoute).toFixed(1) : vitEng;
+        debitParEtape[et] = (debitParEtape[et] || 0) + valEng;
+
+        if (estPhaseRoute && ['Decapage', 'Niveleuse', 'Compacteur'].includes(et)) {
+            if (debitParEtape[et] > plafondRouteMh) {
+                const nomSec = pCible.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
+                return `🛣️ Cadence routière maximale atteinte sur ${nomSec} (Niv. ${niv}) : l'avancement sur le maillon ${et} (${Math.round(debitParEtape[et]).toLocaleString()} m/h) dépasserait la limite réaliste de ${plafondRouteMh.toLocaleString()} m/h max.`;
+            }
+        } else if (debitParEtape[et] > plafondEffectifTh) {
             const nomSec = pCible.nom || `Secteur ${String.fromCharCode(65 + pIdx)}`;
             return `🚧 Capacité maximale atteinte sur ${nomSec} (Gabarit ${tailleParcelleLabel} • Niv. ${niv}) : le débit sur le maillon ${et} (${Math.round(debitParEtape[et]).toLocaleString()} t/h) dépasserait le plafond de ${plafondEffectifTh.toLocaleString()} t/h max.`;
         }
@@ -1423,12 +1441,15 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
 // =========================================================================
 const MAILLONS_CHAINE_7 = new Array('Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage');
 const MAILLONS_DECAPAGE_3 = new Array('Décapage', 'Excavation', 'Transport');
+const MAILLONS_ROUTE_3 = new Array('Décapage', 'Niveleuse', 'Compacteur');
 
 function normaliserMaillonLot(cat) {
     const c = (cat || '').toLowerCase();
     if (c.includes('forag')) return 'Forage';
     if (c.includes('levag') || c.includes('grue')) return 'Levage';
     if (c.includes('décap') || c.includes('decap')) return 'Décapage';
+    if (c.includes('niveleus')) return 'Niveleuse';
+    if (c.includes('compact')) return 'Compacteur';
     if (c.includes('transport')) return 'Transport';
     if (c.includes('charg')) return 'Chargement';
     if (c.includes('trém') || c.includes('trem')) return 'Trémie';
@@ -1448,7 +1469,7 @@ async function verifierPassVipActif(clientDb, userId) {
 router.post('/vip-lots/create', requireAuth, async (req, res) => {
     const userId = req.session.userId;
     const { lotType, lotNom, fleetIds, parcelleSource, quantiteLots, catalogId, gabaritFiltre } = req.body;
-    const typeNorm = new Array('SONDAGE', 'DECAPAGE', 'CHAINE_7', 'HOMOGENE').includes(lotType) ? lotType : 'HOMOGENE';
+    const typeNorm = new Array('SONDAGE', 'ROUTE', 'DECAPAGE', 'CHAINE_7', 'HOMOGENE').includes(lotType) ? lotType : 'HOMOGENE';
     const cfg = getGameConfig();
     const maxEnginsLot = Math.max(2, parseInt(cfg.vipMaxEnginsParLot, 10) || 50);
     const maxLotsActifs = Math.max(1, parseInt(cfg.vipMaxLotsActifs, 10) || 25);
@@ -1494,6 +1515,19 @@ router.post('/vip-lots/create', requireAuth, async (req, res) => {
                         if (!cand) {
                             await client.query('ROLLBACK');
                             return res.status(400).json({ error: `Matériel libre insuffisant pour assembler ${nbMult}× Chaîne 7/7 complète (manque : ${maillon}${gabaritFiltre ? ` ${gabaritFiltre}` : ''}).` });
+                        }
+                        prisCeTour.push(cand.id);
+                    }
+                    selectionIds.push(...prisCeTour);
+                }
+            } else if (typeNorm === 'ROUTE') {
+                for (let n = 0; n < nbMult; n++) {
+                    const prisCeTour = new Array();
+                    for (const maillon of MAILLONS_ROUTE_3) {
+                        const cand = libres.find(e => !selectionIds.includes(e.id) && !prisCeTour.includes(e.id) && normaliserMaillonLot(e.categorie) === maillon && (!gabaritFiltre || e.gabarit === gabaritFiltre));
+                        if (!cand) {
+                            await client.query('ROLLBACK');
+                            return res.status(400).json({ error: `Matériel libre insuffisant pour assembler ${nbMult}× Équipe Route & Piste (manque : ${maillon}).` });
                         }
                         prisCeTour.push(cand.id);
                     }
@@ -1597,6 +1631,13 @@ router.post('/vip-lots/create', requireAuth, async (req, res) => {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: `Chaîne 7/7 incomplète (manque : ${manquants.join(', ')}).` });
             }
+        } else if (typeNorm === 'ROUTE') {
+            const presents = new Set(enginsRes.rows.map(e => normaliserMaillonLot(e.categorie)));
+            const manquants = MAILLONS_ROUTE_3.filter(m => !presents.has(m));
+            if (manquants.length > 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: `Équipe Route & Piste incomplète (manque : ${manquants.join(', ')}).` });
+            }
         } else if (typeNorm === 'DECAPAGE') {
             const presents = new Set(enginsRes.rows.map(e => normaliserMaillonLot(e.categorie)));
             const manquants = MAILLONS_DECAPAGE_3.filter(m => !presents.has(m));
@@ -1614,11 +1655,13 @@ router.post('/vip-lots/create', requireAuth, async (req, res) => {
         const lotId = `LOT_${userId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
         const nomDefaut = typeNorm === 'CHAINE_7'
             ? `Chaîne Extraction 7/7 (${enginsRes.rows.length} engins)`
-            : typeNorm === 'DECAPAGE'
-                ? `Équipe Décapage & Réhab (${enginsRes.rows.length} engins)`
-                : typeNorm === 'SONDAGE'
-                    ? `Équipe Sondage (${enginsRes.rows.length}× Foreuse)`
-                    : `Lot ${premier.nom} (×${enginsRes.rows.length} • ${refUsure}% usure)`;
+            : typeNorm === 'ROUTE'
+                ? `Équipe Route & Piste (${enginsRes.rows.length} engins)`
+                : typeNorm === 'DECAPAGE'
+                    ? `Équipe Décapage & Réhab (${enginsRes.rows.length} engins)`
+                    : typeNorm === 'SONDAGE'
+                        ? `Équipe Sondage (${enginsRes.rows.length}× Foreuse)`
+                        : `Lot ${premier.nom} (×${enginsRes.rows.length} • ${refUsure}% usure)`;
         const nomFinal = (lotNom && String(lotNom).trim()) ? String(lotNom).trim().slice(0, 80) : nomDefaut;
 
         await client.query(
@@ -1796,8 +1839,8 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
             const libres = dispoRes.rows;
             const idsAjouter = new Array();
 
-            if (ref.lot_type === 'CHAINE_7' || ref.lot_type === 'DECAPAGE') {
-                const modele = ref.lot_type === 'CHAINE_7' ? MAILLONS_CHAINE_7 : MAILLONS_DECAPAGE_3;
+            if (ref.lot_type === 'CHAINE_7' || ref.lot_type === 'DECAPAGE' || ref.lot_type === 'ROUTE') {
+                const modele = ref.lot_type === 'CHAINE_7' ? MAILLONS_CHAINE_7 : (ref.lot_type === 'ROUTE' ? MAILLONS_ROUTE_3 : MAILLONS_DECAPAGE_3);
                 for (let n = 0; n < nbChainesAjouter; n++) {
                     const tour = new Array();
                     for (const m of modele) {
@@ -1931,8 +1974,8 @@ router.post('/vip-lots/modify', requireAuth, async (req, res) => {
             const k = Math.max(1, parseInt(splitCount, 10) || 1);
             let idsExtraire = new Array();
 
-            if (ref.lot_type === 'CHAINE_7' || ref.lot_type === 'DECAPAGE') {
-                const modele = ref.lot_type === 'CHAINE_7' ? MAILLONS_CHAINE_7 : MAILLONS_DECAPAGE_3;
+            if (ref.lot_type === 'CHAINE_7' || ref.lot_type === 'DECAPAGE' || ref.lot_type === 'ROUTE') {
+                const modele = ref.lot_type === 'CHAINE_7' ? MAILLONS_CHAINE_7 : (ref.lot_type === 'ROUTE' ? MAILLONS_ROUTE_3 : MAILLONS_DECAPAGE_3);
                 for (let n = 0; n < k; n++) {
                     const tour = new Array();
                     for (const m of modele) {

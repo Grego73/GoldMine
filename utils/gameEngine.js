@@ -585,6 +585,7 @@ async function executerSynchronisationHorloge() {
                   SELECT 1 FROM jsonb_array_elements(m.parcelles) AS elem
                   WHERE COALESCE((elem->>'enCoursRehab')::boolean, FALSE) IS TRUE
                      OR COALESCE((elem->>'enRehabilitation')::boolean, FALSE) IS TRUE
+                     OR ((elem->>'estSondee')::boolean IS TRUE AND (elem->>'estOuverte')::boolean IS TRUE AND (elem->>'estRouteConstruite')::boolean IS FALSE AND COALESCE((elem->>'routeRestanteMetres')::numeric, 0) > 0)
                      OR ((elem->>'estSondee')::boolean IS TRUE AND (elem->>'estDecapee')::boolean IS FALSE AND COALESCE((elem->>'sterilesRestants')::numeric, 0) > 0)
               )
             FOR UPDATE OF m
@@ -600,6 +601,10 @@ async function executerSynchronisationHorloge() {
             let modifie = false;
             const secteursTermines = [];
             const secteursDecapes = [];
+            const secteursRoutesFinies = [];
+            const ratioBullRoute = parseFloat(cfg.ratioVitesseRouteBulldozer) || 0.80;
+            const coeffNivR = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25), nivR - 1);
+            const plafondRouteInstantMh = Math.max(20, Math.round((parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNivR));
 
             const flRehabRes = await client.query(
                 `SELECT parcelle_index, categorie, vitesse_reglee_th FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index >= 0`,
@@ -618,16 +623,19 @@ async function executerSynchronisationHorloge() {
                 const p = parcs.at(i);
                 if (!p) continue;
 
-                let dDec = 0, dExc = 0, dTra = 0;
+                let dDec = 0, dExc = 0, dTra = 0, dNiv = 0, dComp = 0;
                 for (const e of enginsRehab) {
                     if (parseInt(e.parcelle_index, 10) !== i) continue;
                     const v = parseFloat(e.vitesse_reglee_th) || 0;
                     const c = (e.categorie || '').toLowerCase();
                     if (c.includes('décap') || c.includes('decap')) dDec += v;
+                    else if (c.includes('niveleus')) dNiv += v;
+                    else if (c.includes('compact')) dComp += v;
                     else if (c.includes('transport')) dTra += v;
                     else if (!c.includes('forag') && !c.includes('levag') && !c.includes('grue') && !c.includes('charg') && !c.includes('trém') && !c.includes('trem') && !c.includes('convoy') && !c.includes('traitement') && !c.includes('lavage')) dExc += v;
                 }
                 const debitTrioInstant = Math.min(dDec, dExc, dTra) * multChefR;
+                const debitRouteInstantMh = Math.min(plafondRouteInstantMh, Math.min(dDec * ratioBullRoute, dNiv, dComp) * multChefR);
 
                 if (p.enCoursRehab || p.enRehabilitation) {
                     const finRehabMs = p.rehabFinAt ? new Date(p.rehabFinAt).getTime() : 0;
@@ -688,6 +696,14 @@ async function executerSynchronisationHorloge() {
                             parcs[i]._retirerBailTermine = true;
                         }
                     }
+                } else if (p.estSondee && p.estOuverte && p.estRouteConstruite === false && (parseFloat(p.routeRestanteMetres) || 0) > 0) {
+                    const routeRest = parseFloat(p.routeRestanteMetres) || 0;
+                    const routeEstimee = Math.max(0, routeRest - debitRouteInstantMh * heuresFracDepuisTick);
+                    if (routeEstimee <= 0.05) {
+                        parcs[i] = { ...p, estRouteConstruite: true, routeRestanteMetres: 0 };
+                        secteursRoutesFinies.push(p.nom || `Secteur ${i + 1}`);
+                        modifie = true;
+                    }
                 } else if (p.estSondee && p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0) {
                     const sterilesRest = parseFloat(p.sterilesRestants) || 0;
                     const sterilesEstimes = Math.max(0, sterilesRest - debitTrioInstant * heuresFracDepuisTick);
@@ -709,6 +725,12 @@ async function executerSynchronisationHorloge() {
                     await client.query(
                         `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`,
                         [mr.user_id, mr.username, `🌱 Remise en état écologique terminée : ${secteursTermines.join(', ')} prêt(s) pour une nouvelle prospection !`]
+                    );
+                }
+                if (secteursRoutesFinies.length > 0) {
+                    await client.query(
+                        `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'PROSPECTION', $3)`,
+                        [mr.user_id, mr.username, `🛣️ Construction de la piste d'accès terminée sur ${secteursRoutesFinies.join(', ')} : le chantier de décapage est désormais accessible !`]
                     );
                 }
                 if (secteursDecapes.length > 0) {
@@ -1000,9 +1022,11 @@ async function executerSynchronisationHorloge() {
                             sommeUsure += 100;
                         } else {
                             const sIdx = parseInt(item.parcelle_index) || 0;
-                            if (!debitsSecteur[sIdx]) debitsSecteur[sIdx] = { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
+                            if (!debitsSecteur[sIdx]) debitsSecteur[sIdx] = { Decapage: 0, Niveleuse: 0, Compacteur: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
                             const debitEffectif = vReglee * ratioHoraire * cadence * heuresEcoulees;
                             if (catLower.includes('décap') || catLower.includes('decap')) debitsSecteur[sIdx].Decapage += debitEffectif;
+                            else if (catLower.includes('niveleus')) debitsSecteur[sIdx].Niveleuse += debitEffectif;
+                            else if (catLower.includes('compact')) debitsSecteur[sIdx].Compacteur += debitEffectif;
                             else if (catLower.includes('transport')) debitsSecteur[sIdx].Transport += debitEffectif;
                             else if (catLower.includes('charg')) debitsSecteur[sIdx].Chargement += debitEffectif;
                             else if (catLower.includes('trém') || catLower.includes('trem')) debitsSecteur[sIdx].Tremie += debitEffectif;
@@ -1021,9 +1045,11 @@ async function executerSynchronisationHorloge() {
                         if (ratioHoraire > 0) {
                             coutCarburantHoraire += ((parseFloat(item.carburant_jour) / 24) * ratioVitesse * ratioHoraire) * heuresEcoulees;
                             const sIdx = parseInt(item.parcelle_index) || 0;
-                            if (!debitsSecteur[sIdx]) debitsSecteur[sIdx] = { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
+                            if (!debitsSecteur[sIdx]) debitsSecteur[sIdx] = { Decapage: 0, Niveleuse: 0, Compacteur: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
                             const debitEffectif = vReglee * ratioHoraire * cadence * heuresEcoulees;
                             if (catLower.includes('décap') || catLower.includes('decap')) debitsSecteur[sIdx].Decapage += debitEffectif;
+                            else if (catLower.includes('niveleus')) debitsSecteur[sIdx].Niveleuse += debitEffectif;
+                            else if (catLower.includes('compact')) debitsSecteur[sIdx].Compacteur += debitEffectif;
                             else if (catLower.includes('transport')) debitsSecteur[sIdx].Transport += debitEffectif;
                             else if (catLower.includes('charg')) debitsSecteur[sIdx].Chargement += debitEffectif;
                             else if (catLower.includes('trém') || catLower.includes('trem')) debitsSecteur[sIdx].Tremie += debitEffectif;
@@ -1085,17 +1111,19 @@ async function executerSynchronisationHorloge() {
                     const p = parcelles.at(idx);
                     if (!p || !p.estSondee) continue;
 
-                    const d = { ...(debitsSecteur[idx] || { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 }) };
+                    const d = { ...(debitsSecteur[idx] || { Decapage: 0, Niveleuse: 0, Compacteur: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 }) };
                     const pannesSec = pannesActivesRes.rows.filter(pa => parseInt(pa.parcelle_index, 10) === idx);
                     const pisteBloqueeOpt3 = pannesSec.some(pa => (parseInt(pa.panne_gravite, 10) || 1) >= 3);
                     if (pisteBloqueeOpt3) {
-                        d.Decapage = 0; d.Excavation = 0; d.Transport = 0; d.Chargement = 0;
+                        d.Decapage = 0; d.Niveleuse = 0; d.Compacteur = 0; d.Excavation = 0; d.Transport = 0; d.Chargement = 0;
                         d.Tremie = 0; d.Convoyeur = 0; d.Traitement = 0; d.Lavage = 0;
                     } else {
                         for (const pa of pannesSec) {
                             if ((parseInt(pa.panne_gravite, 10) || 1) === 2) {
                                 const cPa = (pa.categorie || '').toLowerCase();
                                 if (cPa.includes('décap') || cPa.includes('decap')) d.Decapage = 0;
+                                else if (cPa.includes('niveleus')) d.Niveleuse = 0;
+                                else if (cPa.includes('compact')) d.Compacteur = 0;
                                 else if (cPa.includes('transport')) d.Transport = 0;
                                 else if (cPa.includes('charg')) d.Chargement = 0;
                                 else if (cPa.includes('trém') || cPa.includes('trem')) d.Tremie = 0;
@@ -1159,6 +1187,23 @@ async function executerSynchronisationHorloge() {
                     }
 
                     if (p.reserveReelle <= 0) continue;
+
+                    // PHASE 0B : CONSTRUCTION DE LA PISTE D'ACCÈS (Bulldozer + Niveleuse + Compacteur en m/h)
+                    if (p.estOuverte && p.estRouteConstruite === false && (parseFloat(p.routeRestanteMetres) || 0) > 0) {
+                        const ratioBullR = parseFloat(cfg.ratioVitesseRouteBulldozer) || 0.80;
+                        const coeffNivRoute = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25), nivJoueur - 1);
+                        const maxRouteMetresTick = Math.max(20, (parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNivRoute) * heuresEcoulees;
+                        const debitRouteMetres = Math.min(maxRouteMetresTick, Math.min(d.Decapage * ratioBullR, d.Niveleuse, d.Compacteur) * multProdChef);
+                        if (debitRouteMetres > 0 || (parseFloat(p.routeRestanteMetres) || 0) < 0.5) {
+                            const metresFaits = Math.min(parseFloat(p.routeRestanteMetres) || 0, debitRouteMetres);
+                            const routeCalc = Math.max(0, +(parseFloat(p.routeRestanteMetres) - metresFaits).toFixed(1));
+                            p.routeRestanteMetres = routeCalc < 0.5 ? 0 : routeCalc;
+                            if (p.routeRestanteMetres <= 0) {
+                                p.estRouteConstruite = true;
+                            }
+                        }
+                        continue; // Pas de décapage ni d'extraction tant que la piste d'accès n'est pas construite
+                    }
 
                     // PHASE 1 : DÉCAPAGE DES TERRES STÉRILES (Bulldozer + Excavatrice + Camion benne)
                     if (p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0) {

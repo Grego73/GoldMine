@@ -358,7 +358,7 @@ function majAffichage(logs = null) {
                 const permisEauSecOk = (sec.permisEauStatut === 'ACCORDE' && expEauSecMs > Date.now()) || (idx === 0 && !sec.permisEauStatut);
                 if (sec.estSondee) {
                     const stSec = calculerStatsSecteur(idx);
-                    if (!stSec.estEnDecapage) {
+                    if (!stSec.estEnRoute && !stSec.estEnDecapage) {
                         const debitSecEffectif = (permisEauSecOk ? stSec.debitChaine : 0) + stSec.debitMineurs;
                         prodTotaleGh += (debitSecEffectif * multChefKpi) * (parseFloat(sec.pureteReelle) || 0) * multOrKpi;
                     }
@@ -1059,8 +1059,8 @@ function calculerStatsSecteur(idx) {
     ];
     const affectes = fleetAll.filter(e => parseInt(e.parcelle_index) === idx);
 
-    const debits = { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
-    const counts = { Decapage: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
+    const debits = { Decapage: 0, Niveleuse: 0, Compacteur: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
+    const counts = { Decapage: 0, Niveleuse: 0, Compacteur: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
 
     const nbPannesSecteur = affectes.filter(e => e.statut === 'EN_PANNE' || e.statut === 'EN_REPARATION').length;
 
@@ -1099,6 +1099,8 @@ function calculerStatsSecteur(idx) {
         const cat = (e.categorie || '').toLowerCase();
         if (cat.includes('forag') || cat.includes('levag') || cat.includes('grue')) continue;
         if (cat.includes('décap') || cat.includes('decap')) { debits.Decapage += v; counts.Decapage += 1; }
+        else if (cat.includes('niveleus')) { debits.Niveleuse += v; counts.Niveleuse += 1; }
+        else if (cat.includes('compact')) { debits.Compacteur += v; counts.Compacteur += 1; }
         else if (cat.includes('transport')) { debits.Transport += v; counts.Transport += 1; }
         else if (cat.includes('charg')) { debits.Chargement += v; counts.Chargement += 1; }
         else if (cat.includes('trém') || cat.includes('trem')) { debits.Tremie += v; counts.Tremie += 1; }
@@ -1111,13 +1113,15 @@ function calculerStatsSecteur(idx) {
     const pannesAffectees = affectes.filter(e => e.statut === 'EN_PANNE' || e.statut === 'EN_REPARATION');
     const pisteBloqueeOpt3 = pannesAffectees.some(e => (parseInt(e.panne_gravite, 10) || 1) >= 3);
     if (pisteBloqueeOpt3) {
-        debits.Decapage = 0; debits.Excavation = 0; debits.Transport = 0; debits.Chargement = 0;
+        debits.Decapage = 0; debits.Niveleuse = 0; debits.Compacteur = 0; debits.Excavation = 0; debits.Transport = 0; debits.Chargement = 0;
         debits.Tremie = 0; debits.Convoyeur = 0; debits.Traitement = 0; debits.Lavage = 0;
     } else {
         for (const pa of pannesAffectees) {
             if ((parseInt(pa.panne_gravite, 10) || 1) === 2) {
                 const cPa = (pa.categorie || '').toLowerCase();
                 if (cPa.includes('décap') || cPa.includes('decap')) debits.Decapage = 0;
+                else if (cPa.includes('niveleus')) debits.Niveleuse = 0;
+                else if (cPa.includes('compact')) debits.Compacteur = 0;
                 else if (cPa.includes('transport')) debits.Transport = 0;
                 else if (cPa.includes('charg')) debits.Chargement = 0;
                 else if (cPa.includes('trém') || cPa.includes('trem')) debits.Tremie = 0;
@@ -1129,8 +1133,16 @@ function calculerStatsSecteur(idx) {
         }
     }
 
+    const nivCalcRoute = Math.max(1, parseInt(etat.niveau, 10) || 1);
+    const coeffNivRoute = Math.pow(Math.max(1, parseFloat(CONFIG.multTonnageEnginParNiveau) || 1.25), nivCalcRoute - 1);
+    const plafondRouteMh = Math.max(20, Math.round((parseFloat(CONFIG.maxDebitRouteBaseMh) || 60) * coeffNivRoute));
+    const ratioBullRoute = parseFloat(CONFIG.ratioVitesseRouteBulldozer) || 0.80;
+    const debitBullRouteMh = +(debits.Decapage * ratioBullRoute).toFixed(1);
+    const estEnRoute = Boolean(p && p.estSondee && p.estOuverte && p.estRouteConstruite === false && (parseFloat(p.routeRestanteMetres) || 0) > 0);
+    const debitRouteMh = +Math.min(plafondRouteMh, Math.min(debitBullRouteMh, debits.Niveleuse, debits.Compacteur)).toFixed(1);
+
     const debitDecapage = Math.min(debits.Decapage, debits.Excavation, debits.Transport);
-    const estEnDecapage = p && p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0;
+    const estEnDecapage = !estEnRoute && p && p.estDecapee === false && (parseFloat(p.sterilesRestants) || 0) > 0;
     const totalOuv = (parseInt(etat.conducteurs) || 0) + (parseInt(etat.mecaniciens) || 0);
     const chefsReq = totalOuv > 0 ? Math.ceil(totalOuv / (parseInt(CONFIG.ouvriersParChef) || 8)) : 0;
     if ((parseInt(etat.chefsEquipe) || 0) < chefsReq && affectes.length > 0) {
@@ -1144,7 +1156,7 @@ function calculerStatsSecteur(idx) {
     const estEquilibre = debitChaine > 0 && debitChaine === debitMax;
 
     let debitMineurs = 0;
-    if (!estEnDecapage && p && idx === (parseInt(etat.parcelleActive, 10) || 0) && (parseFloat(p.reserveReelle) || 0) > 0 && (parseFloat(etat.moral) || 100) >= 25) {
+    if (!estEnRoute && !estEnDecapage && p && idx === (parseInt(etat.parcelleActive, 10) || 0) && (parseFloat(p.reserveReelle) || 0) > 0 && (parseFloat(etat.moral) || 100) >= 25) {
         const detNiv = parseInt(etat.detecteurNiveau) || 0;
         let multDet = 1.0;
         if (detNiv === 1) multDet += (parseFloat(CONFIG.bonusDetecteur1Pct) || 0);
@@ -1154,8 +1166,8 @@ function calculerStatsSecteur(idx) {
         debitMineurs = +((prodJour / 24) * (parseFloat(etat.cadence) || 1) * ((parseFloat(etat.moral) || 100) / 100) * multDet).toFixed(2);
     }
 
-    const totalTerreTh = estEnDecapage ? debitDecapage : +(debitChaine + debitMineurs).toFixed(2);
-    return { affectes, debits, counts, debitDecapage, estEnDecapage, debitChaine, debitMax, estEquilibre, debitMineurs, totalTerreTh, nbPannesSecteur, pisteBloqueeOpt3, manqueEmployesSecteur, ratioParEngin };
+    const totalTerreTh = estEnRoute ? 0 : estEnDecapage ? debitDecapage : +(debitChaine + debitMineurs).toFixed(2);
+    return { affectes, debits, counts, estEnRoute, debitRouteMh, plafondRouteMh, debitBullRouteMh, debitDecapage, estEnDecapage, debitChaine, debitMax, estEquilibre, debitMineurs, totalTerreTh, nbPannesSecteur, pisteBloqueeOpt3, manqueEmployesSecteur, ratioParEngin };
 }
 
 function formaterDureeHeuresMin(dureeHeures) {
@@ -1319,6 +1331,7 @@ function dessinerCarte() {
                 let badgeTop = `<div class="ui green label">ACTIF • ${prof}m</div>`;
                 if (p.enCoursRehab) badgeTop = `<div class="ui teal label">🌱 RÉHAB • ${prof}m</div>`;
                 else if (estEpuiseBadge) badgeTop = `<div class="ui red label">ÉPUISÉ • ${prof}m</div>`;
+                else if (st.estEnRoute) badgeTop = `<div class="ui orange label">🛣️ ROUTE • ${prof}m</div>`;
                 else if (st.estEnDecapage) badgeTop = `<div class="ui orange label">🚧 DÉCAPAGE • ${prof}m</div>`;
 
                 const alertesTuile = [
@@ -1359,7 +1372,7 @@ function dessinerCarte() {
                     }
                 }
 
-                const debitLiveSec = st.estEnDecapage ? 0 : +(((permisEauValide ? st.debitChaine : 0) + st.debitMineurs) * multChefCarte).toFixed(2);
+                const debitLiveSec = (st.estEnRoute || st.estEnDecapage) ? 0 : +(((permisEauValide ? st.debitChaine : 0) + st.debitMineurs) * multChefCarte).toFixed(2);
                 const resLiveInit = Math.max(0, parseFloat(p.reserveReelle) || 0);
                 const estEpuiseLive = !p.enCoursRehab && resLiveInit <= 0.05;
 
@@ -1408,6 +1421,29 @@ function dessinerCarte() {
                         </div>
                         <div class="secteur-live-timer" data-fin="${finMs}" data-tot="${totMs}" style="color:${(finMs > 0 || debitRehabReel > 0) ? '#34d399' : '#f87171'}; font-weight:700;">${timerTxt}</div>
                         <div style="font-size:0.84em; color:#a8a29e;">${formaterDateFinPrecise(finMs)}</div>
+                        ${alertesTuile}
+                    `;
+                } else if (st.estEnRoute) {
+                    const restM = Math.max(0, parseFloat(p.routeRestanteMetres) || 0);
+                    const totM = Math.max(1, parseFloat(p.routeTotalMetres) || restM);
+                    const pctRestM = restM <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((restM / totM) * 100)));
+                    const debitRouteReelMh = +Math.min(st.plafondRouteMh, st.debitRouteMh * multChefCarte).toFixed(1);
+                    const secRestM = debitRouteReelMh > 0 ? Math.ceil((restM / debitRouteReelMh) * 3600) : 0;
+                    const finMsM = debitRouteReelMh > 0 ? (Date.now() + secRestM * 1000) : 0;
+                    const totMsM = debitRouteReelMh > 0 ? Math.max(1000, (totM / debitRouteReelMh) * 3600 * 1000) : 1;
+
+                    const hhM = String(Math.floor(secRestM / 3600)).padStart(2, '0');
+                    const mmM = String(Math.floor((secRestM % 3600) / 60)).padStart(2, '0');
+                    const ssM = String(secRestM % 60).padStart(2, '0');
+                    const timerTxtM = debitRouteReelMh > 0 ? `⏳ Fin dans ${hhM}h ${mmM}m ${ssM}s (${debitRouteReelMh} m/h)` : 'Requis : 🚜 + 🚧 Niveleuse + 🛞 Compacteur';
+
+                    blocEtat = `
+                        <div style="color:#fbbf24; font-weight:700; margin-top:2px;">🛣️ Piste d'accès : <span class="secteur-live-tonnes" data-tonnes="${restM}" data-debit="${debitRouteReelMh}" data-start="${Date.now()}">${Math.round(restM).toLocaleString()}</span> / ${Math.round(totM).toLocaleString()} m</div>
+                        <div style="background:#292524; height:6px; border-radius:3px; margin:3px 0; overflow:hidden;">
+                            <div class="secteur-live-bar" style="background:#eab308; width:${pctRestM}%; height:100%; transition:width 0.5s linear;"></div>
+                        </div>
+                        <div class="secteur-live-timer" data-fin="${finMsM}" data-tot="${totMsM}" style="color:${debitRouteReelMh > 0 ? '#34d399' : '#f87171'}; font-weight:700;">${timerTxtM}</div>
+                        <div style="font-size:0.84em; color:#a8a29e;">${formaterDateFinPrecise(finMsM)}</div>
                         ${alertesTuile}
                     `;
                 } else if (st.estEnDecapage) {
@@ -1507,6 +1543,8 @@ function dessinerCarte() {
                             </div>
                         `;
                     })()
+                    : st.estEnRoute
+                    ? `<button class="ui mini orange button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🛣️ Construire route</button>`
                     : st.estEnDecapage
                     ? `<button class="ui mini orange button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🚜 Décaper</button>`
                     : `<button class="ui mini yellow button" style="margin-top:6px;" onclick="event.stopPropagation(); ouvrirChantierSecteur(${i})">🏗️ Gérer le chantier</button>`;
@@ -2874,6 +2912,8 @@ function correspondEtapeEngin(categorie, etapeKey) {
     const cat = (categorie || '').toLowerCase();
     if (etapeKey === 'Forage') return cat.includes('forag');
     if (etapeKey === 'Decapage') return cat.includes('décap') || cat.includes('decap');
+    if (etapeKey === 'Niveleuse') return cat.includes('niveleus');
+    if (etapeKey === 'Compacteur') return cat.includes('compact');
     if (etapeKey === 'Transport') return cat.includes('transport');
     if (etapeKey === 'Chargement') return cat.includes('charg');
     if (etapeKey === 'Tremie') return cat.includes('trém') || cat.includes('trem');
@@ -2882,8 +2922,8 @@ function correspondEtapeEngin(categorie, etapeKey) {
     if (etapeKey === 'Lavage') return cat.includes('lavage');
     if (etapeKey === 'Excavation') {
         return !cat.includes('forag') && !cat.includes('levag') && !cat.includes('grue') &&
-               !cat.includes('décap') && !cat.includes('decap') && !cat.includes('transport') &&
-               !cat.includes('charg') && !cat.includes('trém') && !cat.includes('trem') &&
+               !cat.includes('décap') && !cat.includes('decap') && !cat.includes('niveleus') && !cat.includes('compact') &&
+               !cat.includes('transport') && !cat.includes('charg') && !cat.includes('trém') && !cat.includes('trem') &&
                !cat.includes('convoy') && !cat.includes('traitement') && !cat.includes('lavage');
     }
     return true;
@@ -2926,6 +2966,8 @@ function rendreChantierSecteur(idx) {
     const estEnRehab = p.estSondee && (p.enCoursRehab === true || (parseFloat(p.reserveReelle) || 0) <= 0);
     const etapesAutorisees = !p.estSondee
         ? ['Forage']
+        : st.estEnRoute
+        ? ['Decapage', 'Niveleuse', 'Compacteur']
         : (st.estEnDecapage || estEnRehab)
         ? ['Decapage', 'Excavation', 'Transport']
         : ['Excavation', 'Transport', 'Chargement', 'Tremie', 'Convoyeur', 'Traitement', 'Lavage'];
@@ -3054,6 +3096,42 @@ function rendreChantierSecteur(idx) {
                 <span class="ui green label">✅ ${foreusesCompat.length} foreuse(s) prête(s) sur ${p.nom} (durée estimée : ~${formaterDureeHeuresMin(dureeEstH)})</span>
                 <button class="ui mini orange button" onclick="actionMine('parcelle', ${p.id})">🛢️ Lancer le carottage (${coutCarAfficheChantier.toLocaleString()} €)</button>
             `;
+        }
+    } else if (st.estEnRoute) {
+        const restM = Math.round(parseFloat(p.routeRestanteMetres) || 0);
+        const totM = Math.max(1, Math.round(parseFloat(p.routeTotalMetres) || restM));
+        const pctM = Math.min(100, Math.round(((totM - restM) / totM) * 100));
+        const heuresEstM = st.debitRouteMh > 0 ? `~${Math.ceil(restM / st.debitRouteMh)}h restantes` : 'À l’arrêt';
+
+        document.getElementById('sector-chantier-title').innerHTML = `🛣️ Construction de la Piste d'Accès — ${p.nom} (${tailleSiteLabelUi}) | Restant : ${restM.toLocaleString()} / ${totM.toLocaleString()} m (${pctM}%) | Cadence : ${st.debitRouteMh} / ${st.plafondRouteMh.toLocaleString()} m/h max (${heuresEstM})`;
+
+        const maillonsRoute = [
+            { key: 'Decapage', nom: '1. 🚜 Bulldozer', val: st.debitBullRouteMh, nb: st.counts.Decapage },
+            { key: 'Niveleuse', nom: '2. 🚧 Niveleuse', val: st.debits.Niveleuse, nb: st.counts.Niveleuse },
+            { key: 'Compacteur', nom: '3. 🛞 Compacteur', val: st.debits.Compacteur, nb: st.counts.Compacteur }
+        ];
+
+        const maxRouteVal = Math.max(st.debitBullRouteMh, st.debits.Niveleuse, st.debits.Compacteur);
+        const isSynchroRoute = st.debitRouteMh > 0 && st.debitRouteMh === maxRouteVal;
+
+        gridEl.innerHTML = maillonsRoute.map(m => {
+            const isMin = m.val === st.debitRouteMh;
+            const isSelected = etapeChantierFiltre === m.key;
+            const borderColor = m.val === 0 ? '#ef4444' : isSynchroRoute ? '#34d399' : isMin ? '#fbbf24' : '#f97316';
+            const statusRoute = m.val === 0 ? '🚨 Manquant' : isSynchroRoute ? '⚖️ Synchro' : isMin ? '⚠️ Limitant' : '⚠️ Surrégime';
+            return `
+                <div onclick="filtrerEtapeChantier('${m.key}')" title="Cliquer pour voir/régler les engins de cette étape" style="cursor:pointer; background:${isSelected ? '#292524' : '#1c1917'}; padding:8px 10px; border-radius:6px; border:${isSelected ? '2px solid #fbbf24' : '1px solid #44403c'}; border-bottom:3px solid ${borderColor}; text-align:center;">
+                    <div style="font-size:0.82em; color:#a8a29e;">${m.nom} (${m.nb})</div>
+                    <div style="font-size:1.15em; font-weight:800; color:${m.val === 0 ? '#f87171' : '#fbbf24'}; margin:2px 0;">${m.val} m/h</div>
+                    <div style="font-size:0.75em; color:#d6d3d1;">${statusRoute}</div>
+                </div>
+            `;
+        }).join('');
+
+        if (st.debitRouteMh <= 0) {
+            alertEl.innerHTML = `<span class="ui red label">🛣️ Construction de piste bloquée (0 m/h) : affectez 1 Bulldozer + 1 Niveleuse + 1 Compacteur avec leurs conducteurs pour tracer les ${restM.toLocaleString()} m de piste d'accès (limite réaliste : ${st.plafondRouteMh.toLocaleString()} m/h max) !</span>`;
+        } else {
+            alertEl.innerHTML = `<span class="ui orange label">🛣️ Terrassement routier en cours à ${st.debitRouteMh} m/h (plafond chaussée : ${st.plafondRouteMh.toLocaleString()} m/h) — Temps estimé avant décapage : ${Math.ceil(restM / st.debitRouteMh)} heure(s).</span>`;
         }
     } else if (st.estEnDecapage) {
         const rest = Math.round(parseFloat(p.sterilesRestants) || 0);
@@ -3435,9 +3513,11 @@ function rendreChantierSecteur(idx) {
 
     const typesLotsEtape = !p.estSondee
         ? new Array('SONDAGE', 'HOMOGENE')
-        : (st.estEnDecapage || estEnRehab)
-            ? new Array('DECAPAGE', 'HOMOGENE')
-            : new Array('CHAINE_7', 'HOMOGENE');
+        : st.estEnRoute
+            ? new Array('ROUTE', 'HOMOGENE')
+            : (st.estEnDecapage || estEnRehab)
+                ? new Array('DECAPAGE', 'HOMOGENE')
+                : new Array('CHAINE_7', 'HOMOGENE');
 
     const lotsDepotMap = new Map();
     const autresLibresHorsLot = new Array();

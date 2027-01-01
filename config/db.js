@@ -901,7 +901,13 @@ async function initDB() {
                 ('Bulldozer Géant D11R', 'Décapage', 'Géant', 125000, 240, 80, 180, 310, 1.5, 3),
                 ('Grue Mobile Atelier 25T', 'Levage', 'Petit', 16000, 0, 1, 1, 25, 1.2, 1),
                 ('Grue Tout-Terrain 60T', 'Levage', 'Moyen', 45000, 0, 1, 1, 60, 1.0, 2),
-                ('Grue Portique Géante 150T', 'Levage', 'Géant', 115000, 0, 1, 1, 140, 0.9, 3)
+                ('Grue Portique Géante 150T', 'Levage', 'Géant', 115000, 0, 1, 1, 140, 0.9, 3),
+                ('Niveleuse Compacte 140ch', 'Niveleuse', 'Petit', 13500, 20, 12, 25, 48, 2.0, 1),
+                ('Niveleuse Articulée 220ch', 'Niveleuse', 'Moyen', 41000, 45, 25, 55, 120, 1.7, 2),
+                ('Niveleuse Lourde 350ch', 'Niveleuse', 'Géant', 118000, 95, 55, 110, 275, 1.4, 3),
+                ('Compacteur Monocylindre 10T', 'Compacteur', 'Petit', 11500, 20, 12, 25, 40, 1.9, 1),
+                ('Compacteur Vibrant 18T', 'Compacteur', 'Moyen', 36000, 45, 25, 55, 105, 1.6, 2),
+                ('Compacteur Lourd 28T', 'Compacteur', 'Géant', 98000, 95, 55, 110, 240, 1.3, 3)
             ON CONFLICT (nom) DO NOTHING;
         `);
 
@@ -1053,7 +1059,11 @@ async function initDB() {
                 ('jacJeuId', 990, 'ID numérique officiel de Gold Mine sur Jeux-Alternatifs (990)'),
                 ('voteRecompenseEuros', 10000, 'Prime en trésorerie créditée par vote quotidien validé (€)'),
                 ('voteRecompenseJetons', 3, 'Jetons VIP crédités par vote quotidien validé'),
-                ('voteRecompensePrestige', 5, 'Points de Prestige gagnés par vote quotidien validé')
+                ('voteRecompensePrestige', 5, 'Points de Prestige gagnés par vote quotidien validé'),
+                ('longueurRouteBaseMetres', 150, 'Longueur de base de la piste d’accès à construire à l’ouverture d’une parcelle (m)'),
+                ('multLongueurRouteParMetreProf', 5, 'Mètres de piste supplémentaires par mètre de profondeur de la parcelle (m/m)'),
+                ('maxDebitRouteBaseMh', 60, 'Plafond réaliste d’avancement de piste au Niveau 1 (m/h, évolue avec multTonnageEnginParNiveau)'),
+                ('ratioVitesseRouteBulldozer', 0.80, 'Conversion du débit d’un Bulldozer (t/h) en avancement de terrassement routier (m/h)')
             ON CONFLICT (key) DO NOTHING;
             UPDATE game_settings SET value = 990 WHERE key = 'jacJeuId' AND value = 0;
             CREATE TABLE IF NOT EXISTS player_votes (

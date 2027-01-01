@@ -68,6 +68,8 @@ function rendreBarreFiltresZone(containerId, targetEl, zone, avecGabarit = true)
         { id: 'Forage', label: `🛢️ Forage (${compterCat('Forage')})` },
         { id: 'Levage', label: `🏗️ Levage (${compterCat('Levage')})` },
         { id: 'Décapage', label: `🚜 Décapage (${compterCat('Décapage')})` },
+        { id: 'Niveleuse', label: `🚧 Niveleuse (${compterCat('Niveleuse')})` },
+        { id: 'Compacteur', label: `🛞 Compacteur (${compterCat('Compacteur')})` },
         { id: 'Excavation', label: `⛏️ Excavation (${compterCat('Excavation')})` },
         { id: 'Transport', label: `🚛 Transport (${compterCat('Transport')})` },
         { id: 'Chargement', label: `🏗️ Chargement (${compterCat('Chargement')})` },
@@ -143,12 +145,15 @@ function formaterRendementEq(item) {
         const tonnes = matchT ? parseInt(matchT[1]) : gab.includes('g') ? 150 : gab === 'moyen' ? 50 : 15;
         return `🏗️ Levage max : <strong>${tonnes} t</strong>`;
     }
+    if (cat.includes('niveleus') || cat.includes('compact')) {
+        return `🛣️ Cadence piste : <strong>${item.vitesse_min_th || 12}-${item.vitesse_max_th || 25} m/h</strong>`;
+    }
     return `⛏️ Débit : <strong>${item.vitesse_min_th || 2}-${item.vitesse_max_th || 5} t/h</strong>`;
 }
 
 function trierCatalogueLogique(liste) {
 
-    const ordreCat = { Forage: 1, Levage: 2, Décapage: 3, Excavation: 4, Transport: 5, Chargement: 6, Trémie: 7, Convoyeur: 8, Traitement: 9, Lavage: 10 };
+    const ordreCat = { Forage: 1, Levage: 2, Décapage: 3, Niveleuse: 4, Compacteur: 5, Excavation: 6, Transport: 7, Chargement: 8, Trémie: 9, Convoyeur: 10, Traitement: 11, Lavage: 12 };
     const ordreGab = { Petit: 1, Moyen: 2, Géant: 3 };
     return [...liste].sort((a, b) => {
         const cA = ordreCat[a.categorie] || 99;
@@ -698,7 +703,7 @@ function rendreConcessionnaires() {
 
     rendreBarreFiltresZone('eq-dealers-filters', grid, 'concession', true);
 
-    let familles = ['Forage', 'Levage', 'Décapage', 'Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
+    let familles = ['Forage', 'Levage', 'Décapage', 'Niveleuse', 'Compacteur', 'Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage'];
     if (eqFiltres.concession.cat !== 'TOUS') {
         familles = familles.filter(f => f === eqFiltres.concession.cat);
     }
@@ -1119,6 +1124,7 @@ function rendreMesLotsVip() {
 
     const badgesTypes = {
         CHAINE_7: { label: '⚙️ Chaîne 7/7', color: 'green' },
+        ROUTE: { label: '🛣️ Route & Piste', color: 'yellow' },
         DECAPAGE: { label: '🚜 Décapage & Réhab', color: 'orange' },
         SONDAGE: { label: '🧭 Sondage', color: 'blue' },
         HOMOGENE: { label: '📦 Lot Homogène', color: 'purple' }
@@ -1127,6 +1133,7 @@ function rendreMesLotsVip() {
     const tousLesLots = Array.from(lotsMap.values());
     const sousMenusLots = new Array(
         { id: 'CHAINE_7', label: '⚙️ Chaînes 7/7', color: 'green' },
+        { id: 'ROUTE', label: '🛣️ Route & Piste', color: 'yellow' },
         { id: 'DECAPAGE', label: '🚜 Décapage & Réhab', color: 'orange' },
         { id: 'SONDAGE', label: '🧭 Sondage', color: 'blue' },
         { id: 'HOMOGENE', label: '📦 Lots Homogènes', color: 'purple' }
@@ -1299,6 +1306,8 @@ function rendreMesLotsVip() {
                 const c = (cat || '').toLowerCase();
                 if (c.includes('forag')) return 'Forage';
                 if (c.includes('décap') || c.includes('decap')) return 'Décapage';
+                if (c.includes('niveleus')) return 'Niveleuse';
+                if (c.includes('compact')) return 'Compacteur';
                 if (c.includes('transport')) return 'Transport';
                 if (c.includes('charg')) return 'Chargement';
                 if (c.includes('trém') || c.includes('trem')) return 'Trémie';
@@ -1313,16 +1322,18 @@ function rendreMesLotsVip() {
                 return pIdx === -1 ? cp === -1 : (cp === pIdx || cp === -1);
             });
             let maxChainesAjout = 0;
-            if (lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE') {
+            if (lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE' || lot.lotType === 'ROUTE') {
                 const modMaillons = lot.lotType === 'CHAINE_7'
                     ? new Array('Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage')
-                    : new Array('Décapage', 'Excavation', 'Transport');
+                    : lot.lotType === 'ROUTE'
+                        ? new Array('Décapage', 'Niveleuse', 'Compacteur')
+                        : new Array('Décapage', 'Excavation', 'Transport');
                 maxChainesAjout = Math.min(...modMaillons.map(m => libresPoolAjout.filter(c => normCatLot(c.categorie) === m).length));
             } else if (lot.lotType === 'SONDAGE') {
                 maxChainesAjout = libresPoolAjout.filter(c => normCatLot(c.categorie) === 'Forage').length;
             }
 
-            const uniteSplit = (lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE') ? 'chaîne(s)' : 'engin(s)';
+            const uniteSplit = (lot.lotType === 'CHAINE_7' || lot.lotType === 'DECAPAGE' || lot.lotType === 'ROUTE') ? 'chaîne(s)' : 'engin(s)';
             const blocAjoutHtml = lot.lotType === 'HOMOGENE'
                 ? `<div style="display:flex; align-items:center; gap:6px;">
                        <select id="lot-add-sel-${lot.lotId}" style="flex:1; min-width:0; padding:4px 6px; background:#1c1917; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
@@ -1496,6 +1507,7 @@ function rendreMesLotsVip() {
                     <label style="display:block; font-size:0.82em; color:#a8a29e; margin-bottom:4px;">Type d'équipe / lot</label>
                     <select id="vip-lot-create-type" onchange="basculerFormCreationLotVip()" style="width:100%; padding:7px; background:#141210; color:#f5f5f4; border:1px solid #57534e; border-radius:4px;">
                         <option value="CHAINE_7">⚙️ Chaîne Extraction 7/7 Complète</option>
+                        <option value="ROUTE">🛣️ Équipe Route &amp; Piste (3 engins : Bulldozer + Niveleuse + Compacteur)</option>
                         <option value="DECAPAGE">🚜 Équipe Décapage &amp; Réhabilitation (3 engins)</option>
                         <option value="SONDAGE">🧭 Équipe Sondage (Carottage)</option>
                         <option value="HOMOGENE">📦 Lot Homogène (Même modèle &amp; même % usure)</option>
@@ -1594,6 +1606,8 @@ function majMaxQuantiteLotVip() {
         const c = (cat || '').toLowerCase();
         if (c.includes('forag')) return 'Forage';
         if (c.includes('décap') || c.includes('decap')) return 'Décapage';
+        if (c.includes('niveleus')) return 'Niveleuse';
+        if (c.includes('compact')) return 'Compacteur';
         if (c.includes('transport')) return 'Transport';
         if (c.includes('charg')) return 'Chargement';
         if (c.includes('trém') || c.includes('trem')) return 'Trémie';
@@ -1620,9 +1634,11 @@ function majMaxQuantiteLotVip() {
     } else if (type === 'SONDAGE') {
         maxDispo = libres.filter(f => normCat(f.categorie) === 'Forage' && (!gab || (f.gabarit || 'Moyen') === gab)).length;
     } else {
-        const maillons = type === 'DECAPAGE'
-            ? new Array('Décapage', 'Excavation', 'Transport')
-            : new Array('Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage');
+        const maillons = type === 'ROUTE'
+            ? new Array('Décapage', 'Niveleuse', 'Compacteur')
+            : type === 'DECAPAGE'
+                ? new Array('Décapage', 'Excavation', 'Transport')
+                : new Array('Excavation', 'Transport', 'Chargement', 'Trémie', 'Convoyeur', 'Traitement', 'Lavage');
         const comptes = maillons.map(m =>
             libres.filter(f => normCat(f.categorie) === m && (!gab || (f.gabarit || 'Moyen') === gab)).length
         );
