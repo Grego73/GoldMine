@@ -1585,7 +1585,7 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
         res.json({ success: true, message: `🗺️ Engin affecté au chantier ${nomSecteur} (régime initialisé au minimum) !` });
     } catch (err) {
         console.error('Erreur /assign-sector :', err);
-        res.status(500).json({ error: 'Erreur affectation secteur' });
+        res.status(500).json({ error: `Erreur affectation secteur : ${err.message}` });
     }
 });
 
