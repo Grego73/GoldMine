@@ -610,11 +610,13 @@ async function executerSynchronisationHorloge() {
             const multTailleR = (prof) => prof <= maxPR ? 1 : (prof <= maxMR ? (parseFloat(cfg.multDebitParcelleMoyen) || 1.5) : (parseFloat(cfg.multDebitParcelleGeant) || 2.2));
 
             const flRehabRes = await client.query(
-                `SELECT parcelle_index, categorie, vitesse_reglee_th FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index >= 0`,
+                `SELECT parcelle_index, categorie, gabarit, vitesse_min_th, vitesse_max_th, vitesse_reglee_th FROM player_fleet WHERE owner_id = $1 AND statut = 'ACTIF' AND parcelle_index >= 0`,
                 [mr.user_id]
             );
             const rentRehabRes = await client.query(
-                `SELECT parcelle_index, categorie, vitesse_reglee_th FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' AND parcelle_index >= 0`,
+                `SELECT r.parcelle_index, r.categorie, COALESCE(c.gabarit, 'Moyen') AS gabarit, r.vitesse_min_th, r.vitesse_max_th, r.vitesse_reglee_th
+                 FROM active_rentals r LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
+                 WHERE r.renter_id = $1 AND r.statut = 'EN_COURS' AND r.parcelle_index >= 0`,
                 [mr.user_id]
             );
             const enginsRehab = [...flRehabRes.rows, ...rentRehabRes.rows];
@@ -626,12 +628,21 @@ async function executerSynchronisationHorloge() {
                 const p = parcs.at(i);
                 if (!p) continue;
 
-                let dDec = 0, dExc = 0, dTra = 0, dNiv = 0, dComp = 0;
+                let dDec = 0, dDecRoute = 0, dExc = 0, dTra = 0, dNiv = 0, dComp = 0;
                 for (const e of enginsRehab) {
                     if (parseInt(e.parcelle_index, 10) !== i) continue;
                     const v = parseFloat(e.vitesse_reglee_th) || 0;
                     const c = (e.categorie || '').toLowerCase();
-                    if (c.includes('décap') || c.includes('decap')) dDec += v;
+                    if (c.includes('décap') || c.includes('decap')) {
+                        dDec += v;
+                        const vMinB = parseFloat(e.vitesse_min_th) || 30;
+                        const vMaxB = parseFloat(e.vitesse_max_th) || 75;
+                        const gabB = (e.gabarit || 'Moyen').toLowerCase();
+                        const rMinB = (gabB === 'petit' ? 12 : gabB.includes('g') ? 55 : 25) * coeffNivR;
+                        const rMaxB = (gabB === 'petit' ? 25 : gabB.includes('g') ? 110 : 55) * coeffNivR;
+                        const posB = vMaxB > vMinB ? Math.max(0, Math.min(1, (v - vMinB) / (vMaxB - vMinB))) : 1;
+                        dDecRoute += rMinB + posB * (rMaxB - rMinB);
+                    }
                     else if (c.includes('niveleus')) dNiv += v;
                     else if (c.includes('compact')) dComp += v;
                     else if (c.includes('transport')) dTra += v;
@@ -639,7 +650,7 @@ async function executerSynchronisationHorloge() {
                 }
                 const debitTrioInstant = Math.min(dDec, dExc, dTra) * multChefR;
                 const plafondSecR = Math.max(20, Math.round((parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNivR * multTailleR(parseInt(p.profondeurMetres, 10) || 20)));
-                const debitRouteInstantMh = Math.min(plafondSecR, Math.min(dDec * ratioBullRoute, dNiv, dComp) * multChefR);
+                const debitRouteInstantMh = Math.min(plafondSecR, Math.min(dDecRoute, dNiv, dComp) * multChefR);
 
                 if (p.enCoursRehab || p.enRehabilitation) {
                     const finRehabMs = p.rehabFinAt ? new Date(p.rehabFinAt).getTime() : 0;
@@ -899,7 +910,8 @@ async function executerSynchronisationHorloge() {
                     [mine.user_id]
                 );
                 const rentalsRes = await client.query(`
-                    SELECT r.*, COALESCE(f.type_minerai, c.type_minerai, 'ALLUVIONNAIRE') AS type_minerai
+                    SELECT r.*, COALESCE(f.type_minerai, c.type_minerai, 'ALLUVIONNAIRE') AS type_minerai,
+                           COALESCE(f.gabarit, c.gabarit, 'Moyen') AS gabarit
                     FROM active_rentals r
                     LEFT JOIN player_fleet f ON f.id = r.fleet_id
                     LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
@@ -1045,9 +1057,18 @@ async function executerSynchronisationHorloge() {
                             sommeUsure += 100;
                         } else {
                             const sIdx = parseInt(item.parcelle_index) || 0;
-                            if (!debitsSecteur[sIdx]) debitsSecteur[sIdx] = { Decapage: 0, Niveleuse: 0, Compacteur: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
+                            if (!debitsSecteur[sIdx]) debitsSecteur[sIdx] = { Decapage: 0, DecapageRoute: 0, Niveleuse: 0, Compacteur: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
                             const debitEffectif = vReglee * ratioHoraire * cadence * heuresEcoulees;
-                            if (catLower.includes('décap') || catLower.includes('decap')) debitsSecteur[sIdx].Decapage += debitEffectif;
+                            if (catLower.includes('décap') || catLower.includes('decap')) {
+                                debitsSecteur[sIdx].Decapage += debitEffectif;
+                                const vMinB = parseFloat(item.vitesse_min_th) || 30;
+                                const gabB = (item.gabarit || 'Moyen').toLowerCase();
+                                const coeffB = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25), nivJoueur - 1);
+                                const rMinB = (gabB === 'petit' ? 12 : gabB.includes('g') ? 55 : 25) * coeffB;
+                                const rMaxB = (gabB === 'petit' ? 25 : gabB.includes('g') ? 110 : 55) * coeffB;
+                                const posB = vMax > vMinB ? Math.max(0, Math.min(1, (vReglee - vMinB) / (vMax - vMinB))) : 1;
+                                debitsSecteur[sIdx].DecapageRoute += (rMinB + posB * (rMaxB - rMinB)) * ratioHoraire * cadence * heuresEcoulees;
+                            }
                             else if (catLower.includes('niveleus')) debitsSecteur[sIdx].Niveleuse += debitEffectif;
                             else if (catLower.includes('compact')) debitsSecteur[sIdx].Compacteur += debitEffectif;
                             else if (catLower.includes('transport')) debitsSecteur[sIdx].Transport += debitEffectif;
@@ -1068,9 +1089,18 @@ async function executerSynchronisationHorloge() {
                         if (ratioHoraire > 0) {
                             coutCarburantHoraire += ((parseFloat(item.carburant_jour) / 24) * ratioVitesse * ratioHoraire) * heuresEcoulees;
                             const sIdx = parseInt(item.parcelle_index) || 0;
-                            if (!debitsSecteur[sIdx]) debitsSecteur[sIdx] = { Decapage: 0, Niveleuse: 0, Compacteur: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
+                            if (!debitsSecteur[sIdx]) debitsSecteur[sIdx] = { Decapage: 0, DecapageRoute: 0, Niveleuse: 0, Compacteur: 0, Excavation: 0, Transport: 0, Chargement: 0, Tremie: 0, Convoyeur: 0, Traitement: 0, Lavage: 0 };
                             const debitEffectif = vReglee * ratioHoraire * cadence * heuresEcoulees;
-                            if (catLower.includes('décap') || catLower.includes('decap')) debitsSecteur[sIdx].Decapage += debitEffectif;
+                            if (catLower.includes('décap') || catLower.includes('decap')) {
+                                debitsSecteur[sIdx].Decapage += debitEffectif;
+                                const vMinB = parseFloat(item.vitesse_min_th) || 30;
+                                const gabB = (item.gabarit || 'Moyen').toLowerCase();
+                                const coeffB = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25), nivJoueur - 1);
+                                const rMinB = (gabB === 'petit' ? 12 : gabB.includes('g') ? 55 : 25) * coeffB;
+                                const rMaxB = (gabB === 'petit' ? 25 : gabB.includes('g') ? 110 : 55) * coeffB;
+                                const posB = vMax > vMinB ? Math.max(0, Math.min(1, (vReglee - vMinB) / (vMax - vMinB))) : 1;
+                                debitsSecteur[sIdx].DecapageRoute += (rMinB + posB * (rMaxB - rMinB)) * ratioHoraire * cadence * heuresEcoulees;
+                            }
                             else if (catLower.includes('niveleus')) debitsSecteur[sIdx].Niveleuse += debitEffectif;
                             else if (catLower.includes('compact')) debitsSecteur[sIdx].Compacteur += debitEffectif;
                             else if (catLower.includes('transport')) debitsSecteur[sIdx].Transport += debitEffectif;
@@ -1221,7 +1251,7 @@ async function executerSynchronisationHorloge() {
                         const profP = parseInt(p.profondeurMetres, 10) || 20;
                         const multTailleP = profP <= maxPRoute ? 1 : (profP <= maxMRoute ? (parseFloat(cfg.multDebitParcelleMoyen) || 1.5) : (parseFloat(cfg.multDebitParcelleGeant) || 2.2));
                         const maxRouteMetresTick = Math.max(20, (parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNivRoute * multTailleP) * heuresEcoulees;
-                        const debitRouteMetres = Math.min(maxRouteMetresTick, Math.min(d.Decapage * ratioBullR, d.Niveleuse, d.Compacteur) * multProdChef);
+                        const debitRouteMetres = Math.min(maxRouteMetresTick, Math.min(d.DecapageRoute || 0, d.Niveleuse, d.Compacteur) * multProdChef);
                         if (debitRouteMetres > 0 || (parseFloat(p.routeRestanteMetres) || 0) < 0.5) {
                             const metresFaits = Math.min(parseFloat(p.routeRestanteMetres) || 0, debitRouteMetres);
                             const routeCalc = Math.max(0, +(parseFloat(p.routeRestanteMetres) - metresFaits).toFixed(1));

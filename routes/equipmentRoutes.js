@@ -991,8 +991,19 @@ router.post('/tow-to-depot', requireAuth, async (req, res) => {
 // =========================================================================
 // 10. VARIATEUR DE VITESSE : RÉGLER LE DÉBIT EN TONNES/HEURE (T/H)
 // =========================================================================
+function vitesseBulldozerRouteMh(item, coeffNiv = 1) {
+    const vMin = parseFloat(item.vitesse_min_th) || 30;
+    const vMax = parseFloat(item.vitesse_max_th) || 75;
+    const vReg = parseFloat(item.vitesse_reglee_th) || vMin;
+    const pct = vMax > vMin ? Math.max(0, Math.min(1, (vReg - vMin) / (vMax - vMin))) : 1;
+    const gab = (item.gabarit || 'Moyen').toLowerCase();
+    const rMin = (gab === 'petit' ? 12 : gab.includes('g') ? 55 : 25) * coeffNiv;
+    const rMax = (gab === 'petit' ? 25 : gab.includes('g') ? 110 : 55) * coeffNiv;
+    return +(rMin + pct * (rMax - rMin)).toFixed(1);
+}
+
 router.post('/set-speed', requireAuth, async (req, res) => {
-    const { targetType, targetId, vitesseTh } = req.body;
+    const { targetType, targetId, vitesseTh, estRouteBull } = req.body;
     const userId = req.session.userId;
     const val = parseFloat(vitesseTh);
     if (isNaN(val)) return res.status(400).json({ error: 'Vitesse invalide.' });
@@ -1001,13 +1012,25 @@ router.post('/set-speed', requireAuth, async (req, res) => {
         const table = targetType === 'RENTAL' ? 'active_rentals' : 'player_fleet';
         const ownerCol = targetType === 'RENTAL' ? 'renter_id' : 'owner_id';
 
-        const checkRes = await pool.query(`SELECT id, nom, categorie, parcelle_index, vitesse_min_th, vitesse_max_th, vitesse_reglee_th FROM ${table} WHERE id = $1 AND ${ownerCol} = $2`, [targetId, userId]);
+        const checkRes = await pool.query(`SELECT id, nom, categorie, gabarit, parcelle_index, vitesse_min_th, vitesse_max_th, vitesse_reglee_th FROM ${table} WHERE id = $1 AND ${ownerCol} = $2`, [targetId, userId]);
         if (checkRes.rows.length === 0) return res.status(404).json({ error: 'Engin introuvable.' });
 
         const item = checkRes.rows.at(0);
         const vMin = parseFloat(item.vitesse_min_th) || 30;
         const vMax = parseFloat(item.vitesse_max_th) || 60;
-        const vClamped = Math.max(vMin, Math.min(vMax, Math.round(val)));
+        let cibleTh = val;
+        if (estRouteBull) {
+            const cfg = getGameConfig();
+            const mNivRes = await pool.query('SELECT COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
+            const nivB = Math.max(1, parseInt(mNivRes.rows.at(0)?.niveau, 10) || 1);
+            const coeffB = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25), nivB - 1);
+            const gab = (item.gabarit || 'Moyen').toLowerCase();
+            const rMin = (gab === 'petit' ? 12 : gab.includes('g') ? 55 : 25) * coeffB;
+            const rMax = (gab === 'petit' ? 25 : gab.includes('g') ? 110 : 55) * coeffB;
+            const ratioPos = rMax > rMin ? Math.max(0, Math.min(1, (val - rMin) / (rMax - rMin))) : 1;
+            cibleTh = vMin + ratioPos * (vMax - vMin);
+        }
+        const vClamped = Math.max(vMin, Math.min(vMax, Math.round(cibleTh)));
 
         const pIdx = parseInt(item.parcelle_index, 10);
         if (!isNaN(pIdx) && pIdx >= 0 && vClamped > (parseFloat(item.vitesse_reglee_th) || 0)) {
@@ -1056,7 +1079,7 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const mineRes = await client.query('SELECT vip_until, parcelles FROM mines WHERE user_id = $1', [userId]);
+        const mineRes = await client.query('SELECT vip_until, parcelles, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
         const mine = mineRes.rows.at(0);
         const estVip = Boolean(mine && mine.vip_until && new Date(mine.vip_until).getTime() > Date.now());
         if (!estVip) {
@@ -1065,11 +1088,13 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
         }
 
         const fleetRes = await client.query(
-            `SELECT id, nom, categorie, vitesse_min_th, vitesse_max_th, usure_actuelle FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2 AND statut = 'ACTIF' FOR UPDATE`,
+            `SELECT id, nom, categorie, gabarit, vitesse_min_th, vitesse_max_th, usure_actuelle FROM player_fleet WHERE owner_id = $1 AND parcelle_index = $2 AND statut = 'ACTIF' FOR UPDATE`,
             [userId, pIdx]
         );
         const rentRes = await client.query(
-            `SELECT id, nom, categorie, vitesse_min_th, vitesse_max_th, 0 AS usure_actuelle FROM active_rentals WHERE renter_id = $1 AND parcelle_index = $2 AND statut = 'EN_COURS' FOR UPDATE`,
+            `SELECT r.id, r.nom, r.categorie, COALESCE(c.gabarit, 'Moyen') AS gabarit, r.vitesse_min_th, r.vitesse_max_th, 0 AS usure_actuelle
+             FROM active_rentals r LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
+             WHERE r.renter_id = $1 AND r.parcelle_index = $2 AND r.statut = 'EN_COURS' FOR UPDATE OF r`,
             [userId, pIdx]
         );
 
@@ -1106,7 +1131,6 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
         );
 
         const estRouteSec = Boolean(pCibleSec.estSondee && pCibleSec.estOuverte && pCibleSec.estRouteConstruite === false && (parseFloat(pCibleSec.routeRestanteMetres) || 0) > 0);
-        const ratioBullSec = parseFloat(cfg.ratioVitesseRouteBulldozer) || 0.80;
         const plafondRouteSec = Math.max(20, Math.round((parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNivSec * multTailleSec));
         const plafondActifSec = estRouteSec ? plafondRouteSec : plafondParcelleSec;
 
@@ -1116,7 +1140,9 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
             for (const e of engins) {
                 const et = detecterEtapeCategorie(e.categorie);
                 const vMax = parseFloat(e.vitesse_max_th) || 5;
-                const valEffMax = (estRouteSec && et === 'Decapage') ? +(vMax * ratioBullSec).toFixed(1) : vMax;
+                const valEffMax = (estRouteSec && et === 'Decapage')
+                    ? vitesseBulldozerRouteMh({ ...e, vitesse_reglee_th: vMax }, coeffNivSec)
+                    : vMax;
                 maxParEtape[et] = (maxParEtape[et] || 0) + valEffMax;
             }
             const valeurs = Object.values(maxParEtape);
@@ -1156,9 +1182,15 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
             nbRestants += groupe.length;
 
             if (mode === 'SYNC' || mode === 'BALANCE_SURPLUS') {
-                let resteCible = (estRouteSec && et === 'Decapage')
-                    ? Math.round(debitCibleParEtape / Math.max(0.1, ratioBullSec))
-                    : debitCibleParEtape;
+                let resteCible = debitCibleParEtape;
+                if (estRouteSec && et === 'Decapage') {
+                    const maxRouteBullGrp = groupe.reduce((acc, item) => acc + vitesseBulldozerRouteMh({ ...item, vitesse_reglee_th: item.vitesse_max_th }, coeffNivSec), 0);
+                    const minRouteBullGrp = groupe.reduce((acc, item) => acc + vitesseBulldozerRouteMh({ ...item, vitesse_reglee_th: item.vitesse_min_th }, coeffNivSec), 0);
+                    const maxThBullGrp = groupe.reduce((acc, item) => acc + (parseFloat(item.vitesse_max_th) || 75), 0);
+                    const minThBullGrp = groupe.reduce((acc, item) => acc + (parseFloat(item.vitesse_min_th) || 30), 0);
+                    const ratioR = maxRouteBullGrp > minRouteBullGrp ? Math.max(0, Math.min(1, (debitCibleParEtape - minRouteBullGrp) / (maxRouteBullGrp - minRouteBullGrp))) : 1;
+                    resteCible = Math.round(minThBullGrp + ratioR * (maxThBullGrp - minThBullGrp));
+                }
                 const vitesses = groupe.map(item => {
                     const vMin = parseFloat(item.vitesse_min_th) || 2;
                     resteCible -= vMin;
@@ -1344,16 +1376,16 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
     const plafondDebitTh = Math.max(plancherUnEnginTh, Math.round(masseRestante / heuresMinChantier));
 
     const existFleetRes = await db.query(
-        `SELECT categorie, COALESCE(vitesse_reglee_th, vitesse_max_th, 0) AS vit
+        `SELECT categorie, gabarit, vitesse_min_th, vitesse_max_th, COALESCE(vitesse_reglee_th, vitesse_max_th, 0) AS vit
          FROM player_fleet
          WHERE owner_id = $1 AND parcelle_index = $2 AND statut IN ('ACTIF', 'EN_PANNE')
            AND ($3::text IS NULL OR lot_id IS NULL OR lot_id <> $3)`,
         [userId, pIdx, lotIdExclu]
     );
     const existRentRes = await db.query(
-        `SELECT categorie, COALESCE(vitesse_reglee_th, vitesse_max_th, 0) AS vit
-         FROM active_rentals
-         WHERE renter_id = $1 AND parcelle_index = $2 AND statut = 'EN_COURS'`,
+        `SELECT r.categorie, COALESCE(c.gabarit, 'Moyen') AS gabarit, r.vitesse_min_th, r.vitesse_max_th, COALESCE(r.vitesse_reglee_th, r.vitesse_max_th, 0) AS vit
+         FROM active_rentals r LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
+         WHERE r.renter_id = $1 AND r.parcelle_index = $2 AND r.statut = 'EN_COURS'`,
         [userId, pIdx]
     );
 
@@ -1373,7 +1405,6 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
     const plafondEffectifTh = Math.min(plafondDebitTh, plafondTailleTh);
 
     const estPhaseRoute = pCible.estSondee && pCible.estOuverte && pCible.estRouteConstruite === false && (parseFloat(pCible.routeRestanteMetres) || 0) > 0;
-    const ratioBullRoute = parseFloat(cfg.ratioVitesseRouteBulldozer) || 0.80;
     const plafondRouteMh = Math.max(20, Math.round((parseFloat(cfg.maxDebitRouteBaseMh) || 60) * coeffNiv * multTailleParcelle));
 
     const debitParEtape = {};
@@ -1381,7 +1412,9 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
         const et = detecterEtapeCategorie(row.categorie);
         if (!et) continue;
         const vitRow = parseFloat(row.vit) || 0;
-        const valAjout = (estPhaseRoute && et === 'Decapage') ? +(vitRow * ratioBullRoute).toFixed(1) : vitRow;
+        const valAjout = (estPhaseRoute && et === 'Decapage')
+            ? vitesseBulldozerRouteMh({ ...row, vitesse_reglee_th: vitRow }, coeffNiv)
+            : vitRow;
         debitParEtape[et] = (debitParEtape[et] || 0) + valAjout;
     }
 
@@ -1389,7 +1422,9 @@ async function verifierPlafondDebitParcelle(db, userId, mine, pIdx, enginsAjoute
         const et = detecterEtapeCategorie(eng.categorie);
         if (!et) continue;
         const vitEng = parseFloat(eng.vitesse_reglee_th) || parseFloat(eng.vitesse_max_th) || 0;
-        const valEng = (estPhaseRoute && et === 'Decapage') ? +(vitEng * ratioBullRoute).toFixed(1) : vitEng;
+        const valEng = (estPhaseRoute && et === 'Decapage')
+            ? vitesseBulldozerRouteMh({ ...eng, vitesse_reglee_th: vitEng }, coeffNiv)
+            : vitEng;
         debitParEtape[et] = (debitParEtape[et] || 0) + valEng;
 
         if (estPhaseRoute && ['Decapage', 'Niveleuse', 'Compacteur'].includes(et)) {

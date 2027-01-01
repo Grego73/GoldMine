@@ -1141,9 +1141,23 @@ function calculerStatsSecteur(idx) {
     const profRoute = parseInt(p?.profondeurMetres, 10) || 20;
     const multTailleRoute = profRoute <= maxPRoute ? 1 : (profRoute <= maxMRoute ? (parseFloat(CONFIG.multDebitParcelleMoyen) || 1.5) : (parseFloat(CONFIG.multDebitParcelleGeant) || 2.2));
     const plafondRouteMh = Math.max(20, Math.round((parseFloat(CONFIG.maxDebitRouteBaseMh) || 60) * coeffNivRoute * multTailleRoute));
-    const ratioBullRoute = parseFloat(CONFIG.ratioVitesseRouteBulldozer) || 0.80;
-    const debitBullRouteMh = +(debits.Decapage * ratioBullRoute).toFixed(1);
     const estEnRoute = Boolean(p && p.estSondee && p.estOuverte && p.estRouteConstruite === false && (parseFloat(p.routeRestanteMetres) || 0) > 0);
+    let debitBullRouteMh = 0;
+    for (const e of affectes) {
+        if (e.statut && e.statut !== 'ACTIF') continue;
+        const cB = (e.categorie || '').toLowerCase();
+        if (!cB.includes('décap') && !cB.includes('decap')) continue;
+        const ratioEqB = ratioParEngin.get(`${e.targetType}:${e.id}`) || 0;
+        const vMinB = parseFloat(e.vitesse_min_th) || 30;
+        const vMaxB = parseFloat(e.vitesse_max_th) || 75;
+        const vRegB = parseFloat(e.vitesse_reglee_th) || vMinB;
+        const pctB = vMaxB > vMinB ? Math.max(0, Math.min(1, (vRegB - vMinB) / (vMaxB - vMinB))) : 1;
+        const gabB = (e.gabarit || 'Moyen').toLowerCase();
+        const rMinB = (gabB === 'petit' ? 12 : gabB.includes('g') ? 55 : 25) * coeffNivRoute;
+        const rMaxB = (gabB === 'petit' ? 25 : gabB.includes('g') ? 110 : 55) * coeffNivRoute;
+        debitBullRouteMh += (rMinB + pctB * (rMaxB - rMinB)) * ratioEqB;
+    }
+    debitBullRouteMh = Math.round(debitBullRouteMh);
     const debitRouteMh = +Math.min(plafondRouteMh, Math.min(debitBullRouteMh, debits.Niveleuse, debits.Compacteur)).toFixed(1);
 
     const debitDecapage = Math.min(debits.Decapage, debits.Excavation, debits.Transport);
@@ -3508,20 +3522,27 @@ function rendreChantierSecteur(idx) {
                 : '';
             const estVoirieRow = catLowRow.includes('niveleus') || catLowRow.includes('compact');
             const estBullRouteRow = st.estEnRoute && (catLowRow.includes('décap') || catLowRow.includes('decap'));
-            const uniteEnginRow = estVoirieRow ? 'm/h' : 't/h';
-            const ratioBullAff = parseFloat(CONFIG.ratioVitesseRouteBulldozer) || 0.80;
-            const infoPlageRow = estBullRouteRow
-                ? `Plage : ${vMin} à ${vMax} t/h (≈ ${+(vReg * ratioBullAff).toFixed(1)} m/h sur piste)`
-                : `Plage : ${vMin} à ${vMax} ${uniteEnginRow}`;
+            let dispMin = vMin, dispMax = vMax, dispVal = vReg, dispPct = pct;
+            if (estBullRouteRow) {
+                const nivB = Math.max(1, parseInt(etat.niveau, 10) || 1);
+                const coeffB = Math.pow(Math.max(1, parseFloat(CONFIG.multTonnageEnginParNiveau) || 1.25), nivB - 1);
+                const gabLowB = (e.gabarit || 'Moyen').toLowerCase();
+                dispMin = Math.round((gabLowB === 'petit' ? 12 : gabLowB.includes('g') ? 55 : 25) * coeffB);
+                dispMax = Math.round((gabLowB === 'petit' ? 25 : gabLowB.includes('g') ? 110 : 55) * coeffB);
+                const ratioPos = vMax > vMin ? Math.max(0, Math.min(1, (vReg - vMin) / (vMax - vMin))) : 1;
+                dispVal = Math.round(dispMin + ratioPos * (dispMax - dispMin));
+                dispPct = Math.round((dispVal / Math.max(1, dispMax)) * 100);
+            }
+            const uniteEnginRow = (estVoirieRow || estBullRouteRow) ? 'm/h' : 't/h';
             const tdRegime = estForeuseRow
                 ? `<td><span class="ui orange mini label">🛢️ Sondage (m/h)</span>${badgeLoc}<br><small style="color:#a8a29e;">Gabarit ${gabAffiche}</small></td>`
                 : `<td>
                         <div style="display:flex; align-items:center; gap:6px;">
-                            <input type="number" id="spd-${e.targetType}-${e.id}" min="${vMin}" max="${vMax}" value="${vReg}" style="width:72px; padding:4px;">
-                            <span>${uniteEnginRow} (${pct}%)</span>
-                            <button class="ui mini yellow button" onclick="reglerVitesseEngin('${e.targetType}', ${e.id}, document.getElementById('spd-${e.targetType}-${e.id}').value)">OK</button>
+                            <input type="number" id="spd-${e.targetType}-${e.id}" min="${dispMin}" max="${dispMax}" value="${dispVal}" style="width:72px; padding:4px;">
+                            <span>${uniteEnginRow} (${dispPct}%)</span>
+                            <button class="ui mini yellow button" onclick="reglerVitesseEngin('${e.targetType}', ${e.id}, document.getElementById('spd-${e.targetType}-${e.id}').value, ${estBullRouteRow ? 'true' : 'false'})">OK</button>
                         </div>
-                        <small style="color:#a8a29e;">${infoPlageRow}</small>
+                        <small style="color:#a8a29e;">Plage : ${dispMin} à ${dispMax} ${uniteEnginRow}</small>
                    </td>`;
             const estEnPanneRow = e.statut === 'EN_PANNE';
             const estEnRepRow = e.statut === 'EN_REPARATION';
@@ -3645,11 +3666,11 @@ function rendreChantierSecteur(idx) {
     appliquerEtatTiroirsChantier();
 }
 
-async function reglerVitesseEngin(targetType, targetId, vitesseTh) {
+async function reglerVitesseEngin(targetType, targetId, vitesseTh, estRouteBull = false) {
     const res = await fetch('/api/equipment/set-speed', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetType, targetId, vitesseTh })
+        body: JSON.stringify({ targetType, targetId, vitesseTh, estRouteBull })
     });
     const data = await res.json();
     afficherToast(data.message || data.error, !data.success);
