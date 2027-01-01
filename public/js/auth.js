@@ -27,13 +27,16 @@ let emailEnAttenteValidation = '';
         console.error("Erreur chargement texte accueil :", err);
     }
 
-    // Chargement du lien passerelle TchatGC
+    // Chargement du lien Discord officiel
     try {
         const resLinks = await fetch('/api/links');
         if (resLinks.ok) {
             const linksData = await resLinks.json();
-            const elLink = document.getElementById('link-tchatgc');
-            if (elLink && linksData.tchatgcUrl) elLink.href = linksData.tchatgcUrl;
+            const elLink = document.getElementById('nav-link-discord');
+            if (elLink && linksData.discordUrl) {
+                elLink.href = linksData.discordUrl;
+                elLink.style.display = 'inline-flex';
+            }
         }
     } catch (err) {
         console.error("Erreur chargement liens :", err);

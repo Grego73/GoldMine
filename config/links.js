@@ -5,9 +5,6 @@ const LINKS = {
     // URL de production du jeu Gold Mine (lue depuis .env / Render, ou localhost par défaut)
     appUrl: process.env.APP_URL || 'http://localhost:3000',
 
-    // Passerelle vers la communauté et l'aide sur TchatGC
-    tchatgcUrl: process.env.TCHATGC_URL || 'https://tchatgc-1.onrender.com',
-
     // Services externes (pour l'envoi d'e-mails Brevo à venir)
     brevoApiUrl: 'https://api.brevo.com/v3/smtp/email',
 
@@ -19,7 +16,11 @@ const LINKS = {
     jeuxAlternatifsApiUrl: 'https://www.jeux-alternatifs.com/API.php',
 
     // API publique détection IPv4 du navigateur (pour vérification vote IPv4/IPv6)
-    ipifyApiUrl: 'https://api.ipify.org?format=json'
+    ipifyApiUrl: 'https://api.ipify.org?format=json',
+
+    // Réseaux sociaux officiels Gold Mine
+    facebookUrl: process.env.FACEBOOK_URL || 'https://www.facebook.com/profile.php?id=61597949047093',
+    discordUrl: process.env.DISCORD_URL || 'https://discord.gg/Ee7Vj2ruzZ'
 };
 
 module.exports = LINKS;
