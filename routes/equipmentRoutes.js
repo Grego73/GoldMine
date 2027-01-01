@@ -1375,9 +1375,15 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
         const estForeuse = (prevRes.rows.at(0)?.categorie || '').toLowerCase().includes('forag');
 
         if (pIdx === -1) {
-            await pool.query(`UPDATE ${table} SET parcelle_index = -1 WHERE id = $1 AND ${ownerCol} = $2`, [targetId, userId]);
+            await pool.query(
+                `UPDATE ${table}
+                 SET parcelle_index = -1,
+                     vitesse_reglee_th = ROUND((COALESCE(vitesse_min_th, 30) + COALESCE(vitesse_max_th, 60)) / 2.0)
+                 WHERE id = $1 AND ${ownerCol} = $2`,
+                [targetId, userId]
+            );
             if (estForeuse && prevIdx >= 0) await recalculerCarottageSecteur(userId, prevIdx);
-            return res.json({ success: true, message: `🅿️ Engin désaffecté et rapatrié au dépôt (à l'arrêt).` });
+            return res.json({ success: true, message: `🅿️ Engin désaffecté, rapatrié au dépôt et remis au régime moyen.` });
         }
 
         const mineRes = await pool.query('SELECT parcelles, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
@@ -1391,7 +1397,10 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
 
         if (prevIdx !== pIdx) {
             const engVitRes = await pool.query(
-                `SELECT categorie, vitesse_reglee_th, vitesse_max_th FROM ${table} WHERE id = $1`,
+                `SELECT categorie,
+                        ROUND((COALESCE(vitesse_min_th, 30) + COALESCE(vitesse_max_th, 60)) / 2.0) AS vitesse_reglee_th,
+                        vitesse_max_th
+                 FROM ${table} WHERE id = $1`,
                 [targetId]
             );
             const errPlafond = await verifierPlafondDebitParcelle(pool, userId, mineRes.rows.at(0), pIdx, engVitRes.rows);
@@ -1427,12 +1436,18 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
             }
         }
 
-        await pool.query(`UPDATE ${table} SET parcelle_index = $1 WHERE id = $2 AND ${ownerCol} = $3`, [pIdx, targetId, userId]);
+        await pool.query(
+            `UPDATE ${table}
+             SET parcelle_index = $1,
+                 vitesse_reglee_th = CASE WHEN $4 <> $1 THEN ROUND((COALESCE(vitesse_min_th, 30) + COALESCE(vitesse_max_th, 60)) / 2.0) ELSE vitesse_reglee_th END
+             WHERE id = $2 AND ${ownerCol} = $3`,
+            [pIdx, targetId, userId, prevIdx]
+        );
         if (estForeuse) {
             if (prevIdx >= 0 && prevIdx !== pIdx) await recalculerCarottageSecteur(userId, prevIdx);
             await recalculerCarottageSecteur(userId, pIdx);
         }
-        res.json({ success: true, message: `🗺️ Engin affecté au chantier ${nomSecteur} !` });
+        res.json({ success: true, message: `🗺️ Engin affecté au chantier ${nomSecteur} (régime initialisé au débit moyen) !` });
     } catch (err) {
         console.error('Erreur /assign-sector :', err);
         res.status(500).json({ error: 'Erreur affectation secteur' });
@@ -2083,7 +2098,11 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
                     return res.status(400).json({ error: `⏳ ${nomSec} est en attente d'un nouveau filon.` });
                 }
 
-                const errPlafondLot = await verifierPlafondDebitParcelle(client, userId, mine, pIdx, membresActifsMove, lotId);
+                const membresDebitMoyen = membresActifsMove.map(e => ({
+                    ...e,
+                    vitesse_reglee_th: Math.round(((parseFloat(e.vitesse_min_th) || 30) + (parseFloat(e.vitesse_max_th) || 60)) / 2)
+                }));
+                const errPlafondLot = await verifierPlafondDebitParcelle(client, userId, mine, pIdx, membresDebitMoyen, lotId);
                 if (errPlafondLot) {
                     await client.query('ROLLBACK');
                     return res.status(400).json({ error: errPlafondLot });
@@ -2110,7 +2129,13 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
 
             const idsActifsMove = membresActifsMove.map(e => e.id);
             const nbIgnoresMove = membres.length - membresActifsMove.length;
-            await client.query(`UPDATE player_fleet SET parcelle_index = $1 WHERE owner_id = $2 AND id = ANY($3::int[])`, [pIdx, userId, idsActifsMove]);
+            await client.query(
+                `UPDATE player_fleet
+                 SET parcelle_index = $1,
+                     vitesse_reglee_th = ROUND((COALESCE(vitesse_min_th, 30) + COALESCE(vitesse_max_th, 60)) / 2.0)
+                 WHERE owner_id = $2 AND id = ANY($3::int[])`,
+                [pIdx, userId, idsActifsMove]
+            );
             const aDesForeuses = membresActifsMove.some(e => normaliserMaillonLot(e.categorie) === 'Forage');
             await client.query('COMMIT');
             if (aDesForeuses) {
