@@ -1518,13 +1518,24 @@ router.post('/assign-sector', requireAuth, async (req, res) => {
         }
 
         if (prevIdx !== pIdx) {
-            const engVitRes = await pool.query(
-                `SELECT categorie, gabarit,
-                        COALESCE(vitesse_min_th, 1) AS vitesse_reglee_th,
-                        vitesse_min_th, vitesse_max_th
-                 FROM ${table} WHERE id = $1`,
-                [targetId]
-            );
+            const engVitRes = targetType === 'RENTAL'
+                ? await pool.query(
+                    `SELECT r.categorie, COALESCE(f.gabarit, c.gabarit, 'Moyen') AS gabarit,
+                            COALESCE(r.vitesse_min_th, 1) AS vitesse_reglee_th,
+                            r.vitesse_min_th, r.vitesse_max_th
+                     FROM active_rentals r
+                     LEFT JOIN player_fleet f ON f.id = r.fleet_id
+                     LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
+                     WHERE r.id = $1`,
+                    [targetId]
+                )
+                : await pool.query(
+                    `SELECT categorie, gabarit,
+                            COALESCE(vitesse_min_th, 1) AS vitesse_reglee_th,
+                            vitesse_min_th, vitesse_max_th
+                     FROM player_fleet WHERE id = $1`,
+                    [targetId]
+                );
             const errPlafond = await verifierPlafondDebitParcelle(pool, userId, mineRes.rows.at(0), pIdx, engVitRes.rows);
             if (errPlafond) return res.status(400).json({ error: errPlafond });
         }
