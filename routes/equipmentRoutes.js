@@ -889,13 +889,28 @@ router.post('/fix-breakdown', requireAuth, async (req, res) => {
             grueAssigneeId = parseInt(grueLibre.id);
         }
 
-        const famNorm = FAMILLES_MATERIEL.find(f => (engin.categorie || '').toLowerCase().includes(f.toLowerCase())) || 'Excavation';
-        const gabNorm = engin.gabarit || 'Moyen';
+        const sansAccent = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        const famNorm = FAMILLES_MATERIEL.find(f => sansAccent(engin.categorie).includes(sansAccent(f))) || 'Excavation';
+        const gabRaw = sansAccent(engin.gabarit || 'Moyen');
+        const gabNorm = gabRaw === 'petit' ? 'Petit' : (gabRaw.includes('g') ? 'Géant' : 'Moyen');
         const stockKey = `${famNorm}:${gabNorm}`;
         const piecesRequises = parseInt(engin.pieces_panne) || 1;
 
-        const stock = mineRes.rows.at(0).pieces_stock || {};
-        const dispo = parseInt(stock[stockKey]) || 0;
+        const stock = { ...(mineRes.rows.at(0).pieces_stock || {}) };
+        let dispo = 0;
+        const clesMatch = [];
+        for (const [k, v] of Object.entries(stock)) {
+            const [kFam, kGab] = k.split(':');
+            const fMatch = sansAccent(kFam) === sansAccent(famNorm) || (famNorm === 'Levage' && (sansAccent(kFam).includes('levag') || sansAccent(kFam).includes('grue')));
+            const gNormK = sansAccent(kGab) === 'petit' ? 'Petit' : (sansAccent(kGab).includes('g') ? 'Géant' : 'Moyen');
+            if (fMatch && gNormK === gabNorm) {
+                const q = parseInt(v, 10) || 0;
+                if (q > 0) {
+                    dispo += q;
+                    clesMatch.push(k);
+                }
+            }
+        }
 
         if (dispo < piecesRequises) {
             await client.query('ROLLBACK');
@@ -908,7 +923,14 @@ router.post('/fix-breakdown', requireAuth, async (req, res) => {
         else if (gabLower.includes('g')) dureeH = parseFloat(cfg.dureeReparationGeantH) || 4;
 
         const finAt = new Date(Date.now() + dureeH * 3600 * 1000);
-        stock[stockKey] = dispo - piecesRequises;
+        let aDebiter = piecesRequises;
+        for (const k of clesMatch) {
+            const q = parseInt(stock[k], 10) || 0;
+            const pris = Math.min(q, aDebiter);
+            stock[k] = q - pris;
+            aDebiter -= pris;
+            if (aDebiter <= 0) break;
+        }
 
         const msgGrue = grueAssigneeId ? ' + 1 grue avec équipage' : '';
         const msgFix = `🔧 Réparation lancée sur ${engin.nom} — évacué vers l'atelier (${piecesRequises} pièce(s) ${famNorm} ${gabNorm}, 1 mécanicien${msgGrue} mobilisé pendant ${dureeH}h).`;
@@ -2335,8 +2357,10 @@ router.post('/vip-lots/action', requireAuth, async (req, res) => {
             let reparesCount = 0;
             for (const eng of enPanne) {
                 if (mecaOccupes >= totalMeca) break;
-                const famNorm = FAMILLES_MATERIEL.find(f => (eng.categorie || '').toLowerCase().includes(f.toLowerCase())) || 'Excavation';
-                const gabNorm = eng.gabarit || 'Moyen';
+                const sansAccLot = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+                const famNorm = FAMILLES_MATERIEL.find(f => sansAccLot(eng.categorie).includes(sansAccLot(f))) || 'Excavation';
+                const gabRawLot = sansAccLot(eng.gabarit || 'Moyen');
+                const gabNorm = gabRawLot === 'petit' ? 'Petit' : (gabRawLot.includes('g') ? 'Géant' : 'Moyen');
                 const stockKey = `${famNorm}:${gabNorm}`;
                 const piecesReq = parseInt(eng.pieces_panne, 10) || 1;
                 if ((parseInt(stock[stockKey], 10) || 0) < piecesReq) continue;
