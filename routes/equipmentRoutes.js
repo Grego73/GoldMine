@@ -1065,9 +1065,45 @@ router.post('/set-speed', requireAuth, async (req, res) => {
         const pIdx = parseInt(item.parcelle_index, 10);
         if (!isNaN(pIdx) && pIdx >= 0 && vClamped > (parseFloat(item.vitesse_reglee_th) || 0)) {
             const mineRes = await pool.query('SELECT parcelles, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
-            const deltaVit = vClamped - (parseFloat(item.vitesse_reglee_th) || 0);
-            const errPlafond = await verifierPlafondDebitParcelle(pool, userId, mineRes.rows.at(0), pIdx, [{ categorie: item.categorie, vitesse_reglee_th: deltaVit, vitesse_max_th: vMax }]);
-            if (errPlafond) return res.status(400).json({ error: errPlafond });
+            const mRow = mineRes.rows.at(0);
+            const nivCheck = Math.max(1, parseInt(mRow?.niveau, 10) || 1);
+            const coeffCheck = Math.pow(Math.max(1, parseFloat(getGameConfig().multTonnageEnginParNiveau) || 1.25), nivCheck - 1);
+            const pSecCheck = (mRow?.parcelles || []).at(pIdx);
+            const estRouteCheck = pSecCheck && pSecCheck.estSondee && pSecCheck.estOuverte && pSecCheck.estRouteConstruite === false && (parseFloat(pSecCheck.routeRestanteMetres) || 0) > 0;
+
+            if (estRouteCheck && (item.categorie || '').toLowerCase().includes('décap')) {
+                const ancienMh = vitesseBulldozerRouteMh(item, coeffCheck);
+                const nouveauMh = vitesseBulldozerRouteMh({ ...item, vitesse_reglee_th: vClamped }, coeffCheck);
+                const deltaMh = Math.max(0, nouveauMh - ancienMh);
+                if (deltaMh > 0) {
+                    const autresBullsRes = await pool.query(
+                        `SELECT COALESCE(c.gabarit, 'Moyen') AS gabarit, f.vitesse_min_th, f.vitesse_max_th, COALESCE(f.vitesse_reglee_th, f.vitesse_min_th) AS vitesse_reglee_th
+                         FROM player_fleet f LEFT JOIN equipment_catalog c ON c.id = f.catalog_id
+                         WHERE f.owner_id = $1 AND f.parcelle_index = $2 AND f.statut IN ('ACTIF', 'EN_PANNE') AND LOWER(f.categorie) LIKE '%décap%'
+                         UNION ALL
+                         SELECT COALESCE(c.gabarit, 'Moyen') AS gabarit, r.vitesse_min_th, r.vitesse_max_th, COALESCE(r.vitesse_reglee_th, r.vitesse_min_th) AS vitesse_reglee_th
+                         FROM active_rentals r LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
+                         WHERE r.renter_id = $1 AND r.parcelle_index = $2 AND r.statut = 'EN_COURS' AND LOWER(r.categorie) LIKE '%décap%'`,
+                        [userId, pIdx]
+                    );
+                    const sommeActuelleMh = autresBullsRes.rows.reduce((acc, b) => acc + vitesseBulldozerRouteMh(b, coeffCheck), 0);
+                    const totalApresMh = +(sommeActuelleMh + deltaMh).toFixed(1);
+                    const cfgR = getGameConfig();
+                    const palierR = (nivCheck - 1) * (parseFloat(cfgR.profondeurParNiveauMetres) || 100);
+                    const maxPR = (parseFloat(cfgR.profondeurMaxForagePetit) || 20) + palierR;
+                    const maxMR = (parseFloat(cfgR.profondeurMaxForageMoyen) || 40) + palierR;
+                    const profR = parseInt(pSecCheck.profondeurMetres, 10) || 20;
+                    const multR = profR <= maxPR ? 1 : (profR <= maxMR ? (parseFloat(cfgR.multDebitParcelleMoyen) || 1.5) : (parseFloat(cfgR.multDebitParcelleGeant) || 2.2));
+                    const plafondRMh = Math.max(20, Math.round((parseFloat(cfgR.maxDebitRouteBaseMh) || 60) * coeffCheck * multR));
+                    if (totalApresMh > plafondRMh) {
+                        return res.status(400).json({ error: `🛣️ Cadence routière maximale atteinte sur ${pSecCheck.nom || 'ce secteur'} : le total Bulldozer (${Math.round(totalApresMh)} m/h) dépasserait ${plafondRMh} m/h max.` });
+                    }
+                }
+            } else {
+                const deltaVit = vClamped - (parseFloat(item.vitesse_reglee_th) || 0);
+                const errPlafond = await verifierPlafondDebitParcelle(pool, userId, mRow, pIdx, [{ categorie: item.categorie, gabarit: item.gabarit, vitesse_reglee_th: deltaVit, vitesse_max_th: vMax }]);
+                if (errPlafond) return res.status(400).json({ error: errPlafond });
+            }
         }
 
         await pool.query(`UPDATE ${table} SET vitesse_reglee_th = $1 WHERE id = $2`, [vClamped, targetId]);
