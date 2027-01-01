@@ -907,8 +907,34 @@ async function initDB() {
                 ('Niveleuse Lourde 350ch', 'Niveleuse', 'Géant', 118000, 95, 55, 110, 275, 1.4, 3),
                 ('Compacteur Monocylindre 10T', 'Compacteur', 'Petit', 11500, 20, 12, 25, 40, 1.9, 1),
                 ('Compacteur Vibrant 18T', 'Compacteur', 'Moyen', 36000, 45, 25, 55, 105, 1.6, 2),
-                ('Compacteur Lourd 28T', 'Compacteur', 'Géant', 98000, 95, 55, 110, 240, 1.3, 3)
+                ('Compacteur Lourd 28T', 'Compacteur', 'Géant', 98000, 95, 55, 110, 240, 1.3, 3),
+                ('Débourbeur Rotatif Scrubber A-80', 'Traitement', 'Moyen', 52000, 100, 30, 75, 125, 1.7, 2),
+                ('Séparateur Centrifuge Knelson A-80', 'Lavage', 'Moyen', 42000, 100, 30, 75, 95, 1.5, 2),
+                ('Concasseur à Mâchoires & Broyeur Q-120', 'Traitement', 'Moyen', 68000, 110, 35, 85, 150, 1.8, 2),
+                ('Table à Secousses Gravimétrique Q-120', 'Lavage', 'Moyen', 54000, 110, 35, 85, 110, 1.5, 2),
+                ('Unité de Flottation Pyrite S-180', 'Traitement', 'Géant', 155000, 260, 80, 180, 290, 1.4, 3),
+                ('Cuve de Lixiviation CIL S-180', 'Lavage', 'Géant', 125000, 260, 80, 180, 220, 1.2, 3),
+                ('Concasseur Giratoire & Broyeur SAG C-250', 'Traitement', 'Géant', 195000, 280, 90, 200, 340, 1.4, 3),
+                ('Usine d''Électrolyse Haute Pureté C-250', 'Lavage', 'Géant', 160000, 280, 90, 200, 260, 1.2, 3)
             ON CONFLICT (nom) DO NOTHING;
+
+            ALTER TABLE equipment_catalog ADD COLUMN IF NOT EXISTS type_minerai VARCHAR(30) DEFAULT 'ALLUVIONNAIRE';
+            ALTER TABLE player_fleet ADD COLUMN IF NOT EXISTS type_minerai VARCHAR(30) DEFAULT 'ALLUVIONNAIRE';
+
+            UPDATE equipment_catalog SET type_minerai = 'ARGILEUX' WHERE nom LIKE '%Scrubber%' OR nom LIKE '%Knelson%';
+            UPDATE equipment_catalog SET type_minerai = 'QUARTZ' WHERE nom LIKE '%Mâchoires%' OR nom LIKE '%Secousses%';
+            UPDATE equipment_catalog SET type_minerai = 'SULFURE' WHERE nom LIKE '%Flottation%' OR nom LIKE '%Lixiviation%';
+            UPDATE equipment_catalog SET type_minerai = 'CONGLOMERAT' WHERE nom LIKE '%Giratoire%' OR nom LIKE '%Électrolyse%';
+
+            UPDATE player_fleet f
+            SET type_minerai = COALESCE(c.type_minerai, 'ALLUVIONNAIRE')
+            FROM equipment_catalog c
+            WHERE f.catalog_id = c.id AND (f.type_minerai IS NULL OR f.type_minerai = 'ALLUVIONNAIRE');
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('malusIncompatibiliteMineraiPct', 0.50, 'Réduction de rendement or si la machine de traitement ou lavage n’est pas adaptée au type de terre (0.50 = -50%)'),
+                ('multUsureIncompatibiliteMinerai', 1.60, 'Multiplicateur d’usure des machines de traitement/lavage sur un mauvais type de terre (1.60 = +60% usure)')
+            ON CONFLICT (key) DO NOTHING;
         `);
 
         // 24. Holdings (Maisons-Mères), Filiales, Gouvernance (PDG/DG/DAF/DT), Dividendes, Frais & Votes Actionnaires

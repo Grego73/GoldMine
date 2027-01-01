@@ -1178,6 +1178,18 @@ function formaterDureeHeuresMin(dureeHeures) {
     return m > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}h 00m`;
 }
 
+function formaterTypeMinerai(code) {
+    const c = String(code || 'ALLUVIONNAIRE').toUpperCase();
+    const map = {
+        ALLUVIONNAIRE: { label: '🪨 Alluvionnaire', color: '#a8a29e' },
+        ARGILEUX: { label: '🧱 Terre Argileuse', color: '#fb923c' },
+        QUARTZ: { label: '💎 Quartz Filonien', color: '#38bdf8' },
+        SULFURE: { label: '🧪 Minerai Sulfuré', color: '#c084fc' },
+        CONGLOMERAT: { label: '🌋 Conglomérat', color: '#f87171' }
+    };
+    return map[c] || map.ALLUVIONNAIRE;
+}
+
 function formaterDateFinPrecise(finMs) {
     if (!finMs || finMs <= 0) return '';
     const d = new Date(finMs);
@@ -1292,6 +1304,7 @@ function dessinerCarte() {
             const multCarte = parseFloat(etat.multNiveau) || 1;
             const coutOuv = Math.round((parseFloat(p.reserveReelle) || 0) * (parseFloat(p.pureteReelle) || 0) * coursOr * tauxOuv * multCarte);
 
+            const infoTerre = formaterTypeMinerai(p.typeMinerai);
             if (!estOuverte && !p.enCoursRehab) {
                 const estRes = p.estimationReserve || Math.round(parseFloat(p.reserveReelle) || 0);
                 const delaiH = parseInt(CONFIG.delaiNouveauFilonHeures) || 24;
@@ -1299,6 +1312,7 @@ function dessinerCarte() {
                     ${badgeBailLocataire}
                     <div class="ui blue label">SONDÉ • ${prof}m</div>
                     <h4 style="margin:4px 0; color:#f5f5f4;">${p.nom}</h4>
+                    <div style="font-size:0.82em; color:${infoTerre.color}; font-weight:700;">${infoTerre.label}</div>
                     <div style="font-size:0.86em; color:#d6d3d1;">📦 Est. : <strong>~${Number(estRes).toLocaleString()} t</strong> à traiter</div>
                     <div style="font-size:0.86em; color:#fbbf24;">✨ Teneur : <strong>~${p.estimationPurete} g/t</strong></div>
                     <div style="display:flex; flex-direction:column; gap:5px; margin-top:8px;">
@@ -1388,7 +1402,8 @@ function dessinerCarte() {
                 let blocEtat = '';
                 let infoTeneurHtml = p.enCoursRehab
                     ? `<div style="font-size:0.86em; color:#34d399;">Remise en état écologique</div>`
-                    : `<div style="font-size:0.88em;"><span class="secteur-live-tonnes" data-tonnes="${resLiveInit}" data-debit="${debitLiveSec}" data-start="${Date.now()}">${Math.round(resLiveInit).toLocaleString()}</span> t (${p.pureteReelle} g/t)</div>`;
+                    : `<div style="font-size:0.8em; color:${infoTerre.color}; font-weight:700;">${infoTerre.label}</div>
+                       <div style="font-size:0.88em;"><span class="secteur-live-tonnes" data-tonnes="${resLiveInit}" data-debit="${debitLiveSec}" data-start="${Date.now()}">${Math.round(resLiveInit).toLocaleString()}</span> t (${p.pureteReelle} g/t)</div>`;
 
                 if (p.enCoursRehab) {
                     const rest = Math.max(0, parseFloat(p.remblaiRestant) || 0);
@@ -3262,8 +3277,9 @@ function rendreChantierSecteur(idx) {
         const plancherUnEnginUi = Math.max(60, Math.round(60 * coeffNivUi));
         const debitMaxParcelleUi = Math.min(plafondTailleSiteThUi, Math.max(plancherUnEnginUi, Math.round(resRestante / heuresMinChantierUi)));
 
+        const infoTerreChantier = formaterTypeMinerai(p.typeMinerai);
         document.getElementById('sector-chantier-title').innerHTML = `
-            <div>🏗️ Chantier — ${p.nom} (${tailleSiteLabelUi}) | Débit : ${debitChantierAffiche} / ${debitMaxParcelleUi.toLocaleString()} t/h max | Pureté : ${pureteAffichee} | Réserve : ${reserveAffichee}</div>
+            <div>🏗️ Chantier — ${p.nom} (${tailleSiteLabelUi}) • <span style="color:${infoTerreChantier.color};">${infoTerreChantier.label}</span> | Débit : ${debitChantierAffiche} / ${debitMaxParcelleUi.toLocaleString()} t/h max | Pureté : ${pureteAffichee} | Réserve : ${reserveAffichee}</div>
             <div style="font-size:0.86em; color:${permisEauChantierTitreOk ? '#38bdf8' : '#f87171'}; margin-top:4px;">⏳ Fin estimée : ${tempsFinStr}</div>
         `;
 
@@ -3323,6 +3339,19 @@ function rendreChantierSecteur(idx) {
         } else {
             const orHeure = +(st.totalTerreTh * p.pureteReelle).toFixed(2);
             alertEl.innerHTML = `<span class="ui green label">⚖️ Chaîne parfaitement synchronisée à ${st.debitChaine} t/h (Total terre traitée : ${st.totalTerreTh} t/h ≈ ${orHeure} g d'or brut / heure)</span>`;
+        }
+
+        const typeTerreReq = String(p.typeMinerai || 'ALLUVIONNAIRE').toUpperCase();
+        const machinesIncompat = st.affectes.filter(e => {
+            const cLow = (e.categorie || '').toLowerCase();
+            if (!cLow.includes('traitement') && !cLow.includes('lavage')) return false;
+            return String(e.type_minerai || 'ALLUVIONNAIRE').toUpperCase() !== typeTerreReq;
+        });
+        if (machinesIncompat.length > 0) {
+            const malusPctAff = Math.round((parseFloat(CONFIG.malusIncompatibiliteMineraiPct) || 0.50) * 100);
+            const usurePlusAff = Math.round(((parseFloat(CONFIG.multUsureIncompatibiliteMinerai) || 1.60) - 1) * 100);
+            const infoTerreAtt = formaterTypeMinerai(typeTerreReq);
+            alertEl.innerHTML += `<div style="width:100%; margin-top:4px;"><span class="ui orange label">⚠️ Machine(s) de Traitement/Lavage non adaptée(s) au ${infoTerreAtt.label} : rendement or -${malusPctAff}% & usure +${usurePlusAff}% !</span></div>`;
         }
     }
 

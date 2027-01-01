@@ -894,7 +894,14 @@ async function executerSynchronisationHorloge() {
                      WHERE owner_id = $1 AND statut IN ('EN_PANNE', 'EN_REPARATION') AND parcelle_index >= 0`,
                     [mine.user_id]
                 );
-                const rentalsRes = await client.query(`SELECT * FROM active_rentals WHERE renter_id = $1 AND statut = 'EN_COURS' FOR UPDATE`, [mine.user_id]);
+                const rentalsRes = await client.query(`
+                    SELECT r.*, COALESCE(f.type_minerai, c.type_minerai, 'ALLUVIONNAIRE') AS type_minerai
+                    FROM active_rentals r
+                    LEFT JOIN player_fleet f ON f.id = r.fleet_id
+                    LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
+                    WHERE r.renter_id = $1 AND r.statut = 'EN_COURS'
+                    FOR UPDATE OF r
+                `, [mine.user_id]);
 
                 const nbEnginsActifs = fleetRes.rows.length + rentalsRes.rows.length;
 
@@ -932,6 +939,9 @@ async function executerSynchronisationHorloge() {
                 const multProdChef = chefsEquipe < chefsRequis ? (1 - (cfg.malusManqueChefPct || 0.20)) : 1.0;
 
                 const debitsSecteur = {};
+                const secteursMineraiIncompatible = new Set();
+                const multUsureMauvaiseTerre = Math.max(1.0, parseFloat(cfg.multUsureIncompatibiliteMinerai) || 1.60);
+                const malusRendementMauvaiseTerre = Math.max(0, Math.min(0.90, parseFloat(cfg.malusIncompatibiliteMineraiPct) || 0.50));
                 let conducteursDispo = conducteurs;
                 let mecaniciensFixesDispo = mecaniciens;
                 const reqParEnginDefaut = parseInt(cfg.conducteursRequisParEngin) || 2;
@@ -984,9 +994,18 @@ async function executerSynchronisationHorloge() {
                     const vMax = parseFloat(item.vitesse_max_th) || 5;
                     const ratioVitesse = Math.max(0.1, vReglee / vMax);
 
+                    const estMachineMinerai = catLower.includes('traitement') || catLower.includes('lavage');
+                    const typeTerreSecteur = (parcelles.at(sIdxItem)?.typeMinerai || 'ALLUVIONNAIRE').toUpperCase();
+                    const typeMachine = (item.type_minerai || 'ALLUVIONNAIRE').toUpperCase();
+                    const estTerreIncompatible = estMachineMinerai && parcelles.at(sIdxItem)?.estSondee && typeTerreSecteur !== typeMachine;
+                    if (estTerreIncompatible && ratioHoraire > 0) {
+                        secteursMineraiIncompatible.add(sIdxItem);
+                    }
+                    const multUsureTerreItem = estTerreIncompatible ? multUsureMauvaiseTerre : 1.0;
+
                     if (item._kind === 'FLEET') {
                         const usureHoraireBase = (parseFloat(item.usure_jour) / 24) * heuresEcoulees;
-                        const usureGagnee = usureHoraireBase * Math.pow(ratioVitesse, 1.6) * cadence * ratioHoraire * multUsureMecano * multUsureCadre;
+                        const usureGagnee = usureHoraireBase * Math.pow(ratioVitesse, 1.6) * cadence * ratioHoraire * multUsureMecano * multUsureCadre * multUsureTerreItem;
                         const usureEngin = Math.min(100, parseFloat(item.usure_actuelle) + usureGagnee);
 
                         const panne = ratioHoraire > 0 && ((Math.random() * 100 * (24 / heuresEcoulees)) < usureEngin);
@@ -1064,7 +1083,7 @@ async function executerSynchronisationHorloge() {
                             const netProprio = +(loyerHeure * (1 - cfg.commissionLocationPdgPct)).toFixed(2);
                             await client.query('UPDATE mines SET argent = argent + $1 WHERE user_id = $2', [netProprio, item.owner_id]);
                             if (item.fleet_id && ratioHoraire > 0) {
-                                const mult = cfg.usureLocataireMultiplicateur * multUsureMecano * multUsureCadre;
+                                const mult = cfg.usureLocataireMultiplicateur * multUsureMecano * multUsureCadre * multUsureTerreItem;
                                 const usureLoc = ((parseFloat(item.usure_jour) / 24) * heuresEcoulees) * Math.pow(ratioVitesse, 1.6) * mult * ratioHoraire;
                                 await client.query(
                                     'UPDATE player_fleet SET usure_actuelle = LEAST(100, usure_actuelle + $1) WHERE id = $2',
@@ -1244,7 +1263,10 @@ async function executerSynchronisationHorloge() {
                         const reserveCalc = Math.max(0, +(p.reserveReelle - roche).toFixed(1));
                         p.reserveReelle = reserveCalc < 1 ? 0 : reserveCalc;
                         rocheExtraiteTotale += roche;
-                        const orSecteur = roche * p.pureteReelle * multOr;
+                        const multCompatTerre = secteursMineraiIncompatible.has(idx)
+                            ? (1 - partIndustrielle * malusRendementMauvaiseTerre)
+                            : 1.0;
+                        const orSecteur = roche * p.pureteReelle * multOr * multCompatTerre;
 
                         if (p.isLeased && p.leaseId && p.ownerId) {
                             const royPct = Math.max(0, Math.min(0.9, parseFloat(p.royaltyPct) || 0.15));

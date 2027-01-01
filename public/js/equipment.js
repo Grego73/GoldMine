@@ -148,7 +148,19 @@ function formaterRendementEq(item) {
     if (cat.includes('niveleus') || cat.includes('compact')) {
         return `🛣️ Cadence piste : <strong>${item.vitesse_min_th || 12}-${item.vitesse_max_th || 25} m/h</strong>`;
     }
-    return `⛏️ Débit : <strong>${item.vitesse_min_th || 2}-${item.vitesse_max_th || 5} t/h</strong>`;
+    let badgeTerre = '';
+    if (cat.includes('traitement') || cat.includes('lavage')) {
+        const tm = String(item.type_minerai || 'ALLUVIONNAIRE').toUpperCase();
+        const labelsTm = {
+            ALLUVIONNAIRE: '🪨 Alluvionnaire',
+            ARGILEUX: '🧱 Terre Argileuse',
+            QUARTZ: '💎 Quartz Filonien',
+            SULFURE: '🧪 Minerai Sulfuré',
+            CONGLOMERAT: '🌋 Conglomérat'
+        };
+        badgeTerre = `<br><small style="color:#38bdf8;">Spécialité : <strong>${labelsTm[tm] || labelsTm.ALLUVIONNAIRE}</strong></small>`;
+    }
+    return `⛏️ Débit : <strong>${item.vitesse_min_th || 2}-${item.vitesse_max_th || 5} t/h</strong>${badgeTerre}`;
 }
 
 function trierCatalogueLogique(liste) {

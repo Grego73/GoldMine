@@ -8,6 +8,20 @@ const { calculerBonusRecherche } = require('../utils/researchEngine');
 const { verifierEtCrediterParrainage } = require('./authRoutes');
 const LINKS = require('../config/links');
 
+const TYPES_MINERAI_PAR_NIVEAU = [
+    { code: 'ALLUVIONNAIRE', nivMin: 1, multPurete: 1.00 },
+    { code: 'ARGILEUX', nivMin: 2, multPurete: 1.15 },
+    { code: 'QUARTZ', nivMin: 4, multPurete: 1.30 },
+    { code: 'SULFURE', nivMin: 6, multPurete: 1.45 },
+    { code: 'CONGLOMERAT', nivMin: 8, multPurete: 1.65 }
+];
+
+function tirerTypeMineraiParcelle(niveauJoueur = 1) {
+    const niv = Math.max(1, parseInt(niveauJoueur, 10) || 1);
+    const dispos = TYPES_MINERAI_PAR_NIVEAU.filter(t => niv >= t.nivMin);
+    return dispos[Math.floor(Math.random() * dispos.length)] || TYPES_MINERAI_PAR_NIVEAU[0];
+}
+
 function getSessionUserId(req) {
     if (!req.session) return null;
     if (req.session.userId) return req.session.userId;
@@ -86,6 +100,7 @@ router.get('/state', requireAuth, async (req, res) => {
                     lot_id, lot_nom, lot_type,
                     COALESCE(panne_gravite, 0) AS panne_gravite,
                     COALESCE(panne_motif, '') AS panne_motif,
+                    COALESCE(type_minerai, 'ALLUVIONNAIRE') AS type_minerai,
                     COALESCE(parcelle_index, -1) AS parcelle_index,
                     COALESCE(statut, 'ACTIF') AS statut
              FROM player_fleet
@@ -123,12 +138,14 @@ router.get('/state', requireAuth, async (req, res) => {
                 const nivRegen = Math.max(1, parseInt(mine.niveau, 10) || 1);
                 const multResCfg = Math.max(1, parseFloat(cfg.multReserveParNiveau) || 2.5);
                 const coeffResRegen = Math.pow(multResCfg, nivRegen - 1);
+                const mineraiTirage = tirerTypeMineraiParcelle(nivRegen);
                 return {
                     id: idx,
                     nom: p.nom,
                     profondeurMetres: prof,
+                    typeMinerai: mineraiTirage.code,
                     reserveReelle: Math.round((Math.floor(Math.random() * 2500) + 900) * coeffResRegen),
-                    pureteReelle: +(Math.random() * 7.5 + 2.5).toFixed(1),
+                    pureteReelle: +((Math.random() * 7.5 + 2.5) * mineraiTirage.multPurete).toFixed(1),
                     estSondee: false,
                     enCoursForage: false,
                     forageFinAt: null,
@@ -591,6 +608,13 @@ router.post('/action', requireAuth, async (req, res) => {
                 const dureeHeures = +(dureeMs / 3600000).toFixed(1);
 
                 argent -= coutCarottageReel;
+                if (!p.typeMinerai) {
+                    const tirageCar = tirerTypeMineraiParcelle(nivJoueur);
+                    p.typeMinerai = tirageCar.code;
+                    if (tirageCar.multPurete > 1) {
+                        p.pureteReelle = +((parseFloat(p.pureteReelle) || 4.0) * tirageCar.multPurete).toFixed(1);
+                    }
+                }
                 p.profondeurMetres = profondeur;
                 p.estSondee = false;
                 p.enCoursForage = true;
@@ -845,12 +869,14 @@ router.post('/action', requireAuth, async (req, res) => {
             const parcellesApprofondies = (parcelles || []).map((p, idx) => {
                 const profActuelle = parseInt(p.profondeurMetres) || calculerProfondeurSecteur(idx);
                 const profCible = Math.min(1000, profActuelle + (nivGeo <= 10 ? 100 : 0));
+                const tirageNiv = tirerTypeMineraiParcelle(nouveauNiv);
                 return {
                     id: idx,
                     nom: p.nom || `Secteur ${String.fromCharCode(65 + idx)}`,
                     profondeurMetres: profCible,
+                    typeMinerai: tirageNiv.code,
                     reserveReelle: Math.round((Math.floor(Math.random() * 2500) + 900) * multRes),
-                    pureteReelle: +(Math.random() * 7.5 + 2.5).toFixed(1),
+                    pureteReelle: +((Math.random() * 7.5 + 2.5) * tirageNiv.multPurete).toFixed(1),
                     estSondee: false,
                     enCoursForage: false,
                     forageFinAt: null,

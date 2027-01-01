@@ -124,9 +124,12 @@ router.get('/', requireAuth, async (req, res) => {
         `);
 
         const myRentalsRes = await pool.query(`
-            SELECT r.*, u.username AS owner_name
+            SELECT r.*, u.username AS owner_name,
+                   COALESCE(f.type_minerai, c.type_minerai, 'ALLUVIONNAIRE') AS type_minerai
             FROM active_rentals r
             LEFT JOIN users u ON u.id = r.owner_id
+            LEFT JOIN player_fleet f ON f.id = r.fleet_id
+            LEFT JOIN equipment_catalog c ON c.id = r.catalog_id
             WHERE r.renter_id = $1 AND r.statut = 'EN_COURS'
             ORDER BY r.id ASC
         `, [userId]);
@@ -224,9 +227,9 @@ router.post('/buy-new', requireAuth, async (req, res) => {
 
         for (let i = 0; i < qte; i++) {
             await client.query(
-                `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, usure_actuelle, parcelle_index, statut)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, -1, 'ACTIF')`,
-                [userId, item.id, item.nom, item.categorie, item.gabarit || 'Moyen', prodTonnesNiv, vMin, vMax, vDefaut, item.carburant_jour, item.usure_jour, item.pieces_panne || 1]
+                `INSERT INTO player_fleet (owner_id, catalog_id, nom, categorie, gabarit, type_minerai, prod_tonnes, vitesse_min_th, vitesse_max_th, vitesse_reglee_th, carburant_jour, usure_jour, pieces_panne, usure_actuelle, parcelle_index, statut)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 0, -1, 'ACTIF')`,
+                [userId, item.id, item.nom, item.categorie, item.gabarit || 'Moyen', item.type_minerai || 'ALLUVIONNAIRE', prodTonnesNiv, vMin, vMax, vDefaut, item.carburant_jour, item.usure_jour, item.pieces_panne || 1]
             );
         }
 
