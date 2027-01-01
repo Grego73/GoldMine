@@ -864,13 +864,17 @@ function afficherTutoriel() {
     const bonusPrestigeBase = parseInt(CONFIG.bonusPrestigeMissionCarriere, 10) || 25;
     const bonusJetonsBase = parseInt(CONFIG.bonusJetonsMissionBase, 10) || 5;
     const bonusJetonsFin = parseInt(CONFIG.bonusJetonsMissionFinale, 10) || 50;
-    const mults = new Array(1, 1, 1.5, 1.5, 2, 2.5, 5, 8, 12, 20, 30, 50);
-    const multJetons = new Array(1, 1, 2, 2, 2, 3, 4, 5, 6, 7, 9);
+    const mults = new Array(1, 1, 1.5, 1.5, 1.5, 2, 2.5, 5, 8, 12, 20, 30, 50);
+    const multJetons = new Array(1, 1, 2, 2, 2, 2, 3, 4, 5, 6, 7, 9);
     const gain = Math.round(primeBase * (mults.at(step - 1) || 1));
-    const gainPrestige = step >= 7 ? bonusPrestigeBase * (step - 6) : 0;
-    const gainJetons = step === 12 ? bonusJetonsFin : Math.round(bonusJetonsBase * (multJetons.at(step - 1) || 1));
+    const gainPrestige = step >= 8 ? bonusPrestigeBase * (step - 7) : 0;
+    const gainJetons = step === 13 ? bonusJetonsFin : Math.round(bonusJetonsBase * (multJetons.at(step - 1) || 1));
 
+    const nivMissionUi = Math.max(1, parseInt(etat.niveau, 10) || 1);
     const nbSondees = Array.isArray(parcelles) ? parcelles.filter(p => p.estSondee).length : 0;
+    const nbRoutesConstruites = Array.isArray(parcelles)
+        ? parcelles.filter((p, idx) => (idx > 0 || nivMissionUi > 1) && p.estSondee && p.estOuverte && p.estRouteConstruite === true).length
+        : 0;
     const nbPermisEau = Array.isArray(parcelles)
         ? parcelles.filter((p, idx) => idx > 0 && ['EN_INSTRUCTION', 'ACCORDE'].includes(p.permisEauStatut)).length
         : 0;
@@ -911,6 +915,12 @@ function afficherTutoriel() {
             desc: 'Achetez un 2e engin neuf dans Matériel & Flotte (objectif : 2 engins en flotte).',
             pret: (parseInt(etat.foreuses, 10) || 0) >= 2,
             onglet: 'materiel'
+        },
+        {
+            titre: 'Construction de piste d’accès',
+            desc: 'Ouvrez une 2e concession sondée (B à L) et construisez sa piste d’accès avec un Bulldozer, une Niveleuse et un Compacteur.',
+            pret: nbRoutesConstruites >= 1 || nivMissionUi > 1,
+            onglet: 'prospection'
         },
         {
             titre: 'Permis d’utilisation des eaux',
@@ -973,7 +983,7 @@ function afficherTutoriel() {
         gainJetons > 0 ? `+${gainJetons} 🪙 VIP` : ''
     ].filter(Boolean).join(' • ');
 
-    const headerCarriereHtml = step <= 12
+    const headerCarriereHtml = step <= 13
         ? (() => {
             const m = missions.at(step - 1);
             const btnHtml = m.pret
@@ -981,7 +991,7 @@ function afficherTutoriel() {
                 : `<button class="ui yellow button" onclick="allerVersMissionTutoriel('${m.onglet}')">👉 Voir</button>`;
             return `
                 <div>
-                    <span class="ui yellow label">🎓 Mission Carrière ${step} / 12</span>
+                    <span class="ui yellow label">🎓 Mission Carrière ${step} / 13</span>
                     <strong style="color:#fbbf24; margin-left:8px; font-size:1.05em;">${m.titre} — +${gain.toLocaleString()} €${recompenseExtras ? ` (${recompenseExtras})` : ''}</strong>
                     <p style="color:#d6d3d1; margin-top:6px; margin-bottom:0;">${m.desc}</p>
                 </div>
@@ -996,7 +1006,7 @@ function afficherTutoriel() {
         })()
         : `
             <div>
-                <span class="ui green label">🏆 Carrière Accomplie (12/12)</span>
+                <span class="ui green label">🏆 Carrière Accomplie (13/13)</span>
                 <strong style="color:#fbbf24; margin-left:8px; font-size:1.05em;">Contrats Quotidiens du Jour ${etat.jour}</strong>
                 <p style="color:#d6d3d1; margin-top:4px; margin-bottom:0;">Complétez vos 3 objectifs quotidiens chaque jour pour gagner des primes et des points de Prestige.</p>
             </div>

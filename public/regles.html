@@ -13,7 +13,7 @@
     <meta property="og:locale" content="fr_FR">
     <meta property="og:url" content="https://goldmine-m1nl.onrender.com">
     <meta property="og:title" content="Gold Mine — Règles du Jeu & Guide Stratégique du PDG">
-    <meta property="og:description" content="Maîtrisez les 7 étapes d'extraction, la prospection des 12 secteurs, le marché de l'or 4h et les 12 missions de carrière de Gold Mine.">
+    <meta property="og:description" content="Maîtrisez les 7 étapes d'extraction, la prospection des 12 secteurs, le marché de l'or 4h et les 13 missions de carrière de Gold Mine.">
     <meta property="og:image" content="https://goldmine-m1nl.onrender.com">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Gold Mine — Règles du Jeu & Guide du PDG">
@@ -127,8 +127,9 @@
                     <li><strong>Quota de concessions actives :</strong> Maximum <strong><span data-cfg="maxConcessionsActives">5</span> fosses ouvertes simultanément</strong> (ou <strong><span data-cfg="maxConcessionsVip">10</span></strong> avec le Pass VIP). Une fosse épuisée (<code>0 t</code>) ou en réhabilitation est libérée du quota.</li>
                     <li><strong>Limite d'engins par parcelle :</strong> Chaque chantier peut accueillir jusqu'à <strong><span data-cfg="maxEnginsParParcelleBase">14</span> engins simultanés</strong> au Niveau 1 (soit 2 chaînes complètes 7/7), augmenté de <strong>+<span data-cfg="bonusEnginsParcelleParNiveau">7</span> engins</strong> à chaque niveau géologique supérieur.</li>
                     <li><strong>Capacité maximale par chantier (t/h) :</strong> Pour garantir une durée minimale d'exploitation de <strong>30 minutes</strong> par phase (décapage, extraction ou réhabilitation), chaque parcelle dispose d'un <strong>débit maximum autorisé (t/h)</strong> calculé dynamiquement selon sa réserve restante et le niveau géologique.</li>
+                    <li><strong>Construction de la Piste d'Accès (m/h) :</strong> Après ouverture d'une fosse (hors Secteur A au Niveau 1, mais requis sur A à L dès le Niveau 2+), il faut tracer la route d'accès avec le trio <strong>Bulldozer + Niveleuse + Compacteur</strong> (cadence exprimée en <code>m/h</code>) avant de pouvoir entamer le décapage.</li>
                     <li><strong>Permis d'Utilisation des Eaux :</strong> Obligatoire sur chaque nouvelle concession (hors Secteur A initial) pour faire tourner l'étape <em>Lavage</em>. Validité de <strong><span data-cfg="dureeValiditePermisEauHeures">72</span>h</strong> après instruction administrative.</li>
-                    <li><strong>Décapage préalable :</strong> Aucune extraction d'or n'est possible tant que les terres stériles de couverture n'ont pas été évacuées.</li>
+                    <li><strong>Décapage préalable &amp; 5 Types de Minerais :</strong> Aucune extraction d'or n'est possible tant que les terres stériles n'ont pas été évacuées. Chaque filon possède une nature géologique (<em>Alluvionnaire, Terre Argileuse, Quartz Filonien, Minerai Sulfuré, Conglomérat</em>) : utiliser une usine de <em>Traitement/Lavage</em> adaptée évite tout malus de rendement (-50 %) et de sur-usure (+60 %).</li>
                     <li><strong>Grève sous 25 % de moral :</strong> Si le moral de l'équipe tombe sous <strong>25 %</strong>, l'extraction manuelle est totalement stoppée jusqu'au versement d'une prime ou baisse de cadence.</li>
                 </ul>
             </div>
@@ -166,8 +167,9 @@
             <ul style="color:#d6d3d1; line-height:1.8; margin-top:10px; padding-left:20px;">
                 <li><strong>Étape 1 — Orpaillage artisanal :</strong> Recrutez jusqu'à <strong>10 mineurs manuels</strong> et déplacez-les sur n'importe quelle fosse ouverte directement depuis la 1ʳᵉ page (<em>Ma Mine &rarr; Fosse &amp; Équipe</em>). Équipez-les des <strong>Détecteurs d'or</strong> (Niv. 1 VLF <code>+25 %</code>, Niv. 2 Multi-Fréquences <code>+60 %</code>, Niv. 3 Induction Pulsée <code>+100 %</code>) pour générer vos premiers grammes d'or sans installation lourde.</li>
                 <li><strong>Étape 2 — Carottage multi-foreuses :</strong> Dans <em>Prospection</em>, affectez une ou plusieurs <strong>Foreuses</strong> compatibles avec la profondeur du secteur (<strong>Petit</strong> &le; 20 m, <strong>Moyen</strong> &le; 40 m, <strong>Géant</strong> &le; 60 m au Niv. 1) avec <strong>2 conducteurs par foreuse</strong>. Mettre plusieurs foreuses sur un même secteur divise d'autant la durée du sondage (<strong>-30 %</strong> supplémentaires avec le <em>Chef Géologue</em>).</li>
-                <li><strong>Étape 3 — Ouvrir ou Refuser le filon :</strong> Comparez la teneur estimée (<code>g/t</code>) et la réserve. Ouvrez la fosse (coût : <strong><span data-cfg="tauxOuvertureFossePct">12</span> %</strong> de la valeur estimée) ou <strong>Refusez le filon</strong> pour laisser un nouveau gisement se former en <strong><span data-cfg="delaiNouveauFilonHeures">24</span>h</strong>.</li>
-                <li><strong>Étape 4 — Décapage & Réhabilitation :</strong> Affectez le trio <strong>Bulldozer (Décapage) + Excavatrice + Camion benne</strong> pour évacuer les terres stériles avant l'extraction, puis réutilisez ce même trio lorsque la fosse atteint <code>0 t</code> pour la réhabiliter et regagner un filon neuf + bonus de notoriété RSE.</li>
+                <li><strong>Étape 3 — Ouvrir ou Refuser le filon :</strong> Comparez la teneur estimée (<code>g/t</code>), la nature du minerai et la réserve. Ouvrez la fosse (coût : <strong><span data-cfg="tauxOuvertureFossePct">12</span> %</strong> de la valeur estimée) ou <strong>Refusez le filon</strong> pour laisser un nouveau gisement se former en <strong><span data-cfg="delaiNouveauFilonHeures">24</span>h</strong>.</li>
+                <li><strong>Étape 4 — Piste d'Accès (m/h) :</strong> Sur toute nouvelle fosse (et dès le Niveau 2+ sur le Secteur A), déployez le trio <strong>Bulldozer + Niveleuse + Compacteur</strong> (cadence alignée en <code>m/h</code>) pour construire la route d'accès.</li>
+                <li><strong>Étape 5 — Décapage &amp; Réhabilitation (t/h) :</strong> Une fois la route tracée, affectez le trio <strong>Bulldozer (Décapage) + Excavatrice + Camion benne</strong> pour évacuer les terres stériles avant l'extraction, puis réutilisez ce même trio lorsque la fosse atteint <code>0 t</code> pour la réhabiliter et regagner un filon neuf + bonus de notoriété RSE.</li>
             </ul>
         </div>
 
@@ -175,9 +177,9 @@
         <div class="ui segment mine-card">
             <h2 class="ui dividing header mine-header">⚙️ 2. Maîtriser la Chaîne Industrielle à 7 Étapes</h2>
             <ul style="color:#d6d3d1; line-height:1.8; padding-left:20px;">
-                <li><strong>Les 7 maillons obligatoires dans l'ordre :</strong> <strong>1. Excavation &rarr; 2. Transport &rarr; 3. Chargement &rarr; 4. Trémie &rarr; 5. Convoyeur &rarr; 6. Traitement &rarr; 7. Lavage</strong>.</li>
+                <li><strong>Les 7 maillons obligatoires dans l'ordre :</strong> <strong>1. Excavation &rarr; 2. Transport &rarr; 3. Chargement &rarr; 4. Trémie &rarr; 5. Convoyeur &rarr; 6. Traitement &rarr; 7. Lavage</strong> (veillez à choisir des modules de <em>Traitement</em> et <em>Lavage</em> compatibles avec le type de minerai du secteur).</li>
                 <li><strong>Règle du maillon limitant :</strong> Le débit réel de la mine (<code>t/h</code>) est égal au débit de l'étape la plus faible. Si votre Convoyeur tourne à <code>10 t/h</code> et votre Lavage à <code>4 t/h</code>, toute la chaîne est bridée à <code>4 t/h</code>.</li>
-                <li><strong>Astuce Variateur de régime (t/h) :</strong> Réglez chaque engin (<strong>Petit 2–5 t/h</strong>, <strong>Moyen 8–16 t/h</strong>, <strong>Géant 25–50 t/h</strong>) pour aligner exactement les 7 étapes au même débit : vous réduisez fortement la consommation de carburant et l'usure exponentielle.</li>
+                <li><strong>Astuce Variateur &amp; Régime Minimum :</strong> Chaque engin démarre automatiquement à son <strong>régime minimum</strong> lors de l'achat, de la location, ainsi qu'à chaque entrée ou sortie d'une parcelle afin de respecter les plafonds de débit. Montez ensuite le variateur (ou utilisez l'<strong>Auto-Synchro VIP</strong>) pour aligner exactement les maillons et économiser carburant et usure.</li>
             </ul>
         </div>
 
@@ -195,7 +197,7 @@
             <div class="ui segment mine-card">
                 <h3 class="ui dividing header mine-header">👷 4. Effectifs RH & Synergie Direction</h3>
                 <ul style="color:#d6d3d1; line-height:1.75; padding-left:18px;">
-                    <li><strong>Conducteurs :</strong> <strong>2 par engin roulant</strong> (Forage, Levage, Décapage, Excavation, Transport, Chargement).</li>
+                    <li><strong>Conducteurs :</strong> <strong>2 par engin roulant</strong> (Forage, Levage, Décapage, Niveleuse, Compacteur, Excavation, Transport, Chargement).</li>
                     <li><strong>Mécaniciens :</strong> <strong>1 par installation fixe</strong> (Trémie, Convoyeur, Traitement, Lavage) + <strong>1 pour 3 engins roulants</strong> (sinon usure &times;1,5).</li>
                     <li><strong>Chefs d'équipe :</strong> <strong>1 pour 8 ouvriers</strong> (sinon malus de -20 % de production).</li>
                     <li><strong>Trombinoscope Évolutif (6 Directeurs) :</strong> Recrutez <em>DAF, Géologue, Métallurgiste, Maintenance, HSE et RSE</em> pour activer la <strong>Synergie Direction (+15 % d'or)</strong>, puis <strong>promouvez chaque Directeur</strong> jusqu'au rang correspondant à votre niveau de PDG pour multiplier leurs bonus.</li>
@@ -229,9 +231,9 @@
 
         <!-- 6. MISSIONS DE CARRIÈRE & CONTRATS QUOTIDIENS -->
         <div class="ui segment mine-card">
-            <h2 class="ui dividing header mine-header">🎓 7. Tableau des 12 Missions de Carrière &amp; Contrats Quotidiens</h2>
+            <h2 class="ui dividing header mine-header">🎓 7. Tableau des 13 Missions de Carrière &amp; Contrats Quotidiens</h2>
             <p style="color:#d6d3d1; margin-bottom:14px;">
-                Suivez ces <strong>12 étapes de progression</strong> couvrant l'ensemble des mécaniques du jeu pour débloquer des primes croissantes en <strong>€</strong>, des <strong>Points de Prestige</strong> et jusqu'à <strong>255 🪙 Jetons VIP</strong> cumulés :
+                Suivez ces <strong>13 étapes de progression</strong> couvrant l'ensemble des mécaniques du jeu pour débloquer des primes croissantes en <strong>€</strong>, des <strong>Points de Prestige</strong> et jusqu'à <strong>265 🪙 Jetons VIP</strong> cumulés :
             </p>
             <table class="ui table">
                 <thead>
@@ -259,53 +261,58 @@
                     </tr>
                     <tr>
                         <td><span class="ui yellow label">Mission 4</span></td>
-                        <td><strong>Permis d'utilisation des eaux :</strong> Déposer une demande de permis d'eau sur une parcelle sondée (B à L).</td>
-                        <td>Prime € + <strong>+<span data-cfg-jeton="4">10</span> 🪙 VIP</strong> — Obligatoire pour autoriser le lavage industriel.</td>
+                        <td><strong>Construction de piste d'accès :</strong> Ouvrir une 2ᵉ concession sondée (B à L) et tracer sa piste d'accès (Bulldozer + Niveleuse + Compacteur).</td>
+                        <td>Prime € + <strong>+<span data-cfg-jeton="4">10</span> 🪙 VIP</strong> — Requis avant le décapage sur les nouvelles parcelles.</td>
                     </tr>
                     <tr>
                         <td><span class="ui yellow label">Mission 5</span></td>
-                        <td><strong>Notoriété commerciale :</strong> Atteindre 20 points de marketing.</td>
-                        <td>Prime € + <strong>+<span data-cfg-jeton="5">10</span> 🪙 VIP</strong> — Augmente votre part de marché face aux concurrents.</td>
+                        <td><strong>Permis d'utilisation des eaux :</strong> Déposer une demande de permis d'eau sur une parcelle sondée (B à L).</td>
+                        <td>Prime € + <strong>+<span data-cfg-jeton="5">10</span> 🪙 VIP</strong> — Obligatoire pour autoriser le lavage industriel.</td>
                     </tr>
                     <tr>
                         <td><span class="ui yellow label">Mission 6</span></td>
-                        <td><strong>Première offre de vente :</strong> Déposer une offre d'or dans <em>Acheteurs &amp; Ventes</em>.</td>
-                        <td>Prime € + <strong>+<span data-cfg-jeton="6">15</span> 🪙 VIP</strong> — Résolue lors de la prochaine clôture 4h.</td>
+                        <td><strong>Notoriété commerciale :</strong> Atteindre 20 points de marketing.</td>
+                        <td>Prime € + <strong>+<span data-cfg-jeton="6">10</span> 🪙 VIP</strong> — Augmente votre part de marché face aux concurrents.</td>
                     </tr>
                     <tr>
-                        <td><span class="ui orange label">Mission 7</span></td>
-                        <td><strong>Chaîne industrielle complète (7/7) :</strong> Déployer 7 engins actifs sur vos chantiers.</td>
-                        <td>Prime € + <strong>+<span data-cfg-prestige="1">25</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="7">20</span> 🪙 VIP</strong> — Alignez les 7 maillons d'extraction.</td>
+                        <td><span class="ui yellow label">Mission 7</span></td>
+                        <td><strong>Première offre de vente :</strong> Déposer une offre d'or dans <em>Acheteurs &amp; Ventes</em>.</td>
+                        <td>Prime € + <strong>+<span data-cfg-jeton="7">15</span> 🪙 VIP</strong> — Résolue lors de la prochaine clôture 4h.</td>
                     </tr>
                     <tr>
                         <td><span class="ui orange label">Mission 8</span></td>
-                        <td><strong>État-Major &amp; Innovation R&amp;D :</strong> Recruter 2 Cadres et débloquer 1 niveau R&amp;D.</td>
-                        <td>Prime € + <strong>+<span data-cfg-prestige="2">50</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="8">25</span> 🪙 VIP</strong> — Bonus permanents sur toute la mine.</td>
+                        <td><strong>Chaîne industrielle complète (7/7) :</strong> Déployer 7 engins actifs sur vos chantiers.</td>
+                        <td>Prime € + <strong>+<span data-cfg-prestige="1">25</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="8">20</span> 🪙 VIP</strong> — Alignez les 7 maillons d'extraction.</td>
                     </tr>
                     <tr>
                         <td><span class="ui orange label">Mission 9</span></td>
-                        <td><strong>Concessions &amp; Baux entre PDG :</strong> Signer ou proposer 1 bail de parcelle contre royalties, ou exploiter 3 concessions ouvertes.</td>
-                        <td>Prime € + <strong>+<span data-cfg-prestige="3">75</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="9">30</span> 🪙 VIP</strong> — Valorisez vos parcelles disponibles.</td>
+                        <td><strong>État-Major &amp; Innovation R&amp;D :</strong> Recruter 2 Cadres et débloquer 1 niveau R&amp;D.</td>
+                        <td>Prime € + <strong>+<span data-cfg-prestige="2">50</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="9">25</span> 🪙 VIP</strong> — Bonus permanents sur toute la mine.</td>
                     </tr>
                     <tr>
-                        <td><span class="ui purple label">Mission 10</span></td>
-                        <td><strong>Alliance &amp; Coopération :</strong> Rejoindre un Consortium et contribuer à hauteur de 50 000 €.</td>
-                        <td>Prime € + <strong>+<span data-cfg-prestige="4">100</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="10">35</span> 🪙 VIP</strong> — Débloquez les bonus d'Alliance.</td>
+                        <td><span class="ui orange label">Mission 10</span></td>
+                        <td><strong>Concessions &amp; Baux entre PDG :</strong> Signer ou proposer 1 bail de parcelle contre royalties, ou exploiter 3 concessions ouvertes.</td>
+                        <td>Prime € + <strong>+<span data-cfg-prestige="3">75</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="10">30</span> 🪙 VIP</strong> — Valorisez vos parcelles disponibles.</td>
                     </tr>
                     <tr>
                         <td><span class="ui purple label">Mission 11</span></td>
-                        <td><strong>Filiales &amp; Bourse des Entreprises :</strong> Fonder 1 Filiale minière (Niv. 3+) ou détenir au moins 10 actions en Bourse.</td>
-                        <td>Prime € + <strong>+<span data-cfg-prestige="5">125</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="11">45</span> 🪙 VIP</strong> — Développez votre groupe industriel.</td>
+                        <td><strong>Alliance &amp; Coopération :</strong> Rejoindre un Consortium et contribuer à hauteur de 50 000 €.</td>
+                        <td>Prime € + <strong>+<span data-cfg-prestige="4">100</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="11">35</span> 🪙 VIP</strong> — Débloquez les bonus d'Alliance.</td>
                     </tr>
                     <tr>
-                        <td><span class="ui green label">Mission 12</span></td>
+                        <td><span class="ui purple label">Mission 12</span></td>
+                        <td><strong>Filiales &amp; Bourse des Entreprises :</strong> Fonder 1 Filiale minière (Niv. 3+) ou détenir au moins 10 actions en Bourse.</td>
+                        <td>Prime € + <strong>+<span data-cfg-prestige="5">125</span> pts Prestige</strong> + <strong>+<span data-cfg-jeton="12">45</span> 🪙 VIP</strong> — Développez votre groupe industriel.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="ui green label">Mission 13</span></td>
                         <td><strong>Magnat de l'Or &amp; Maison-Mère :</strong> Constituer votre Maison-Mère (Holding) ou accumuler 500 000 €, 200 pts Prestige &amp; 1 achat VIP.</td>
                         <td>Prime majeure € + <strong>+<span data-cfg-prestige="6">150</span> pts Prestige</strong> + <strong>+<span data-cfg="bonusJetonsMissionFinale">50</span> 🪙 Jetons VIP</strong> !</td>
                     </tr>
                 </tbody>
             </table>
             <p style="color:#d6d3d1; margin-top:12px;">
-                <strong>📋 Contrats Quotidiens du Jour (3/jour) :</strong> Ouvrez <em>Contrats du Jour</em> dans la bannière des missions pour encaisser chaque jour votre <strong>Quota d'Extraction</strong>, votre <strong>Activité Commerciale</strong> et votre <strong>Maintenance &amp; Moral (&ge; 80 %, usure &le; 35 %)</strong>.
+                <strong>📋 Contrats Quotidiens du Jour (4/jour) :</strong> Ouvrez <em>Contrats du Jour</em> dans la bannière des missions pour encaisser chaque jour votre <strong>Quota d'Extraction</strong>, votre <strong>Activité Commerciale</strong>, votre <strong>Maintenance &amp; Moral (&ge; 80 %, usure &le; 35 %)</strong> et votre <strong>Vote quotidien Jeux-Alternatifs</strong>.
             </p>
         </div>
 
@@ -378,7 +385,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     el.textContent = cfg[key];
                 }
             });
-            const multJetons = new Array(1, 1, 2, 2, 2, 3, 4, 5, 6, 7, 9);
+            const multJetons = new Array(1, 1, 2, 2, 2, 2, 3, 4, 5, 6, 7, 9);
             const baseJetons = parseInt(cfg.bonusJetonsMissionBase, 10) || 5;
             document.querySelectorAll('[data-cfg-jeton]').forEach(el => {
                 const stepIdx = (parseInt(el.getAttribute('data-cfg-jeton'), 10) || 1) - 1;
