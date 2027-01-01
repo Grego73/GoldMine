@@ -1001,13 +1001,21 @@ router.post('/set-speed', requireAuth, async (req, res) => {
         const table = targetType === 'RENTAL' ? 'active_rentals' : 'player_fleet';
         const ownerCol = targetType === 'RENTAL' ? 'renter_id' : 'owner_id';
 
-        const checkRes = await pool.query(`SELECT id, nom, vitesse_min_th, vitesse_max_th FROM ${table} WHERE id = $1 AND ${ownerCol} = $2`, [targetId, userId]);
+        const checkRes = await pool.query(`SELECT id, nom, categorie, parcelle_index, vitesse_min_th, vitesse_max_th, vitesse_reglee_th FROM ${table} WHERE id = $1 AND ${ownerCol} = $2`, [targetId, userId]);
         if (checkRes.rows.length === 0) return res.status(404).json({ error: 'Engin introuvable.' });
 
         const item = checkRes.rows.at(0);
         const vMin = parseFloat(item.vitesse_min_th) || 30;
         const vMax = parseFloat(item.vitesse_max_th) || 60;
         const vClamped = Math.max(vMin, Math.min(vMax, Math.round(val)));
+
+        const pIdx = parseInt(item.parcelle_index, 10);
+        if (!isNaN(pIdx) && pIdx >= 0 && vClamped > (parseFloat(item.vitesse_reglee_th) || 0)) {
+            const mineRes = await pool.query('SELECT parcelles, COALESCE(niveau, 1) AS niveau FROM mines WHERE user_id = $1', [userId]);
+            const deltaVit = vClamped - (parseFloat(item.vitesse_reglee_th) || 0);
+            const errPlafond = await verifierPlafondDebitParcelle(pool, userId, mineRes.rows.at(0), pIdx, [{ categorie: item.categorie, vitesse_reglee_th: deltaVit, vitesse_max_th: vMax }]);
+            if (errPlafond) return res.status(400).json({ error: errPlafond });
+        }
 
         await pool.query(`UPDATE ${table} SET vitesse_reglee_th = $1 WHERE id = $2`, [vClamped, targetId]);
         res.json({ success: true, message: `⚙️ Régime de ${item.nom} réglé à ${vClamped} t/h (${Math.round((vClamped / vMax) * 100)}% de charge).` });
@@ -1075,6 +1083,28 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'Aucun engin de production affecté à ce secteur.' });
         }
 
+        const cfg = getGameConfig();
+        const pCibleSec = (mine.parcelles || []).at(pIdx) || {};
+        const nivSec = Math.max(1, parseInt(mine.niveau, 10) || 1);
+        const coeffNivSec = Math.pow(Math.max(1, parseFloat(cfg.multTonnageEnginParNiveau) || 1.25), nivSec - 1);
+        const palierSec = (nivSec - 1) * (parseFloat(cfg.profondeurParNiveauMetres) || 100);
+        const maxPSec = (parseFloat(cfg.profondeurMaxForagePetit) || 20) + palierSec;
+        const maxMSec = (parseFloat(cfg.profondeurMaxForageMoyen) || 40) + palierSec;
+        const profSec = parseInt(pCibleSec.profondeurMetres, 10) || 20;
+        const multTailleSec = profSec <= maxPSec ? 1 : (profSec <= maxMSec ? (parseFloat(cfg.multDebitParcelleMoyen) || 1.5) : (parseFloat(cfg.multDebitParcelleGeant) || 2.2));
+        const catMaxSecRes = await client.query(`SELECT COALESCE(MAX(vitesse_max_th), 60) AS max_v FROM equipment_catalog WHERE actif = TRUE`);
+        const plancherUnEnginSec = Math.max(60, Math.round((parseFloat(catMaxSecRes.rows.at(0)?.max_v) || 60) * coeffNivSec));
+        const heuresMinSec = Math.max(0.25, parseFloat(cfg.dureeMinChantierHeures) || 0.5);
+        const masseRestSec = pCibleSec.enCoursRehab
+            ? (parseFloat(pCibleSec.remblaiRestant) || parseFloat(pCibleSec.remblaiTotal) || 1000)
+            : (pCibleSec.estDecapee === false && (parseFloat(pCibleSec.sterilesRestants) || 0) > 0)
+                ? (parseFloat(pCibleSec.sterilesRestants) || 1000)
+                : (parseFloat(pCibleSec.reserveReelle) || parseFloat(pCibleSec.reserveInitiale) || 1000);
+        const plafondParcelleSec = Math.min(
+            Math.max(plancherUnEnginSec, Math.round(masseRestSec / heuresMinSec)),
+            Math.max(plancherUnEnginSec, Math.round((parseFloat(cfg.maxDebitParcelleBaseTh) || 150) * coeffNivSec * multTailleSec))
+        );
+
         let debitCibleParEtape = null;
         if (mode === 'SYNC' || mode === 'BALANCE_SURPLUS') {
             const maxParEtape = {};
@@ -1084,7 +1114,7 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
                 maxParEtape[et] = (maxParEtape[et] || 0) + vMax;
             }
             const valeurs = Object.values(maxParEtape);
-            debitCibleParEtape = valeurs.length > 0 ? Math.min(...valeurs) : 0;
+            debitCibleParEtape = valeurs.length > 0 ? Math.min(plafondParcelleSec, ...valeurs) : 0;
         }
 
         const parEtape = {};
@@ -1160,12 +1190,26 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
                 }
             } else {
                 const ratioGroupe = pct / 100;
-                for (const item of groupe) {
+                const vitessesPct = groupe.map(item => {
                     const vMin = parseFloat(item.vitesse_min_th) || 2;
                     const vMax = parseFloat(item.vitesse_max_th) || 5;
-                    const vCible = Math.round(vMin + (vMax - vMin) * ratioGroupe);
-                    const vClamped = Math.max(vMin, Math.min(vMax, vCible));
-                    await client.query(`UPDATE ${item.table} SET vitesse_reglee_th = $1 WHERE id = $2`, [vClamped, item.id]);
+                    return Math.max(vMin, Math.min(vMax, Math.round(vMin + (vMax - vMin) * ratioGroupe)));
+                });
+                let totalEtapePct = vitessesPct.reduce((a, b) => a + b, 0);
+                while (totalEtapePct > plafondParcelleSec) {
+                    let reduit = false;
+                    for (let i = 0; i < groupe.length && totalEtapePct > plafondParcelleSec; i++) {
+                        const vMin = parseFloat(groupe.at(i).vitesse_min_th) || 2;
+                        if (vitessesPct[i] > vMin) {
+                            vitessesPct[i] -= 1;
+                            totalEtapePct -= 1;
+                            reduit = true;
+                        }
+                    }
+                    if (!reduit) break;
+                }
+                for (let i = 0; i < groupe.length; i++) {
+                    await client.query(`UPDATE ${groupe.at(i).table} SET vitesse_reglee_th = $1 WHERE id = $2`, [vitessesPct.at(i), groupe.at(i).id]);
                 }
             }
         }
