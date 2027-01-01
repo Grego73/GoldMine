@@ -1182,15 +1182,16 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
             nbRestants += groupe.length;
 
             if (mode === 'SYNC' || mode === 'BALANCE_SURPLUS') {
-                let resteCible = debitCibleParEtape;
+                let cibleThEtape = debitCibleParEtape;
                 if (estRouteSec && et === 'Decapage') {
                     const maxRouteBullGrp = groupe.reduce((acc, item) => acc + vitesseBulldozerRouteMh({ ...item, vitesse_reglee_th: item.vitesse_max_th }, coeffNivSec), 0);
                     const minRouteBullGrp = groupe.reduce((acc, item) => acc + vitesseBulldozerRouteMh({ ...item, vitesse_reglee_th: item.vitesse_min_th }, coeffNivSec), 0);
                     const maxThBullGrp = groupe.reduce((acc, item) => acc + (parseFloat(item.vitesse_max_th) || 75), 0);
                     const minThBullGrp = groupe.reduce((acc, item) => acc + (parseFloat(item.vitesse_min_th) || 30), 0);
                     const ratioR = maxRouteBullGrp > minRouteBullGrp ? Math.max(0, Math.min(1, (debitCibleParEtape - minRouteBullGrp) / (maxRouteBullGrp - minRouteBullGrp))) : 1;
-                    resteCible = Math.round(minThBullGrp + ratioR * (maxThBullGrp - minThBullGrp));
+                    cibleThEtape = Math.round(minThBullGrp + ratioR * (maxThBullGrp - minThBullGrp));
                 }
+                let resteCible = cibleThEtape;
                 const vitesses = groupe.map(item => {
                     const vMin = parseFloat(item.vitesse_min_th) || 2;
                     resteCible -= vMin;
@@ -1211,7 +1212,7 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
                         }
                     }
                 }
-                let diff = Math.round(debitCibleParEtape - vitesses.reduce((a, b) => a + b, 0));
+                let diff = Math.round(cibleThEtape - vitesses.reduce((a, b) => a + b, 0));
                 for (let i = 0; i < groupe.length && diff !== 0; i++) {
                     const vMin = parseFloat(groupe.at(i).vitesse_min_th) || 2;
                     const vMax = parseFloat(groupe.at(i).vitesse_max_th) || 5;
@@ -1235,14 +1236,18 @@ router.post('/set-sector-speed', requireAuth, async (req, res) => {
                     const vMax = parseFloat(item.vitesse_max_th) || 5;
                     return Math.max(vMin, Math.min(vMax, Math.round(vMin + (vMax - vMin) * ratioGroupe)));
                 });
-                let totalEtapePct = vitessesPct.reduce((a, b) => a + b, 0);
-                while (totalEtapePct > plafondParcelleSec) {
+                const calcDebitEffPct = () => groupe.reduce((acc, item, idxItem) => {
+                    if (estRouteSec && et === 'Decapage') {
+                        return acc + vitesseBulldozerRouteMh({ ...item, vitesse_reglee_th: vitessesPct[idxItem] }, coeffNivSec);
+                    }
+                    return acc + vitessesPct[idxItem];
+                }, 0);
+                while (calcDebitEffPct() > plafondActifSec) {
                     let reduit = false;
-                    for (let i = 0; i < groupe.length && totalEtapePct > plafondParcelleSec; i++) {
+                    for (let i = 0; i < groupe.length && calcDebitEffPct() > plafondActifSec; i++) {
                         const vMin = parseFloat(groupe.at(i).vitesse_min_th) || 2;
                         if (vitessesPct[i] > vMin) {
                             vitessesPct[i] -= 1;
-                            totalEtapePct -= 1;
                             reduit = true;
                         }
                     }
