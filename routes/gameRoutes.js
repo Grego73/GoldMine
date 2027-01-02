@@ -2490,8 +2490,9 @@ router.post('/votes/claim', requireAuth, async (req, res) => {
             ? req.headers['x-forwarded-for'].split(',')
             : [];
         const clientIpv4 = typeof req.body?.clientIpv4 === 'string' ? req.body.clientIpv4 : '';
+        const clientIpv6 = typeof req.body?.clientIpv6 === 'string' ? req.body.clientIpv6 : '';
         const ipCandidates = Array.from(new Set(
-            [clientIpv4, ...rawFwdList, extraireIpRequeteVote(req), user.last_ip, user.register_ip]
+            [clientIpv4, clientIpv6, ...rawFwdList, extraireIpRequeteVote(req), user.last_ip, user.register_ip]
                 .map(ip => String(ip || '').replace(/^::ffff:/i, '').trim())
                 .filter(ip => ip && ip !== '127.0.0.1' && ip !== '::1')
         ));

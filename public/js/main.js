@@ -2619,21 +2619,18 @@ async function reclamerVoteJeuxAlternatifs() {
     if (btn) btn.disabled = true;
     try {
         let clientIpv4 = '';
+        let clientIpv6 = '';
         const ipifyEndpoint = window._rankCache.votes?.ipifyUrl;
-        if (ipifyEndpoint) {
-            try {
-                const ipRes = await fetch(ipifyEndpoint);
-                if (ipRes.ok) {
-                    const ipJson = await ipRes.json();
-                    clientIpv4 = String(ipJson.ip || '').trim();
-                }
-            } catch (eIp) {}
-        }
+        const ipv6Endpoint = ipifyEndpoint ? ipifyEndpoint.replace('api.ipify.org', 'api64.ipify.org') : '';
+        await Promise.all([
+            ipifyEndpoint ? fetch(ipifyEndpoint).then(r => r.ok ? r.json() : null).then(j => { if (j?.ip) clientIpv4 = String(j.ip).trim(); }).catch(() => {}) : Promise.resolve(),
+            ipv6Endpoint ? fetch(ipv6Endpoint).then(r => r.ok ? r.json() : null).then(j => { if (j?.ip) clientIpv6 = String(j.ip).trim(); }).catch(() => {}) : Promise.resolve()
+        ]);
 
         const res = await fetch('/api/game/votes/claim', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ clientIpv4 })
+            body: JSON.stringify({ clientIpv4, clientIpv6 })
         });
         const data = await res.json();
         afficherToast(data.message || data.error, !data.success);
