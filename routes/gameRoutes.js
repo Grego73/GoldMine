@@ -2500,43 +2500,60 @@ router.post('/votes/claim', requireAuth, async (req, res) => {
         let ipRetenue = ipCandidates.at(0) || '';
         const dateVoteStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
 
+        let debugApiJac = '';
         if (!voteConfirme && ipCandidates.length > 0) {
-            try {
-                const bodyStr = [
-                    `nomFonction=IPVote`,
-                    `idJeu=${encodeURIComponent(String(idJeu))}`,
-                    `dateVote=${encodeURIComponent(dateVoteStr)}`,
-                    ...ipCandidates.map(ipItem => `IP[]=${encodeURIComponent(ipItem)}`)
-                ].join('&');
+            const bodyStr = [
+                `nomFonction=IPVote`,
+                `idJeu=${encodeURIComponent(String(idJeu))}`,
+                `dateVote=${encodeURIComponent(dateVoteStr)}`,
+                ...ipCandidates.map(ipItem => `IP[]=${encodeURIComponent(ipItem)}`)
+            ].join('&');
 
-                const apiRes = await fetch(LINKS.jeuxAlternatifsApiUrl, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
-                        'User-Agent': 'GoldMine-GameServer/1.0'
-                    },
-                    body: bodyStr
-                });
-                const rawTxt = (await apiRes.text()).replace(/^\uFEFF/, '').trim();
-                let parsed = null;
-                try { parsed = JSON.parse(rawTxt); } catch (eJson) {}
-                const ipsResp = parsed?.contenu?.IP;
-                if (ipsResp && typeof ipsResp === 'object') {
-                    for (const ipTest of ipCandidates) {
-                        const infoIp = ipsResp[ipTest];
-                        if (infoIp && Number(infoIp.etatVote) === 1) {
-                            voteConfirme = true;
-                            ipRetenue = ipTest;
-                            break;
+            const endpointsJac = Array.from(new Set([
+                LINKS.jeuxAlternatifsApiUrl,
+                LINKS.jeuxAlternatifsApiUrl.replace(/^https:/i, 'http:')
+            ]));
+
+            for (const urlJac of endpointsJac) {
+                if (voteConfirme) break;
+                try {
+                    const apiRes = await fetch(urlJac, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'User-Agent': 'Mozilla/5.0 (compatible; GoldMine/1.0)'
+                        },
+                        body: bodyStr
+                    });
+                    const rawTxt = (await apiRes.text()).replace(/^\uFEFF/, '').trim();
+                    debugApiJac = rawTxt.slice(0, 180);
+                    let parsed = null;
+                    try { parsed = JSON.parse(rawTxt); } catch (eJson) {}
+                    const ipsResp = parsed?.contenu?.IP;
+                    if (ipsResp && typeof ipsResp === 'object') {
+                        for (const ipTest of ipCandidates) {
+                            const infoIp = ipsResp[ipTest] || ipsResp[ipTest.toLowerCase()] || ipsResp[ipTest.toUpperCase()];
+                            if (infoIp && Number(infoIp.etatVote) === 1) {
+                                voteConfirme = true;
+                                ipRetenue = ipTest;
+                                break;
+                            }
                         }
                     }
+                } catch (errApi) {
+                    debugApiJac = errApi.message;
                 }
-                if (!voteConfirme) {
-                    console.log('[JAC API DEBUG] IPs testées:', ipCandidates, 'Date:', dateVoteStr, 'Réponse:', rawTxt.slice(0, 300));
-                }
-            } catch (errApi) {
-                console.warn('Avertissement API Jeux-Alternatifs :', errApi.message);
             }
+            if (!voteConfirme) {
+                console.log('[JAC API DEBUG] IPs testées:', ipCandidates, 'Date:', dateVoteStr, 'Réponse:', debugApiJac);
+            }
+        }
+
+        if (!voteConfirme) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                error: `Vote non détecté sur Jeux-Alternatifs (IP : ${ipCandidates.join(', ') || 'inconnue'} • Date : ${dateVoteStr}${debugApiJac ? ` • Retour API : ${debugApiJac}` : ''}). Vérifiez que vous avez bien validé le vote sur leur page puis réessayez !`
+            });
         }
 
         if (!voteConfirme) {
