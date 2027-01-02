@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin — Banque de Questions Quiz Tchat</title>
+    <title>Admin — Quiz Tchat</title>
     <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -26,74 +26,107 @@
 <div class="ui container" style="margin-top: 25px; margin-bottom: 40px;">
     <div id="quiz-admin-notif" class="ui message" style="display:none;"></div>
 
-    <!-- EN-TÊTE & TEST EN DIRECT -->
+    <!-- 1. QUESTION ACTUELLEMENT EN JEU + RÉPONSE + FILTRE DE TIRAGE -->
     <div class="ui segment mine-card" style="border-left: 4px solid #fbbf24;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div>
-                <h3 class="ui header mine-header" style="margin:0;">🎙️ Quiz Automatique du Tchat Général (toutes les 15 min)</h3>
-                <small style="color:#a8a29e;">Publie automatiquement une question à <strong>:00, :15, :30 et :45</strong>. Les récompenses (<code>quizRecompenseEuros</code>, <code>quizRecompenseJetons</code>, <code>quizRecompensePrestige</code>) sont réglables dans <strong>⚙️ Variables</strong>.</small>
+                <h3 class="ui header mine-header" style="margin:0;">🎙️ Question Actuellement en Jeu (Tchat Général)</h3>
+                <small style="color:#a8a29e;">Tirage automatique toutes les <strong>15 min</strong> (:00, :15, :30, :45) • Banque totale : <strong id="quiz-db-total" style="color:#fbbf24;">0</strong> question(s)</small>
             </div>
-            <button type="button" class="ui green button" onclick="lancerQuestionMaintenant()">🚀 Poser une question maintenant dans le Tchat</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="ui mini yellow button" onclick="chargerQuestionsQuiz()">🔄 Actualiser</button>
+                <button type="button" class="ui green button" onclick="lancerQuestionMaintenant()">🚀 Poser une nouvelle question maintenant</button>
+            </div>
+        </div>
+
+        <div id="quiz-live-box" style="background:#141210; border:1px solid #44403c; border-radius:8px; padding:12px; margin-bottom:14px;">
+            <span style="color:#a8a29e;">Chargement de la question en cours...</span>
+        </div>
+
+        <!-- SÉLECTION DU THÈME ET/OU DE LA DIFFICULTÉ QUI SORTENT EN JEU -->
+        <div style="background:#1c1917; border:1px solid #78350f; border-radius:8px; padding:12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+                <strong style="color:#fbbf24;">🎯 Programmation des questions tirées en jeu :</strong>
+                <select id="active-tirage-theme" style="padding:7px 10px; border-radius:6px; background:#141210; color:#38bdf8; border:1px solid #57534e; font-weight:700;">
+                    <option value="ALL">🌐 Tous les thèmes</option>
+                </select>
+                <select id="active-tirage-diff" style="padding:7px 10px; border-radius:6px; background:#141210; color:#c084fc; border:1px solid #57534e; font-weight:700;">
+                    <option value="ALL">🎚️ Toutes les difficultés</option>
+                    <option value="Facile">🟢 Facile</option>
+                    <option value="Moyen">🟡 Moyen</option>
+                    <option value="Difficile">🟠 Difficile</option>
+                    <option value="Expert">🔴 Expert</option>
+                </select>
+            </div>
+            <button type="button" class="ui yellow button" style="margin:0;" onclick="enregistrerFiltreTirage()">💾 Appliquer au tirage</button>
         </div>
     </div>
 
-    <!-- AJOUT EN MASSE AVEC SÉLECTION DE THÈME -->
+    <!-- 2. AJOUT EN MASSE FORMAT DIFFICULTÉ | THÈME | QUESTION | RÉPONSE | VARIANTE 2 | VARIANTE 3 -->
     <div class="ui segment mine-card" style="border-left: 4px solid #38bdf8;">
-        <h3 class="ui dividing header mine-header">📥 Ajout en Masse de Questions par Thème</h3>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-bottom:12px;">
-            <div>
-                <label style="display:block; color:#fbbf24; font-weight:700; margin-bottom:6px;">1️⃣ Sélectionner un Thème existant :</label>
-                <select id="bulk-quiz-theme-select" onchange="if(this.value) document.getElementById('bulk-quiz-theme-input').value = this.value;" style="width:100%; padding:9px 10px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e; font-weight:700;">
-                    <option value="Or & Géologie">🪙 Or & Géologie</option>
-                    <option value="Règles Gold Mine">⛏️ Règles Gold Mine</option>
-                    <option value="Histoire & Économie">🏛️ Histoire & Économie</option>
-                    <option value="Culture Générale">🌍 Culture Générale</option>
-                    <option value="Sciences">🔬 Sciences</option>
-                </select>
-            </div>
-            <div>
-                <label style="display:block; color:#38bdf8; font-weight:700; margin-bottom:6px;">Ou saisir un Thème personnalisé :</label>
-                <input type="text" id="bulk-quiz-theme-input" value="Or & Géologie" maxlength="60" placeholder="Ex: Géographie, Minéraux, Gold Mine..." style="width:100%; padding:9px 10px; border-radius:6px; background:#141210; color:#38bdf8; border:1px solid #57534e; font-weight:700;">
-            </div>
+        <h3 class="ui dividing header mine-header">📥 Ajout en Masse de Questions</h3>
+        <p style="color:#d6d3d1; font-size:0.9em; margin-bottom:8px;">
+            Collez vos questions (<strong>1 par ligne</strong>) dans l'un des formats suivants :
+            <br>• Complet : <code style="color:#fbbf24;">Difficulté | Thème | Question | Réponse principale | Variante 2 | Variante 3</code>
+            <br>• Simple (utilise la difficulté et le thème par défaut ci-dessous) : <code style="color:#34d399;">Question | Réponse principale | Variante 2 | Variante 3</code>
+        </p>
+
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px;">
+            <span style="color:#a8a29e; font-size:0.88em;">Valeurs par défaut (si absentes de la ligne) :</span>
+            <select id="bulk-default-diff" style="padding:6px 10px; border-radius:6px; background:#141210; color:#c084fc; border:1px solid #57534e; font-weight:700;">
+                <option value="Facile">🟢 Facile</option>
+                <option value="Moyen" selected>🟡 Moyen</option>
+                <option value="Difficile">🟠 Difficile</option>
+                <option value="Expert">🔴 Expert</option>
+            </select>
+            <input type="text" id="bulk-default-theme" value="Or & Géologie" maxlength="60" placeholder="Thème par défaut" style="padding:6px 10px; border-radius:6px; background:#141210; color:#38bdf8; border:1px solid #57534e; font-weight:700;">
         </div>
 
-        <label style="display:block; color:#d6d3d1; font-weight:700; margin-bottom:6px;">
-            2️⃣ Collez vos questions (<strong>1 par ligne</strong> au format : <code style="color:#fbbf24;">Question | Réponse</code> ou <code style="color:#34d399;">Question | Réponse principale | Variante 2</code>) :
-        </label>
-        <textarea id="bulk-quiz-textarea" rows="8" placeholder="Exemple :
-Quel métal précieux est extrait dans Gold Mine ? | Or | L'or
-Combien y a-t-il de secteurs sur le cadastre d'une mine ? | 12 | Douze
+        <textarea id="bulk-quiz-textarea" rows="8" placeholder="Exemples :
+Facile | Or & Géologie | Quel est le symbole chimique de l'or ? | Au | Or
+Moyen | Règles Gold Mine | Combien de maillons compose la chaîne d'extraction ? | 7 | Sept | 7 maillons
+Difficile | Histoire & Économie | En quelle année a débuté la ruée vers l'or du Klondike ? | 1896
 Quelle est la capitale du Canada ? | Ottawa" style="width:100%; padding:10px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e; font-family:monospace; font-size:0.92em; margin-bottom:10px;"></textarea>
 
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <small style="color:#a8a29e;">💡 Les accents, majuscules et signes de ponctuation sont automatiquement ignorés lors de la réponse d'un joueur.</small>
-            <button type="button" class="ui blue button" onclick="importerQuestionsEnMasse()">📤 Importer tout le lot dans la base</button>
+            <small style="color:#a8a29e;">💡 Accents, majuscules et ponctuation sont ignorés lors de la réponse d'un joueur.</small>
+            <button type="button" class="ui blue button" onclick="importerQuestionsEnMasse()">📤 Importer tout le lot</button>
         </div>
     </div>
 
-    <!-- LISTE, FILTRAGE & MODIFICATION DIRECTE -->
-    <div class="ui segment mine-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; border-bottom:1px solid #44403c; padding-bottom:10px;">
-            <h3 class="ui header mine-header" style="margin:0;">📚 Banque de Questions (<span id="quiz-total-count">0</span>)</h3>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                <select id="filter-quiz-theme" onchange="chargerQuestionsQuiz()" style="padding:7px 10px; border-radius:6px; background:#141210; color:#fbbf24; border:1px solid #57534e; font-weight:700;">
-                    <option value="ALL">🌐 Tous les thèmes</option>
-                </select>
-                <input type="text" id="filter-quiz-search" oninput="chargerQuestionsQuiz()" placeholder="🔍 Rechercher une question ou réponse..." style="padding:7px 10px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e; min-width:220px;">
-                <button type="button" class="ui mini yellow button" onclick="chargerQuestionsQuiz()">🔄 Actualiser</button>
-            </div>
+    <!-- 3. RECHERCHE & MODIFICATION À LA DEMANDE (BANQUE MASQUÉE PAR DÉFAUT) -->
+    <div class="ui segment mine-card" style="border-left: 4px solid #34d399;">
+        <h3 class="ui dividing header mine-header">🔍 Rechercher & Modifier une Question dans la Base</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+            <input type="text" id="filter-quiz-search" oninput="chargerQuestionsQuiz()" placeholder="🔍 Taper un mot-clé (question, réponse ou thème)..." style="flex:1; min-width:230px; padding:8px 10px; border-radius:6px; background:#141210; color:#f5f5f4; border:1px solid #57534e;">
+            <select id="filter-quiz-theme" onchange="chargerQuestionsQuiz()" style="padding:8px 10px; border-radius:6px; background:#141210; color:#38bdf8; border:1px solid #57534e; font-weight:700;">
+                <option value="ALL">🌐 Tous les thèmes</option>
+            </select>
+            <select id="filter-quiz-diff" onchange="chargerQuestionsQuiz()" style="padding:8px 10px; border-radius:6px; background:#141210; color:#c084fc; border:1px solid #57534e; font-weight:700;">
+                <option value="ALL">🎚️ Toutes difficultés</option>
+                <option value="Facile">🟢 Facile</option>
+                <option value="Moyen">🟡 Moyen</option>
+                <option value="Difficile">🟠 Difficile</option>
+                <option value="Expert">🔴 Expert</option>
+            </select>
+            <button type="button" class="ui mini button" onclick="reinitialiserRechercheQuiz()">✖ Effacer</button>
         </div>
 
-        <div style="overflow-x:auto;">
+        <div id="quiz-search-placeholder" style="color:#a8a29e; font-size:0.9em; padding:8px 0;">
+            💡 La liste complète est masquée pour garder la page légère. Saisissez un mot-clé ou choisissez un filtre ci-dessus pour afficher et modifier les questions correspondantes.
+        </div>
+
+        <div id="quiz-results-wrap" style="display:none; overflow-x:auto;">
             <table class="ui table">
                 <thead>
                     <tr>
-                        <th style="width:60px;">ID</th>
-                        <th style="width:170px;">Thème</th>
+                        <th style="width:65px;">ID</th>
+                        <th style="width:120px;">Difficulté</th>
+                        <th style="width:160px;">Thème</th>
                         <th>Question</th>
-                        <th style="width:240px;">Réponse(s) acceptée(s)</th>
-                        <th style="width:90px;">Statut</th>
-                        <th style="width:165px;">Actions</th>
+                        <th style="width:240px;">Réponse | Variantes</th>
+                        <th style="width:85px;">Statut</th>
+                        <th style="width:155px;">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="quiz-questions-tbody"></tbody>
@@ -106,6 +139,7 @@ Quelle est la capitale du Canada ? | Ottawa" style="width:100%; padding:10px; bo
 <script src="/js/admin-common.js"></script>
 <script>
 const THEMES_DEFAUT = ['Or & Géologie', 'Règles Gold Mine', 'Histoire & Économie', 'Culture Générale', 'Sciences'];
+const DIFFS_CONNUES = ['facile', 'moyen', 'difficile', 'expert'];
 
 function notifQuiz(msg, isError = false) {
     const box = document.getElementById('quiz-admin-notif');
@@ -124,95 +158,187 @@ function escHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
-async function chargerQuestionsQuiz() {
-    const theme = encodeURIComponent(document.getElementById('filter-quiz-theme')?.value || 'ALL');
-    const search = encodeURIComponent((document.getElementById('filter-quiz-search')?.value || '').trim());
+function reinitialiserRechercheQuiz() {
+    document.getElementById('filter-quiz-search').value = '';
+    document.getElementById('filter-quiz-theme').value = 'ALL';
+    document.getElementById('filter-quiz-diff').value = 'ALL';
+    chargerQuestionsQuiz();
+}
 
-    const res = await fetch(`/api/admin/quiz-questions?theme=${theme}&search=${search}`);
+async function chargerQuestionsQuiz() {
+    const themeVal = document.getElementById('filter-quiz-theme')?.value || 'ALL';
+    const diffVal = document.getElementById('filter-quiz-diff')?.value || 'ALL';
+    const searchVal = (document.getElementById('filter-quiz-search')?.value || '').trim();
+
+    const res = await fetch(`/api/admin/quiz-questions?theme=${encodeURIComponent(themeVal)}&difficulte=${encodeURIComponent(diffVal)}&search=${encodeURIComponent(searchVal)}`);
     if (res.status === 401 || res.status === 403) {
         window.location.href = '/game.html';
         return;
     }
     if (!res.ok) return;
     const data = await res.json();
-    const questions = Array.isArray(data.questions) ? data.questions : [];
+
+    document.getElementById('quiz-db-total').innerText = String(data.totalInDb || 0);
+
+    // 1. Question actuellement en jeu + sa réponse
+    const liveBox = document.getElementById('quiz-live-box');
+    const aq = data.activeQuestion;
+    if (liveBox) {
+        if (aq) {
+            const heureDebut = aq.quiz_started_at ? new Date(aq.quiz_started_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+            liveBox.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                    <div>
+                        <span class="ui yellow mini label">#${aq.id}</span>
+                        <span class="ui blue mini label">${escHtml(aq.theme)}</span>
+                        <span class="ui purple mini label">${escHtml(aq.difficulte || 'Moyen')}</span>
+                    </div>
+                    <small style="color:#a8a29e;">Posée à ${heureDebut}</small>
+                </div>
+                <div style="font-size:1.05em; font-weight:800; color:#f5f5f4; margin-bottom:6px;">❓ ${escHtml(aq.question)}</div>
+                <div style="font-size:0.98em; color:#34d399; font-weight:800;">✅ Réponse attendue : <span style="background:rgba(16,185,129,0.15); border:1px solid #059669; padding:2px 8px; border-radius:4px;">${escHtml(aq.reponse)}</span></div>
+            `;
+        } else {
+            liveBox.innerHTML = `<span style="color:#a8a29e;">⏸️ Aucune question en attente de réponse actuellement (la dernière a été trouvée — prochaine question au prochain quart d'heure ou via le bouton vert).</span>`;
+        }
+    }
+
+    // 2. Mise à jour des listes de thèmes
     const themesBdd = Array.isArray(data.themes) ? data.themes : [];
-
     const tousThemes = Array.from(new Set([...THEMES_DEFAUT, ...themesBdd]));
-    const selBulk = document.getElementById('bulk-quiz-theme-select');
-    if (selBulk) {
-        const curBulk = selBulk.value;
-        selBulk.innerHTML = tousThemes.map(t => `<option value="${escHtml(t)}" ${t === curBulk ? 'selected' : ''}>${escHtml(t)}</option>`).join('');
+    const activeFilters = data.activeFilters || { theme: 'ALL', difficulte: 'ALL' };
+
+    const selTirageTheme = document.getElementById('active-tirage-theme');
+    if (selTirageTheme) {
+        selTirageTheme.innerHTML = `<option value="ALL">🌐 Tous les thèmes</option>` + tousThemes.map(t => `<option value="${escHtml(t)}" ${t === activeFilters.theme ? 'selected' : ''}>${escHtml(t)}</option>`).join('');
     }
-    const selFilter = document.getElementById('filter-quiz-theme');
-    if (selFilter) {
-        const curFilter = selFilter.value;
-        selFilter.innerHTML = `<option value="ALL">🌐 Tous les thèmes</option>` + tousThemes.map(t => `<option value="${escHtml(t)}" ${t === curFilter ? 'selected' : ''}>${escHtml(t)}</option>`).join('');
+    const selTirageDiff = document.getElementById('active-tirage-diff');
+    if (selTirageDiff) {
+        selTirageDiff.value = activeFilters.difficulte || 'ALL';
     }
 
-    const countEl = document.getElementById('quiz-total-count');
-    if (countEl) countEl.innerText = String(questions.length);
+    const selFilterTheme = document.getElementById('filter-quiz-theme');
+    if (selFilterTheme) {
+        selFilterTheme.innerHTML = `<option value="ALL">🌐 Tous les thèmes</option>` + tousThemes.map(t => `<option value="${escHtml(t)}" ${t === themeVal ? 'selected' : ''}>${escHtml(t)}</option>`).join('');
+    }
 
+    // 3. Affichage des résultats uniquement si une recherche ou un filtre est actif
+    const hasSearch = searchVal.length > 0 || themeVal !== 'ALL' || diffVal !== 'ALL';
+    const placeholderEl = document.getElementById('quiz-search-placeholder');
+    const wrapEl = document.getElementById('quiz-results-wrap');
     const tbody = document.getElementById('quiz-questions-tbody');
-    if (!tbody) return;
 
-    if (questions.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#a8a29e;">Aucune question trouvée pour ce filtre.</td></tr>';
+    if (!hasSearch) {
+        if (placeholderEl) placeholderEl.style.display = 'block';
+        if (wrapEl) wrapEl.style.display = 'none';
         return;
     }
 
-    tbody.innerHTML = questions.map(q => `
-        <tr>
-            <td><strong>#${q.id}</strong><br><small style="color:#a8a29e;">${q.times_asked || 0}× posée</small></td>
-            <td>
-                <input type="text" id="q-theme-${q.id}" value="${escHtml(q.theme)}" style="width:100%; padding:6px 8px; background:#141210; color:#38bdf8; border:1px solid #44403c; border-radius:4px; font-weight:700;">
-            </td>
-            <td>
-                <input type="text" id="q-rep-${q.id}" value="${escHtml(q.reponse)}" style="width:100%; padding:6px 8px; background:#141210; color:#34d399; border:1px solid #44403c; border-radius:4px; font-weight:700;" title="Séparez plusieurs variantes acceptées par |">
-            </td>
-            <td style="text-align:center;">
-                <label style="cursor:pointer; display:inline-flex; align-items:center; gap:5px; color:${q.actif ? '#34d399' : '#f87171'}; font-weight:700;">
-                    <input type="checkbox" id="q-actif-${q.id}" ${q.actif ? 'checked' : ''}>
-                    <span>${q.actif ? 'Actif' : 'Inactif'}</span>
-                </label>
-            </td>
-            <td style="white-space:nowrap;">
-                <button type="button" class="ui mini green button" onclick="sauvegarderQuestionQuiz(${q.id})">💾 Enregistrer</button>
-                <button type="button" class="ui mini red button" onclick="supprimerQuestionQuiz(${q.id})">🗑️</button>
-            </td>
-        </tr>
-    `).join('');
+    if (placeholderEl) placeholderEl.style.display = 'none';
+    if (wrapEl) wrapEl.style.display = 'block';
+
+    const questions = Array.isArray(data.questions) ? data.questions : [];
+    if (questions.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#a8a29e;">Aucune question trouvée pour cette recherche.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = questions.map(q => {
+        const diffActuelle = q.difficulte || 'Moyen';
+        return `
+            <tr>
+                <td><strong>#${q.id}</strong><br><small style="color:#a8a29e;">${q.times_asked || 0}×</small></td>
+                <td>
+                    <select id="q-diff-${q.id}" style="width:100%; padding:6px; background:#141210; color:#c084fc; border:1px solid #44403c; border-radius:4px; font-weight:700;">
+                        <option value="Facile" ${diffActuelle === 'Facile' ? 'selected' : ''}>Facile</option>
+                        <option value="Moyen" ${diffActuelle === 'Moyen' ? 'selected' : ''}>Moyen</option>
+                        <option value="Difficile" ${diffActuelle === 'Difficile' ? 'selected' : ''}>Difficile</option>
+                        <option value="Expert" ${diffActuelle === 'Expert' ? 'selected' : ''}>Expert</option>
+                    </select>
+                </td>
+                <td>
+                    <input type="text" id="q-theme-${q.id}" value="${escHtml(q.theme)}" style="width:100%; padding:6px 8px; background:#141210; color:#38bdf8; border:1px solid #44403c; border-radius:4px; font-weight:700;">
+                </td>
+                <td>
+                    <input type="text" id="q-text-${q.id}" value="${escHtml(q.question)}" style="width:100%; padding:6px 8px; background:#141210; color:#f5f5f4; border:1px solid #44403c; border-radius:4px;">
+                </td>
+                <td>
+                    <input type="text" id="q-rep-${q.id}" value="${escHtml(q.reponse)}" style="width:100%; padding:6px 8px; background:#141210; color:#34d399; border:1px solid #44403c; border-radius:4px; font-weight:700;" title="Séparez les variantes par |">
+                </td>
+                <td style="text-align:center;">
+                    <label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px; color:${q.actif ? '#34d399' : '#f87171'}; font-weight:700;">
+                        <input type="checkbox" id="q-actif-${q.id}" ${q.actif ? 'checked' : ''}>
+                        <span>${q.actif ? 'Actif' : 'Off'}</span>
+                    </label>
+                </td>
+                <td style="white-space:nowrap;">
+                    <button type="button" class="ui mini green button" onclick="sauvegarderQuestionQuiz(${q.id})">💾 Enregistrer</button>
+                    <button type="button" class="ui mini red button" onclick="supprimerQuestionQuiz(${q.id})">🗑️</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+async function enregistrerFiltreTirage() {
+    const theme = document.getElementById('active-tirage-theme')?.value || 'ALL';
+    const difficulte = document.getElementById('active-tirage-diff')?.value || 'ALL';
+    const res = await fetch('/api/admin/quiz-questions/filters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme, difficulte })
+    });
+    if (res.ok) {
+        notifQuiz(`🎯 Filtre de tirage appliqué : Thème = ${theme === 'ALL' ? 'Tous' : theme} • Difficulté = ${difficulte === 'ALL' ? 'Toutes' : difficulte}`);
+    }
 }
 
 async function importerQuestionsEnMasse() {
-    const theme = (document.getElementById('bulk-quiz-theme-input')?.value || '').trim() || 'Or & Géologie';
+    const defaultDiff = (document.getElementById('bulk-default-diff')?.value || 'Moyen').trim();
+    const defaultTheme = (document.getElementById('bulk-default-theme')?.value || 'Or & Géologie').trim() || 'Or & Géologie';
     const raw = document.getElementById('bulk-quiz-textarea')?.value || '';
     const lignes = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
     const items = [];
     for (const ligne of lignes) {
-        const idxSep = ligne.indexOf('|');
-        if (idxSep <= 0) continue;
-        const question = ligne.slice(0, idxSep).trim();
-        const reponse = ligne.slice(idxSep + 1).trim();
+        const parts = ligne.split('|').map(p => p.trim()).filter(Boolean);
+        if (parts.length < 2) continue;
+
+        let difficulte = defaultDiff;
+        let theme = defaultTheme;
+        let question = '';
+        let reponse = '';
+
+        // Format complet : Difficulté | Thème | Question | Réponse | Variante 2 | Variante 3
+        if (parts.length >= 4 && DIFFS_CONNUES.includes(parts[0].toLowerCase())) {
+            difficulte = parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase();
+            theme = parts[1];
+            question = parts[2];
+            reponse = parts.slice(3).join(' | ');
+        } else {
+            // Format simple : Question | Réponse | Variante 2 | Variante 3
+            question = parts[0];
+            reponse = parts.slice(1).join(' | ');
+        }
+
         if (question && reponse) {
-            items.push({ question, reponse });
+            items.push({ difficulte, theme, question, reponse });
         }
     }
 
     if (items.length === 0) {
-        notifQuiz('⚠️ Format invalide : écrivez au moins une ligne au format « Question | Réponse ».', true);
+        notifQuiz('⚠️ Format invalide : écrivez au moins une ligne au format « Difficulté | Thème | Question | Réponse » ou « Question | Réponse ».', true);
         return;
     }
 
     const res = await fetch('/api/admin/quiz-questions/bulk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ theme, items })
+        body: JSON.stringify({ theme: defaultTheme, difficulte: defaultDiff, items })
     });
     const data = await res.json();
     if (res.ok && data.success) {
-        notifQuiz(`✅ ${data.count} question(s) ajoutée(s) dans le thème « ${theme} » !`);
+        notifQuiz(`✅ ${data.count} question(s) importée(s) avec succès !`);
         document.getElementById('bulk-quiz-textarea').value = '';
         await chargerQuestionsQuiz();
     } else {
@@ -221,7 +347,8 @@ async function importerQuestionsEnMasse() {
 }
 
 async function sauvegarderQuestionQuiz(id) {
-    const theme = document.getElementById(`q-theme-${id}`)?.value || '';
+    const difficulte = document.getElementById(`q-diff-${id}`)?.value || 'Moyen';
+    const theme = document.getElementById(`q-theme-${id}`)?.value || 'Or & Géologie';
     const question = document.getElementById(`q-text-${id}`)?.value || '';
     const reponse = document.getElementById(`q-rep-${id}`)?.value || '';
     const actif = Boolean(document.getElementById(`q-actif-${id}`)?.checked);
@@ -229,7 +356,7 @@ async function sauvegarderQuestionQuiz(id) {
     const res = await fetch(`/api/admin/quiz-questions/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ theme, question, reponse, actif })
+        body: JSON.stringify({ difficulte, theme, question, reponse, actif })
     });
     const data = await res.json();
     if (res.ok && data.success) {
@@ -254,6 +381,7 @@ async function lancerQuestionMaintenant() {
     const data = await res.json();
     if (res.ok && data.success) {
         notifQuiz(data.message);
+        await chargerQuestionsQuiz();
     } else {
         notifQuiz(data.error || 'Erreur lancement Quiz.', true);
     }

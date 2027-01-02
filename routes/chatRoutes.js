@@ -75,12 +75,39 @@ async function verifierEtAnimerQuizTchat(forcerNouvelleQuestion = false) {
             }
         }
 
-        const qRes = await client.query(
-            `SELECT id, theme, question FROM chat_quiz_questions
-             WHERE actif = TRUE
-             ORDER BY times_asked ASC, RANDOM()
-             LIMIT 1`
+        const filtresRes = await client.query(
+            `SELECT key, title FROM site_texts WHERE key IN ('quiz_filter_theme', 'quiz_filter_diff')`
         );
+        const fMap = Object.fromEntries(filtresRes.rows.map(r => [r.key, (r.title || 'ALL').trim()]));
+        const fTheme = fMap.quiz_filter_theme && fMap.quiz_filter_theme !== 'ALL' ? fMap.quiz_filter_theme : '';
+        const fDiff = fMap.quiz_filter_diff && fMap.quiz_filter_diff !== 'ALL' ? fMap.quiz_filter_diff : '';
+
+        const conds = ['actif = TRUE'];
+        const qParams = [];
+        if (fTheme) {
+            qParams.push(fTheme);
+            conds.push(`LOWER(theme) = LOWER($${qParams.length})`);
+        }
+        if (fDiff) {
+            qParams.push(fDiff);
+            conds.push(`LOWER(difficulte) = LOWER($${qParams.length})`);
+        }
+
+        let qRes = await client.query(
+            `SELECT id, difficulte, theme, question FROM chat_quiz_questions
+             WHERE ${conds.join(' AND ')}
+             ORDER BY times_asked ASC, RANDOM()
+             LIMIT 1`,
+            qParams
+        );
+        if (qRes.rows.length === 0 && (fTheme || fDiff)) {
+            qRes = await client.query(
+                `SELECT id, difficulte, theme, question FROM chat_quiz_questions
+                 WHERE actif = TRUE
+                 ORDER BY times_asked ASC, RANDOM()
+                 LIMIT 1`
+            );
+        }
         const q = qRes.rows.at(0);
         if (!q) {
             await client.query(
@@ -105,7 +132,7 @@ async function verifierEtAnimerQuizTchat(forcerNouvelleQuestion = false) {
             gainPrestige > 0 ? `+${gainPrestige} pts Prestige` : ''
         ].filter(Boolean).join(' • ');
 
-        const texteAnnonce = `🎙️ QUIZ [${q.theme}] — ${q.question} (Récompense : +${gainEuros.toLocaleString()} €${extras ? ` • ${extras}` : ''} — Répondez directement ici !)`;
+        const texteAnnonce = `🎙️ QUIZ [${q.theme} • ${q.difficulte || 'Moyen'}] — ${q.question} (Récompense : +${gainEuros.toLocaleString()} €${extras ? ` • ${extras}` : ''} — Répondez directement ici !)`;
         await client.query(
             `INSERT INTO game_chat_messages (canal_type, sender_id, sender_name, sender_role, sender_tag, sender_vip, contenu)
              VALUES ('GENERAL', NULL, '🎙️ Maître du Quiz', 'admin', 'QUIZ', TRUE, $1)`,

@@ -1109,6 +1109,7 @@ async function initDB() {
             -- 26. Quiz Automatique du Tchat Général (toutes les 15 min) & Banque de Questions Admin
             CREATE TABLE IF NOT EXISTS chat_quiz_questions (
                 id SERIAL PRIMARY KEY,
+                difficulte VARCHAR(30) NOT NULL DEFAULT 'Moyen',
                 theme VARCHAR(60) NOT NULL DEFAULT 'Or & Géologie',
                 question TEXT NOT NULL,
                 reponse TEXT NOT NULL,
@@ -1116,7 +1117,13 @@ async function initDB() {
                 times_asked INTEGER DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
-            CREATE INDEX IF NOT EXISTS idx_chat_quiz_theme_actif ON chat_quiz_questions (actif, theme);
+            ALTER TABLE chat_quiz_questions ADD COLUMN IF NOT EXISTS difficulte VARCHAR(30) NOT NULL DEFAULT 'Moyen';
+            CREATE INDEX IF NOT EXISTS idx_chat_quiz_theme_actif ON chat_quiz_questions (actif, theme, difficulte);
+
+            INSERT INTO site_texts (key, title, content) VALUES
+                ('quiz_filter_theme', 'ALL', 'Thème actif du Quiz Tchat (ALL = Tous)'),
+                ('quiz_filter_diff', 'ALL', 'Difficulté active du Quiz Tchat (ALL = Toutes)')
+            ON CONFLICT (key) DO NOTHING;
 
             ALTER TABLE market_state ADD COLUMN IF NOT EXISTS quiz_question_id INTEGER DEFAULT NULL;
             ALTER TABLE market_state ADD COLUMN IF NOT EXISTS quiz_started_at TIMESTAMP DEFAULT NULL;

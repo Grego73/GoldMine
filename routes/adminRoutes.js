@@ -1197,36 +1197,68 @@ router.post('/bots/config', requireAdmin, requireStrictAdmin, async (req, res) =
     }
 });
 
-// 11. BANQUE DE QUESTIONS DU QUIZ TCHAT (AJOUT EN MASSE PAR THÈME, ÉDITION & DÉCLENCHEMENT)
+// 11. BANQUE DE QUESTIONS DU QUIZ TCHAT (QUESTION ACTIVE EN JEU, FILTRES TIRAGE, IMPORT MASSE & RECHERCHE)
 router.get('/quiz-questions', requireAdmin, async (req, res) => {
     try {
         const theme = (req.query.theme || 'ALL').trim();
+        const difficulte = (req.query.difficulte || 'ALL').trim();
         const search = (req.query.search || '').trim();
-        const conditions = [];
-        const params = [];
+        const hasSearch = search.length > 0 || (theme && theme !== 'ALL') || (difficulte && difficulte !== 'ALL');
 
-        if (theme && theme !== 'ALL') {
-            params.push(theme);
-            conditions.push(`theme = $${params.length}`);
+        let questions = [];
+        if (hasSearch) {
+            const conditions = [];
+            const params = [];
+            if (theme && theme !== 'ALL') {
+                params.push(theme);
+                conditions.push(`LOWER(theme) = LOWER($${params.length})`);
+            }
+            if (difficulte && difficulte !== 'ALL') {
+                params.push(difficulte);
+                conditions.push(`LOWER(difficulte) = LOWER($${params.length})`);
+            }
+            if (search) {
+                params.push(`%${search}%`);
+                conditions.push(`(question ILIKE $${params.length} OR reponse ILIKE $${params.length} OR theme ILIKE $${params.length})`);
+            }
+            const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+            const listRes = await pool.query(
+                `SELECT id, difficulte, theme, question, reponse, actif, times_asked, created_at
+                 FROM chat_quiz_questions
+                 ${whereSql}
+                 ORDER BY id DESC
+                 LIMIT 100`,
+                params
+            );
+            questions = listRes.rows;
         }
-        if (search) {
-            params.push(`%${search}%`);
-            conditions.push(`(question ILIKE $${params.length} OR reponse ILIKE $${params.length})`);
-        }
-        const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-        const listRes = await pool.query(
-            `SELECT id, theme, question, reponse, actif, times_asked, created_at
-             FROM chat_quiz_questions
-             ${whereSql}
-             ORDER BY id DESC`,
-            params
-        );
-        const themesRes = await pool.query(
-            `SELECT DISTINCT theme FROM chat_quiz_questions ORDER BY theme ASC`
-        );
+
+        const [themesRes, diffsRes, countRes, activeRes, filterRes] = await Promise.all([
+            pool.query(`SELECT DISTINCT theme FROM chat_quiz_questions ORDER BY theme ASC`),
+            pool.query(`SELECT DISTINCT difficulte FROM chat_quiz_questions ORDER BY difficulte ASC`),
+            pool.query(`SELECT COUNT(*) AS total FROM chat_quiz_questions`),
+            pool.query(`
+                SELECT q.id, q.difficulte, q.theme, q.question, q.reponse, m.quiz_started_at
+                FROM market_state m
+                LEFT JOIN chat_quiz_questions q ON q.id = m.quiz_question_id
+                WHERE m.id = 1
+            `),
+            pool.query(`SELECT key, title FROM site_texts WHERE key IN ('quiz_filter_theme', 'quiz_filter_diff')`)
+        ]);
+
+        const fMap = Object.fromEntries(filterRes.rows.map(r => [r.key, r.title || 'ALL']));
+        const activeRow = activeRes.rows.at(0);
+
         res.json({
-            questions: listRes.rows,
-            themes: themesRes.rows.map(r => r.theme)
+            questions,
+            totalInDb: parseInt(countRes.rows.at(0)?.total, 10) || 0,
+            themes: themesRes.rows.map(r => r.theme),
+            difficultes: diffsRes.rows.map(r => r.difficulte),
+            activeQuestion: activeRow && activeRow.id ? activeRow : null,
+            activeFilters: {
+                theme: fMap.quiz_filter_theme || 'ALL',
+                difficulte: fMap.quiz_filter_diff || 'ALL'
+            }
         });
     } catch (err) {
         console.error('Erreur GET /api/admin/quiz-questions :', err);
@@ -1234,8 +1266,23 @@ router.get('/quiz-questions', requireAdmin, async (req, res) => {
     }
 });
 
+router.post('/quiz-questions/filters', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const theme = (req.body.theme || 'ALL').trim().slice(0, 60) || 'ALL';
+    const difficulte = (req.body.difficulte || 'ALL').trim().slice(0, 30) || 'ALL';
+    await pool.query(
+        `INSERT INTO site_texts (key, title, content) VALUES
+            ('quiz_filter_theme', $1, 'Thème actif du Quiz Tchat'),
+            ('quiz_filter_diff', $2, 'Difficulté active du Quiz Tchat')
+         ON CONFLICT (key) DO UPDATE SET title = EXCLUDED.title`,
+        [theme, difficulte]
+    );
+    await logAdmin(req.adminUsername, `🎯 Filtre tirage Quiz Tchat : Thème="${theme}" • Difficulté="${difficulte}"`);
+    res.json({ success: true });
+});
+
 router.post('/quiz-questions/bulk', requireAdmin, requireStrictAdmin, async (req, res) => {
-    const theme = (req.body.theme || 'Or & Géologie').trim().slice(0, 60) || 'Or & Géologie';
+    const defaultTheme = (req.body.theme || 'Or & Géologie').trim().slice(0, 60) || 'Or & Géologie';
+    const defaultDiff = (req.body.difficulte || 'Moyen').trim().slice(0, 30) || 'Moyen';
     const items = Array.isArray(req.body.items) ? req.body.items : [];
     if (items.length === 0) {
         return res.status(400).json({ error: 'Aucune question valide à importer.' });
@@ -1246,18 +1293,20 @@ router.post('/quiz-questions/bulk', requireAdmin, requireStrictAdmin, async (req
         await client.query('BEGIN');
         let count = 0;
         for (const it of items) {
+            const diffTxt = String(it.difficulte || defaultDiff).trim().slice(0, 30) || 'Moyen';
+            const themeTxt = String(it.theme || defaultTheme).trim().slice(0, 60) || 'Or & Géologie';
             const qTxt = String(it.question || '').trim();
             const rTxt = String(it.reponse || '').trim();
             if (!qTxt || !rTxt) continue;
             await client.query(
-                `INSERT INTO chat_quiz_questions (theme, question, reponse, actif)
-                 VALUES ($1, $2, $3, TRUE)`,
-                [theme, qTxt, rTxt]
+                `INSERT INTO chat_quiz_questions (difficulte, theme, question, reponse, actif)
+                 VALUES ($1, $2, $3, $4, TRUE)`,
+                [diffTxt, themeTxt, qTxt, rTxt]
             );
             count += 1;
         }
         await client.query('COMMIT');
-        await logAdmin(req.adminUsername, `🎙️ Import massif de ${count} question(s) Quiz dans le thème "${theme}"`);
+        await logAdmin(req.adminUsername, `🎙️ Import massif de ${count} question(s) Quiz`);
         res.json({ success: true, count });
     } catch (err) {
         await client.query('ROLLBACK');
@@ -1272,6 +1321,7 @@ router.put('/quiz-questions/:id', requireAdmin, requireStrictAdmin, async (req, 
     const qid = parseInt(req.params.id, 10);
     if (!qid || qid <= 0) return res.status(400).json({ error: 'ID question invalide.' });
 
+    const difficulte = (req.body.difficulte || 'Moyen').trim().slice(0, 30) || 'Moyen';
     const theme = (req.body.theme || 'Or & Géologie').trim().slice(0, 60) || 'Or & Géologie';
     const question = String(req.body.question || '').trim();
     const reponse = String(req.body.reponse || '').trim();
@@ -1284,11 +1334,11 @@ router.put('/quiz-questions/:id', requireAdmin, requireStrictAdmin, async (req, 
     try {
         await pool.query(
             `UPDATE chat_quiz_questions
-             SET theme = $1, question = $2, reponse = $3, actif = $4
-             WHERE id = $5`,
-            [theme, question, reponse, actif, qid]
+             SET difficulte = $1, theme = $2, question = $3, reponse = $4, actif = $5
+             WHERE id = $6`,
+            [difficulte, theme, question, reponse, actif, qid]
         );
-        await logAdmin(req.adminUsername, `🎙️ Modification question Quiz #${qid} (${theme})`);
+        await logAdmin(req.adminUsername, `🎙️ Modification question Quiz #${qid} (${theme} • ${difficulte})`);
         res.json({ success: true });
     } catch (err) {
         console.error('Erreur PUT /api/admin/quiz-questions/:id :', err);
