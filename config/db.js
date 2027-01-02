@@ -1105,6 +1105,54 @@ async function initDB() {
                 UNIQUE (user_id, site_source, vote_date)
             );
             CREATE INDEX IF NOT EXISTS idx_player_votes_date ON player_votes (vote_date DESC, user_id);
+
+            -- 26. Quiz Automatique du Tchat Général (toutes les 15 min) & Banque de Questions Admin
+            CREATE TABLE IF NOT EXISTS chat_quiz_questions (
+                id SERIAL PRIMARY KEY,
+                theme VARCHAR(60) NOT NULL DEFAULT 'Or & Géologie',
+                question TEXT NOT NULL,
+                reponse TEXT NOT NULL,
+                actif BOOLEAN DEFAULT TRUE,
+                times_asked INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_chat_quiz_theme_actif ON chat_quiz_questions (actif, theme);
+
+            ALTER TABLE market_state ADD COLUMN IF NOT EXISTS quiz_question_id INTEGER DEFAULT NULL;
+            ALTER TABLE market_state ADD COLUMN IF NOT EXISTS quiz_started_at TIMESTAMP DEFAULT NULL;
+            ALTER TABLE market_state ADD COLUMN IF NOT EXISTS quiz_last_slot VARCHAR(32) DEFAULT '';
+
+            INSERT INTO game_settings (key, value, label) VALUES
+                ('quizTchatActif', 1, 'Activer le Quiz automatique toutes les 15 minutes dans le Tchat Général (1 = Oui, 0 = Non)'),
+                ('quizRecompenseEuros', 2500, 'Prime en trésorerie créditée au gagnant d’une question du Quiz Tchat (€)'),
+                ('quizRecompenseJetons', 1, 'Jetons VIP crédités au gagnant d’une question du Quiz Tchat'),
+                ('quizRecompensePrestige', 2, 'Points de Prestige crédités au gagnant d’une question du Quiz Tchat')
+            ON CONFLICT (key) DO NOTHING;
+
+            INSERT INTO chat_quiz_questions (theme, question, reponse)
+            SELECT * FROM (VALUES
+                ('Or & Géologie', 'Quel est le symbole chimique de l’or dans le tableau périodique ?', 'Au'),
+                ('Or & Géologie', 'Quel est le numéro atomique de l’or ?', '79'),
+                ('Or & Géologie', 'Combien de carats correspond à de l’or pur à 99,9 % ?', '24|24 carats'),
+                ('Or & Géologie', 'Quelle unité de masse anglo-saxonne (environ 31,103 g) sert de référence mondiale pour coter l’or ?', 'Once|Once troy|Troy ounce'),
+                ('Or & Géologie', 'Comment appelle-t-on une masse d’or natif trouvée à l’état naturel dans une rivière ou un filon ?', 'Pepite|Une pepite|Pepite d or'),
+                ('Or & Géologie', 'Quel nom donne-t-on à la technique artisanale utilisant une poêle conique pour laver les sables aurifères ?', 'Orpaillage|Batee|La batee'),
+                ('Or & Géologie', 'Quelle est la densité approximative de l’or pur (en g/cm³, arrondie à l’entier) ?', '19|19,3|19.3'),
+                ('Or & Géologie', 'Quel acide (mélange d’acide nitrique et d’acide chlorhydrique) est capable de dissoudre l’or ?', 'Eau regale|L eau regale'),
+                ('Règles Gold Mine', 'Combien de maillons compose la chaîne industrielle d’extraction dans Gold Mine ?', '7|Sept'),
+                ('Règles Gold Mine', 'Quel engin de levage est indispensable en atelier pour réparer un engin en panne ?', 'Grue|Une grue'),
+                ('Règles Gold Mine', 'Combien de conducteurs faut-il recruter pour piloter un engin roulant à 100 % ?', '2|Deux'),
+                ('Règles Gold Mine', 'Quel cadre de direction réduit les coûts de dossier du permis d’eau et de réhabilitation de 25 % ?', 'RSE|Directeur RSE'),
+                ('Règles Gold Mine', 'Quel document administratif est obligatoire pour faire tourner le maillon Lavage industriel ?', 'Permis d eau|Permis eau|Permis d utilisation des eaux'),
+                ('Histoire & Économie', 'Dans quel État américain a débuté la célèbre ruée vers l’or de 1848-1849 ?', 'Californie|La Californie'),
+                ('Histoire & Économie', 'Dans quelle région canadienne s’est déroulée la célèbre ruée vers l’or de 1896 ?', 'Klondike|Yukon|Le Klondike|Le Yukon'),
+                ('Histoire & Économie', 'Quel pays est aujourd’hui le premier producteur mondial d’or devant l’Australie et la Russie ?', 'Chine|La Chine'),
+                ('Culture Générale', 'Quelle est la capitale de l’Australie ?', 'Canberra'),
+                ('Culture Générale', 'Quel est le plus grand océan de la planète Terre ?', 'Pacifique|Ocean Pacifique|L ocean Pacifique'),
+                ('Sciences', 'Quelle planète du Système solaire est surnommée la planète rouge ?', 'Mars'),
+                ('Sciences', 'À quelle température (en °C) l’or pur entre-t-il en fusion ?', '1064|1064 degres')
+            ) AS v(theme, question, reponse)
+            WHERE NOT EXISTS (SELECT 1 FROM chat_quiz_questions LIMIT 1);
         `);
 
         await client.query('COMMIT');

@@ -1,6 +1,188 @@
 const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
+const { getGameConfig } = require('../config/gameConfig');
+
+function normaliserTexteQuiz(str) {
+    return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/['’\-.,!?;:()"]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function reponseEstValideQuiz(messageJoueur, reponseAttendue) {
+    const msgNorm = normaliserTexteQuiz(messageJoueur);
+    if (!msgNorm) return false;
+    const variantes = String(reponseAttendue || '')
+        .split('|')
+        .map(v => normaliserTexteQuiz(v))
+        .filter(Boolean);
+    return variantes.some(v => {
+        if (msgNorm === v) return true;
+        if (v.length >= 4 && (` ${msgNorm} `).includes(` ${v} `)) return true;
+        return false;
+    });
+}
+
+function getSlotQuartHeureParis(date = new Date()) {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Paris',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: false
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(date).map(p => [p.type, p.value]));
+    const min = parseInt(parts.minute, 10) || 0;
+    const quart = Math.floor(min / 15) * 15;
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${String(quart).padStart(2, '0')}`;
+}
+
+async function verifierEtAnimerQuizTchat(forcerNouvelleQuestion = false) {
+    const cfg = getGameConfig();
+    if (!forcerNouvelleQuestion && (parseInt(cfg.quizTchatActif, 10) ?? 1) !== 1) return null;
+
+    const slotActuel = getSlotQuartHeureParis(new Date());
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const mktRes = await client.query(
+            'SELECT quiz_question_id, quiz_started_at, quiz_last_slot FROM market_state WHERE id = 1 FOR UPDATE'
+        );
+        const mkt = mktRes.rows.at(0);
+        if (!mkt) {
+            await client.query('ROLLBACK');
+            return null;
+        }
+
+        const doitLancer = forcerNouvelleQuestion || (mkt.quiz_last_slot !== slotActuel);
+        if (!doitLancer) {
+            await client.query('COMMIT');
+            return null;
+        }
+
+        if (mkt.quiz_question_id) {
+            const oldQRes = await client.query('SELECT question, reponse FROM chat_quiz_questions WHERE id = $1', [mkt.quiz_question_id]);
+            const oldQ = oldQRes.rows.at(0);
+            if (oldQ) {
+                const repPrincipale = String(oldQ.reponse || '').split('|').at(0).trim();
+                await client.query(
+                    `INSERT INTO game_chat_messages (canal_type, sender_id, sender_name, sender_role, sender_tag, sender_vip, contenu)
+                     VALUES ('GENERAL', NULL, '🎙️ Maître du Quiz', 'admin', 'QUIZ', TRUE, $1)`,
+                    [`⏰ Temps écoulé ! Personne n'a trouvé la réponse à la question précédente. La bonne réponse était : « ${repPrincipale} ».`]
+                );
+            }
+        }
+
+        const qRes = await client.query(
+            `SELECT id, theme, question FROM chat_quiz_questions
+             WHERE actif = TRUE
+             ORDER BY times_asked ASC, RANDOM()
+             LIMIT 1`
+        );
+        const q = qRes.rows.at(0);
+        if (!q) {
+            await client.query(
+                'UPDATE market_state SET quiz_question_id = NULL, quiz_started_at = NULL, quiz_last_slot = $1 WHERE id = 1',
+                [slotActuel]
+            );
+            await client.query('COMMIT');
+            return null;
+        }
+
+        await client.query('UPDATE chat_quiz_questions SET times_asked = times_asked + 1 WHERE id = $1', [q.id]);
+        await client.query(
+            'UPDATE market_state SET quiz_question_id = $1, quiz_started_at = NOW(), quiz_last_slot = $2 WHERE id = 1',
+            [q.id, slotActuel]
+        );
+
+        const gainEuros = Math.max(0, Math.round(parseFloat(cfg.quizRecompenseEuros) || 2500));
+        const gainJetons = Math.max(0, parseInt(cfg.quizRecompenseJetons, 10) || 1);
+        const gainPrestige = Math.max(0, parseInt(cfg.quizRecompensePrestige, 10) || 2);
+        const extras = [
+            gainJetons > 0 ? `+${gainJetons} 🪙 VIP` : '',
+            gainPrestige > 0 ? `+${gainPrestige} pts Prestige` : ''
+        ].filter(Boolean).join(' • ');
+
+        const texteAnnonce = `🎙️ QUIZ [${q.theme}] — ${q.question} (Récompense : +${gainEuros.toLocaleString()} €${extras ? ` • ${extras}` : ''} — Répondez directement ici !)`;
+        await client.query(
+            `INSERT INTO game_chat_messages (canal_type, sender_id, sender_name, sender_role, sender_tag, sender_vip, contenu)
+             VALUES ('GENERAL', NULL, '🎙️ Maître du Quiz', 'admin', 'QUIZ', TRUE, $1)`,
+            [texteAnnonce]
+        );
+
+        await client.query('COMMIT');
+        return q;
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur verifierEtAnimerQuizTchat :', err);
+        return null;
+    } finally {
+        client.release();
+    }
+}
+
+async function verifierReponseJoueurQuiz(userId, username, messageJoueur) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const mktRes = await client.query('SELECT quiz_question_id FROM market_state WHERE id = 1 FOR UPDATE');
+        const qId = mktRes.rows.at(0)?.quiz_question_id;
+        if (!qId) {
+            await client.query('COMMIT');
+            return false;
+        }
+
+        const qRes = await client.query('SELECT theme, question, reponse FROM chat_quiz_questions WHERE id = $1', [qId]);
+        const q = qRes.rows.at(0);
+        if (!q || !reponseEstValideQuiz(messageJoueur, q.reponse)) {
+            await client.query('COMMIT');
+            return false;
+        }
+
+        const cfg = getGameConfig();
+        const gainEuros = Math.max(0, Math.round(parseFloat(cfg.quizRecompenseEuros) || 2500));
+        const gainJetons = Math.max(0, parseInt(cfg.quizRecompenseJetons, 10) || 1);
+        const gainPrestige = Math.max(0, parseInt(cfg.quizRecompensePrestige, 10) || 2);
+
+        await client.query('UPDATE market_state SET quiz_question_id = NULL, quiz_started_at = NULL WHERE id = 1');
+        await client.query(
+            `UPDATE mines
+             SET argent = argent + $1,
+                 vip_tokens = COALESCE(vip_tokens, 0) + $2,
+                 prestige_points = COALESCE(prestige_points, 0) + $3
+             WHERE user_id = $4`,
+            [gainEuros, gainJetons, gainPrestige, userId]
+        );
+
+        const repOfficielle = String(q.reponse || '').split('|').at(0).trim();
+        const extras = [
+            gainJetons > 0 ? `+${gainJetons} 🪙 VIP` : '',
+            gainPrestige > 0 ? `+${gainPrestige} pts Prestige` : ''
+        ].filter(Boolean).join(' • ');
+
+        const annonceVictoire = `🏆 BRAVO ${username} ! Bonne réponse : « ${repOfficielle} » ! Gain crédité : +${gainEuros.toLocaleString()} €${extras ? ` (${extras})` : ''}. Prochain quiz au prochain quart d'heure !`;
+        await client.query(
+            `INSERT INTO game_chat_messages (canal_type, sender_id, sender_name, sender_role, sender_tag, sender_vip, contenu)
+             VALUES ('GENERAL', NULL, '🎙️ Maître du Quiz', 'admin', 'QUIZ', TRUE, $1)`,
+            [annonceVictoire]
+        );
+        await client.query(
+            `INSERT INTO player_logs (user_id, username, category, details) VALUES ($1, $2, 'VIP', $3)`,
+            [userId, username, `🎙️ Quiz Tchat remporté (« ${repOfficielle} ») : +${gainEuros.toLocaleString()} €${extras ? ` (${extras})` : ''} !`]
+        );
+
+        await client.query('COMMIT');
+        return true;
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur verifierReponseJoueurQuiz :', err);
+        return false;
+    } finally {
+        client.release();
+    }
+}
 
 function requireAuth(req, res, next) {
     if (!req.session || !req.session.userId) {
@@ -157,6 +339,7 @@ router.get('/messages', requireAuth, async (req, res) => {
         }
 
         // GENERAL par défaut
+        await verifierEtAnimerQuizTchat(false);
         const msgRes = await pool.query(
             `SELECT * FROM (
                 SELECT * FROM game_chat_messages
@@ -233,6 +416,7 @@ router.post('/send', requireAuth, async (req, res) => {
              VALUES ('GENERAL', $1, $2, $3, $4, $5, $6)`,
             [userId, sender.username, sender.role, sender.consortium_tag, sender.is_vip, contenu]
         );
+        await verifierReponseJoueurQuiz(userId, sender.username, contenu);
         res.json({ success: true });
     } catch (err) {
         console.error('Erreur POST /chat/send :', err);
@@ -332,4 +516,5 @@ router.delete('/messages/:id', requireAuth, async (req, res) => {
     }
 });
 
+router.verifierEtAnimerQuizTchat = verifierEtAnimerQuizTchat;
 module.exports = router;

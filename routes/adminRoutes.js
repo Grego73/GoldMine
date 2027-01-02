@@ -1197,4 +1197,129 @@ router.post('/bots/config', requireAdmin, requireStrictAdmin, async (req, res) =
     }
 });
 
+// 11. BANQUE DE QUESTIONS DU QUIZ TCHAT (AJOUT EN MASSE PAR THÈME, ÉDITION & DÉCLENCHEMENT)
+router.get('/quiz-questions', requireAdmin, async (req, res) => {
+    try {
+        const theme = (req.query.theme || 'ALL').trim();
+        const search = (req.query.search || '').trim();
+        const conditions = [];
+        const params = [];
+
+        if (theme && theme !== 'ALL') {
+            params.push(theme);
+            conditions.push(`theme = $${params.length}`);
+        }
+        if (search) {
+            params.push(`%${search}%`);
+            conditions.push(`(question ILIKE $${params.length} OR reponse ILIKE $${params.length})`);
+        }
+        const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+        const listRes = await pool.query(
+            `SELECT id, theme, question, reponse, actif, times_asked, created_at
+             FROM chat_quiz_questions
+             ${whereSql}
+             ORDER BY id DESC`,
+            params
+        );
+        const themesRes = await pool.query(
+            `SELECT DISTINCT theme FROM chat_quiz_questions ORDER BY theme ASC`
+        );
+        res.json({
+            questions: listRes.rows,
+            themes: themesRes.rows.map(r => r.theme)
+        });
+    } catch (err) {
+        console.error('Erreur GET /api/admin/quiz-questions :', err);
+        res.status(500).json({ error: 'Erreur chargement banque de questions Quiz' });
+    }
+});
+
+router.post('/quiz-questions/bulk', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const theme = (req.body.theme || 'Or & Géologie').trim().slice(0, 60) || 'Or & Géologie';
+    const items = Array.isArray(req.body.items) ? req.body.items : [];
+    if (items.length === 0) {
+        return res.status(400).json({ error: 'Aucune question valide à importer.' });
+    }
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        let count = 0;
+        for (const it of items) {
+            const qTxt = String(it.question || '').trim();
+            const rTxt = String(it.reponse || '').trim();
+            if (!qTxt || !rTxt) continue;
+            await client.query(
+                `INSERT INTO chat_quiz_questions (theme, question, reponse, actif)
+                 VALUES ($1, $2, $3, TRUE)`,
+                [theme, qTxt, rTxt]
+            );
+            count += 1;
+        }
+        await client.query('COMMIT');
+        await logAdmin(req.adminUsername, `🎙️ Import massif de ${count} question(s) Quiz dans le thème "${theme}"`);
+        res.json({ success: true, count });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('Erreur POST /api/admin/quiz-questions/bulk :', err);
+        res.status(500).json({ error: 'Erreur lors de l’import en masse des questions' });
+    } finally {
+        client.release();
+    }
+});
+
+router.put('/quiz-questions/:id', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const qid = parseInt(req.params.id, 10);
+    if (!qid || qid <= 0) return res.status(400).json({ error: 'ID question invalide.' });
+
+    const theme = (req.body.theme || 'Or & Géologie').trim().slice(0, 60) || 'Or & Géologie';
+    const question = String(req.body.question || '').trim();
+    const reponse = String(req.body.reponse || '').trim();
+    const actif = req.body.actif !== undefined ? Boolean(req.body.actif) : true;
+
+    if (!question || !reponse) {
+        return res.status(400).json({ error: 'La question et la réponse sont obligatoires.' });
+    }
+
+    try {
+        await pool.query(
+            `UPDATE chat_quiz_questions
+             SET theme = $1, question = $2, reponse = $3, actif = $4
+             WHERE id = $5`,
+            [theme, question, reponse, actif, qid]
+        );
+        await logAdmin(req.adminUsername, `🎙️ Modification question Quiz #${qid} (${theme})`);
+        res.json({ success: true });
+    } catch (err) {
+        console.error('Erreur PUT /api/admin/quiz-questions/:id :', err);
+        res.status(500).json({ error: 'Erreur modification question Quiz' });
+    }
+});
+
+router.delete('/quiz-questions/:id', requireAdmin, requireStrictAdmin, async (req, res) => {
+    const qid = parseInt(req.params.id, 10);
+    if (!qid || qid <= 0) return res.status(400).json({ error: 'ID question invalide.' });
+    await pool.query('DELETE FROM chat_quiz_questions WHERE id = $1', [qid]);
+    await logAdmin(req.adminUsername, `🗑️ Suppression question Quiz #${qid}`);
+    res.json({ success: true });
+});
+
+router.post('/quiz-questions/trigger-now', requireAdmin, requireStrictAdmin, async (req, res) => {
+    try {
+        const chatRouter = require('./chatRoutes');
+        if (typeof chatRouter.verifierEtAnimerQuizTchat !== 'function') {
+            return res.status(500).json({ error: 'Moteur Quiz non disponible.' });
+        }
+        const q = await chatRouter.verifierEtAnimerQuizTchat(true);
+        if (!q) {
+            return res.status(400).json({ error: 'Aucune question active dans la banque de données.' });
+        }
+        await logAdmin(req.adminUsername, `🎙️ Déclenchement manuel d'une question Quiz (#${q.id} - ${q.theme})`);
+        res.json({ success: true, message: `🎙️ Question publiée dans le Tchat Général : « ${q.question} »` });
+    } catch (err) {
+        console.error('Erreur POST /api/admin/quiz-questions/trigger-now :', err);
+        res.status(500).json({ error: 'Erreur lancement manuel du Quiz : ' + err.message });
+    }
+});
+
 module.exports = router;
