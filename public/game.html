@@ -1115,19 +1115,6 @@
 </script>
 
 
-<script>
-    (function majHorlogeFooterGame() {
-        const maj = () => {
-            const now = new Date();
-            const tEl = document.getElementById('footer-game-paris-time');
-            const dEl = document.getElementById('footer-game-paris-date');
-            if (tEl) tEl.innerText = 'Mine Time : ' + now.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' });
-            if (dEl) dEl.innerText = 'Mine Date : ' + now.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
-        };
-        maj();
-        setInterval(maj, 1000);
-    })();
-</script>
 <script src="/js/hr.js"></script>
 <script src="/js/version.js"></script>
 <script src="/js/main.js"></script>
